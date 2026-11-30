@@ -43,7 +43,7 @@ captures exactly that session. Only when neither `--session` nor `--transcript` 
 fall back to the newest transcript `.jsonl` in that directory. Pass
 `--session <id> --transcript <path>` to capture a transcript from elsewhere. The extractor call can take up to about 150 seconds, so
 run the command in the background or with a raised Bash timeout (for example 180000 ms). It always exits 0 and
-queues the extracted rows with `meta.source=auto`; failures go to `.claude/knowledge/.local/capture.log`.
+queues the extracted rows with `meta.source=auto`; failures go to `.claude/knowledge/.local/capture.log`, which also records how many rows were dropped because their quote is not in a typed user turn, and when the extractor was skipped because no turn was typed.
 The scribe lists those rows under "Auto-captured candidates" in the next `/knowledge:kb run` plan
 (score at least 0.35 shown with quote and score, the rest counted as held) and writes nothing
 without approval.
