@@ -17,7 +17,7 @@ def _user_text(content):
 
 
 def _filter(transcript_path):
-    out, tools = [], []
+    out, tools, typed = [], [], []
 
     def flush():
         if tools:
@@ -27,7 +27,7 @@ def _filter(transcript_path):
     try:
         lines = Path(transcript_path).read_text(errors="replace").splitlines()
     except OSError:
-        return ""
+        return "", ""
     for raw in lines:
         try:
             obj = json.loads(raw)
@@ -47,6 +47,7 @@ def _filter(transcript_path):
                 continue
             flush()
             out.append("USER: " + text[:USER_CAP])
+            typed.append(text[:USER_CAP])
         elif kind == "assistant":
             blocks = content if isinstance(content, list) else []
             for b in blocks:
@@ -58,19 +59,19 @@ def _filter(transcript_path):
                 elif b.get("type") == "tool_use":
                     tools.append(str(b.get("name", "?")))
     flush()
-    return "\n".join(out)
+    return "\n".join(out), "\n".join(typed)
 
 
 def prepare_input(transcript_path, handoff_path, mode):
-    """Return (effective_mode, text). mode is 'auto', 'handoff' or 'transcript'."""
+    """Return (effective_mode, text, user_text). mode is 'auto', 'handoff' or 'transcript'."""
     have_note = handoff_path is not None and Path(handoff_path).is_file()
     effective = mode
     if mode == "auto":
         effective = "handoff" if have_note else "transcript"
     elif mode == "handoff" and not have_note:
         effective = "transcript"
-    filtered = _filter(transcript_path)
+    filtered, user_text = _filter(transcript_path)
     if effective == "handoff":
         note = Path(handoff_path).read_text(errors="replace")
-        return "handoff", "NOTE:\n" + note + "\nTRANSCRIPT TAIL:\n" + filtered[-TAIL_CHARS:]
-    return "transcript", filtered
+        return "handoff", "NOTE:\n" + note + "\nTRANSCRIPT TAIL:\n" + filtered[-TAIL_CHARS:], user_text
+    return "transcript", filtered, user_text

@@ -39,7 +39,7 @@ def _note(log, message):
         pass
 
 
-def extract(text, vocab, *, runner=subprocess.run, log=None):
+def extract(text, vocab, *, user_text, runner=subprocess.run, log=None):
     """Rows the extractor found. Returns [] on any failure; `log(message)` says why."""
     try:
         if len(text) > MAX_INPUT_CHARS:
@@ -57,13 +57,19 @@ def extract(text, vocab, *, runner=subprocess.run, log=None):
                        f"{(proc.stderr or '')[:200]!r}")
             return []
         source = _norm(text)
-        rows = []
+        typed = _norm(user_text)
+        rows, not_typed = [], 0
         for r in _first_list(proc.stdout):
             if not isinstance(r, dict) or not all(isinstance(r.get(k), str) for k in KEYS):
                 continue
             q = _norm(r["quote"])
             if len(q) >= MIN_QUOTE and q in source:
-                rows.append({k: r[k] for k in KEYS})
+                if q in typed:
+                    rows.append({k: r[k] for k in KEYS})
+                else:
+                    not_typed += 1
+        if not_typed:
+            _note(log, f"extractor: dropped {not_typed} row(s) whose quote is not in a user turn")
         return rows[:MAX_ROWS]
     except Exception as exc:
         _note(log, f"extractor failed: {type(exc).__name__}: {str(exc)[:200]}")

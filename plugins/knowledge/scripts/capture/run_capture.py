@@ -83,12 +83,13 @@ def main(argv):
             return 0
         from kb import kb_queue
         handoff = Path.home() / ".claude" / "handoff" / f"{args.session}.md"
-        _, text = prepare_input(args.transcript, handoff if handoff.is_file() else None,
-                                args.mode)
+        _, text, user_text = prepare_input(
+            args.transcript, handoff if handoff.is_file() else None, args.mode)
         if not text:
             return 0
         queued, _skipped = kb_queue.scan(root)
-        rows = extract(text, theme_vocab(queued), log=lambda m: _log(root, m))
+        rows = extract(text, theme_vocab(queued), user_text=user_text,
+                       log=lambda m: _log(root, m))
         enqueue(rows, args.session, root)
     except BaseException:
         _log(root, traceback.format_exc().strip().replace("\n", " | "))

@@ -166,7 +166,7 @@ class RunCaptureTest(CaptureSessionEndTest):
     def test_pipeline_enqueues_and_passes_vocab(self):
         rows = [{"statement": "Always use X", "quote": "q" * 12, "kind": "rule",
                  "scope_guess": "project", "theme": "t"}]
-        with mock.patch.object(run_capture, "prepare_input", return_value=({}, "text")), \
+        with mock.patch.object(run_capture, "prepare_input", return_value=({}, "text", "text")), \
                 mock.patch.object(run_capture, "extract", return_value=rows) as ext, \
                 mock.patch.object(run_capture, "enqueue", return_value=1) as enq:
             rc = run_capture.main(["--session", "s", "--transcript", "/nope",
@@ -177,14 +177,23 @@ class RunCaptureTest(CaptureSessionEndTest):
         self.assertEqual(enq.call_args.args[0], rows)
         self.assertEqual(enq.call_args.args[1], "s")
 
+    def test_user_text_is_forwarded_to_extract(self):
+        with mock.patch.object(run_capture, "prepare_input",
+                               return_value=({}, "text", "typed words")), \
+                mock.patch.object(run_capture, "extract", return_value=[]) as ext, \
+                mock.patch.object(run_capture, "enqueue", return_value=0):
+            run_capture.main(["--session", "s", "--transcript", "/nope",
+                              "--root", str(self.root), "--mode", "transcript"])
+        self.assertEqual(ext.call_args.kwargs["user_text"], "typed words")
+
     def test_extractor_failure_reaches_capture_log(self):
         class Proc:
             returncode, stdout, stderr = 7, "", "auth expired"
         from capture import extract as extract_mod
 
-        def fake_extract(text, vocab, log=None):
-            return extract_mod.extract(text, vocab, log=log, runner=lambda *a, **k: Proc())
-        with mock.patch.object(run_capture, "prepare_input", return_value=({}, "text")), \
+        def fake_extract(text, vocab, *, user_text, log=None):
+            return extract_mod.extract(text, vocab, user_text=user_text, log=log, runner=lambda *a, **k: Proc())
+        with mock.patch.object(run_capture, "prepare_input", return_value=({}, "text", "text")), \
                 mock.patch.object(run_capture, "extract", side_effect=fake_extract):
             run_capture.main(["--session", "s", "--transcript", "/nope",
                               "--root", str(self.root), "--mode", "transcript"])
@@ -209,7 +218,7 @@ class RunCaptureTest(CaptureSessionEndTest):
         new.write_text("{}")
         os.utime(old, (1, 1))
         with mock.patch.dict(os.environ, {"HOME": str(home)}), \
-                mock.patch.object(run_capture, "prepare_input", return_value=({}, "")) as prep:
+                mock.patch.object(run_capture, "prepare_input", return_value=({}, "", "")) as prep:
             rc = run_capture.main(["--root", str(self.root)])
         self.assertEqual(rc, 0)
         self.assertEqual(str(prep.call_args.args[0]), str(new))
@@ -230,7 +239,7 @@ class RunCaptureTest(CaptureSessionEndTest):
         newest.write_text("{}")
         os.utime(mine, (1, 1))
         with mock.patch.dict(os.environ, {"HOME": str(home)}), \
-                mock.patch.object(run_capture, "prepare_input", return_value=({}, "")) as prep:
+                mock.patch.object(run_capture, "prepare_input", return_value=({}, "", "")) as prep:
             rc = run_capture.main(["--session", "mine-1", "--root", str(self.root)])
         self.assertEqual(rc, 0)
         self.assertEqual(str(prep.call_args.args[0]), str(mine))
@@ -266,7 +275,7 @@ class RunCaptureTest(CaptureSessionEndTest):
         self.assertFalse((self.base / "local").exists())
 
     def test_empty_prepared_text_skips_extract(self):
-        with mock.patch.object(run_capture, "prepare_input", return_value=({}, "")), \
+        with mock.patch.object(run_capture, "prepare_input", return_value=({}, "", "")), \
                 mock.patch.object(run_capture, "extract") as ext:
             rc = run_capture.main(["--session", "s", "--transcript", "/nope",
                                    "--root", str(self.root)])
@@ -274,7 +283,7 @@ class RunCaptureTest(CaptureSessionEndTest):
         ext.assert_not_called()
 
     def test_exception_is_logged(self):
-        with mock.patch.object(run_capture, "prepare_input", return_value=({}, "text")), \
+        with mock.patch.object(run_capture, "prepare_input", return_value=({}, "text", "text")), \
                 mock.patch.object(run_capture, "extract", side_effect=RuntimeError("bad")):
             rc = run_capture.main(["--session", "s", "--transcript", "/nope",
                                    "--root", str(self.root)])
