@@ -33,6 +33,8 @@ class TestPrepareInput(unittest.TestCase):
                   message={"role": "user", "content": "COMPACT-SUMMARY-ONLY"}),
             _line(type="user", isVisibleInTranscriptOnly=True,
                   message={"role": "user", "content": "VISIBLE-ONLY"}),
+            _line(type="user", origin={"kind": "plugin", "name": "session"}, promptSource="system",
+                  message={"role": "user", "content": "PLUGIN-RELAYED text"}),
             "not json",
         ]
         self.transcript = d / "t.jsonl"
@@ -82,9 +84,10 @@ class TestPrepareInput(unittest.TestCase):
 
     def test_missing_transcript_in_handoff_mode_keeps_note(self):
         missing = Path(self.tmp.name) / "nope.jsonl"
-        mode, text, _ = prepare.prepare_input(missing, self.note, 'handoff')
+        mode, text, user_text = prepare.prepare_input(missing, self.note, 'handoff')
         self.assertEqual(mode, 'handoff')
         self.assertIn('the handoff', text)
+        self.assertEqual(user_text, '')
 
     def test_handoff_mode_without_note_falls_back_to_transcript(self):
         mode, text, _ = prepare.prepare_input(self.transcript, None, 'handoff')
@@ -95,6 +98,11 @@ class TestPrepareInput(unittest.TestCase):
     def test_user_text_holds_only_typed_turns(self):
         _, _, user_text = prepare.prepare_input(self.transcript, None, 'transcript')
         self.assertEqual(user_text, 'it is not like figma')
+
+    def test_plugin_prompt_stays_in_text_but_not_user_text(self):
+        _, text, user_text = prepare.prepare_input(self.transcript, None, 'transcript')
+        self.assertIn('PLUGIN-RELAYED', text)
+        self.assertNotIn('PLUGIN-RELAYED', user_text)
 
     def test_user_text_from_list_content(self):
         p = Path(self.tmp.name) / "list.jsonl"

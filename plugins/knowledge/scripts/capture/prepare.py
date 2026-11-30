@@ -17,6 +17,7 @@ def _user_text(content):
 
 
 def _filter(transcript_path):
+    """Return (filtered_text, user_text)."""
     out, tools, typed = [], [], []
 
     def flush():
@@ -47,7 +48,9 @@ def _filter(transcript_path):
                 continue
             flush()
             out.append("USER: " + text[:USER_CAP])
-            typed.append(text[:USER_CAP])
+            origin = obj.get("origin")
+            if not isinstance(origin, dict) or origin.get("kind") == "human":
+                typed.append(text[:USER_CAP])
         elif kind == "assistant":
             blocks = content if isinstance(content, list) else []
             for b in blocks:
