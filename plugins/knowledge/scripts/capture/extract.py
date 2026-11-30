@@ -63,6 +63,8 @@ def extract(text, vocab, *, user_text, runner=subprocess.run, log=None):
             if not isinstance(r, dict) or not all(isinstance(r.get(k), str) for k in KEYS):
                 continue
             q = _norm(r["quote"])
+            if q.startswith("USER:"):
+                q = q[len("USER:"):].lstrip()
             if len(q) >= MIN_QUOTE and q in source:
                 if q in typed:
                     rows.append({k: r[k] for k in KEYS})

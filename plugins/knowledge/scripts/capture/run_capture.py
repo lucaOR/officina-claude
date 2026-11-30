@@ -87,6 +87,9 @@ def main(argv):
             args.transcript, handoff if handoff.is_file() else None, args.mode)
         if not text:
             return 0
+        if not user_text:
+            _log(root, "no typed user turn; extractor skipped")
+            return 0
         queued, _skipped = kb_queue.scan(root)
         rows = extract(text, theme_vocab(queued), user_text=user_text,
                        log=lambda m: _log(root, m))

@@ -163,9 +163,20 @@ class TestExtract(unittest.TestCase):
         self.assertEqual(logged, ["extractor: dropped 1 row(s) whose quote is not in a user turn"])
 
     def test_empty_user_text_drops_all(self):
+        logged = []
         rows = extract.extract("USER: use shrink-0", [], user_text="",
-                               runner=lambda c, **k: FakeProc(JSON_OK))
+                               log=logged.append, runner=lambda c, **k: FakeProc(JSON_OK))
         self.assertEqual(rows, [])
+        self.assertEqual(logged, ["extractor: dropped 1 row(s) whose quote is not in a user turn"])
+
+    def test_quote_with_user_label_is_kept(self):
+        logged = []
+        out = json.dumps([_row("USER: use shrink-0 always")])
+        rows = extract.extract("USER: use shrink-0 always", [], user_text="use shrink-0 always",
+                               log=logged.append, runner=lambda c, **k: FakeProc(out))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["quote"], "USER: use shrink-0 always")
+        self.assertEqual(logged, [])
 
     def test_no_drop_no_log(self):
         logged = []

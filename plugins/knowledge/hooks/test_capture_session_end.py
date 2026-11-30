@@ -201,6 +201,16 @@ class RunCaptureTest(CaptureSessionEndTest):
         self.assertIn("exit 7", log)
         self.assertIn("auth expired", log)
 
+    def test_no_typed_turn_skips_extractor(self):
+        with mock.patch.object(run_capture, "prepare_input", return_value=({}, "text", "")), \
+                mock.patch.object(run_capture, "extract") as ext:
+            rc = run_capture.main(["--session", "s", "--transcript", "/nope",
+                                   "--root", str(self.root), "--mode", "transcript"])
+        self.assertEqual(rc, 0)
+        ext.assert_not_called()
+        log = (self.base / "local" / "capture.log").read_text()
+        self.assertIn("no typed user turn; extractor skipped", log)
+
     def test_unsafe_session_id_reads_no_handoff(self):
         with mock.patch.object(run_capture, "prepare_input") as prep:
             rc = run_capture.main(["--session", "../../x", "--transcript", "/nope",
