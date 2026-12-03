@@ -150,7 +150,8 @@ function optionRow(d, o, c) {
   const was = old ? `<s class="old-pick">${esc(old.label)}</s> ` : '';
   const why = open && o.why ? `<div class="owhy">${prose(o.why, c)}</div>` : '';
   const kind = picked ? 'picked' : open ? 'open' : 'alt';
-  return `<div class="opt ${picked ? 'pick' : open ? '' : 'alt'}" data-opt-state="${kind}"><div class="olabel">${was}${esc(o.label)}${tag}</div>${why}${button}</div>`;
+  return `<div class="opt ${picked ? 'pick' : open ? '' : 'alt'}" data-opt-state="${kind}" ${askAttrs(c, `option:${d.id}.${o.key}`, `${d.id} · option ${o.key} · ${o.label}`)}>`
+    + `<div class="olabel">${was}${esc(o.label)}${tag}</div>${why}${button}${askButton}${threadsFor(c, `option:${d.id}.${o.key}`)}</div>`;
 }
 
 function slotBox(label, text, c, optional = false) {

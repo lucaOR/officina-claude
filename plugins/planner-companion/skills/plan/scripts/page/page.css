@@ -56,6 +56,7 @@ a.chip{font-size:11.5px;padding:0 7px;border-radius:5px;background:var(--accent-
 .opt.alt{color:var(--muted);border:1px dashed var(--line-strong)}
 .olabel{flex:1;min-width:180px}
 .owhy{flex-basis:100%;font-size:12.5px;color:var(--muted)}
+.opt>.notes{flex-basis:100%}
 .pickbtn{font-size:12px;padding:2px 12px;border-radius:999px;border:1px solid var(--pick);background:transparent;color:var(--pick);cursor:pointer}
 .pickbtn[data-recommended]{background:var(--pick);color:var(--panel)}
 .tag{font-size:11px;font-weight:700;color:var(--pick);margin-left:6px;text-transform:uppercase;letter-spacing:.05em}

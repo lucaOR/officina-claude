@@ -77,7 +77,7 @@ class SkillTests(unittest.TestCase):
                 self.assertTrue(f"`{form[0].upper()}<n>`" in text, f"SKILL.md does not name `{form[0].upper()}<n>`")
             else:
                 self.assertEqual(form, "host.dataset.askTarget", f"undocumented ask target form: {form}")
-        self.assertEqual(prefixes, {"check", "summary", "focus", "rule", "node"})
+        self.assertEqual(prefixes, {"check", "summary", "focus", "rule", "node", "option"})
         for prefix in sorted(prefixes):
             with self.subTest(prefix=prefix):
                 self.assertTrue(f"`{prefix}:" in text, f"SKILL.md does not name the `{prefix}:` target")

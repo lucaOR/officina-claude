@@ -215,6 +215,42 @@ class PageTest(ChangesTestCase):
                   "check:store.1", "focus:1"):
             self.assertIn(t, targets)
 
+    def test_every_option_is_askable_on_open_and_settled_cards(self):
+        root = self.page()
+        for code in ("D2", "D4"):  # D2 is settled, D4 is open
+            for key in "ab":
+                row = self.card(code, root).find(data_ask_target=f"option:{code}.{key}")
+                self.assertIsNotNone(row, f"option:{code}.{key}")
+                self.assertIn("opt", row.cls())
+                self.assertIsNotNone(row.find("button", cls="ask"))
+
+    def test_option_ask_label_names_decision_option_and_label(self):
+        row = self.card("D4").find(data_ask_target="option:D4.b")
+        self.assertEqual(row.attrs["data-ask-label"], "D4 · option b · 30 days")
+
+    def test_option_thread_sits_under_its_option(self):
+        self.ask_server_up()
+        self.cli_json("ask", self.dir, "comment", "option:D2.b", "why not b?")
+        card = self.card("D2")
+        row_b = card.find(data_ask_target="option:D2.b")
+        self.assertIsNotNone(row_b.find(data_thread="t1"))
+        self.assertIsNone(card.find(data_ask_target="option:D2.a").find(data_thread="t1"))
+        self.assertIn("data-pending", row_b.attrs)
+        self.assertNotIn("data-pending", card.attrs)
+
+    def test_thread_on_a_missing_option_goes_to_other_threads(self):
+        self.ask_server_up()
+        self.cli_json("ask", self.dir, "comment", "option:D4.z", "lost?")
+        other = self.page().find(data_tab_panel="overview").find(cls="other-threads")
+        self.assertIsNotNone(other.find(data_thread="t1"))
+
+    def test_option_label_is_escaped_in_its_ask_label(self):
+        s = fixture()
+        next(d for d in s["decisions"] if d["id"] == "D4")["options"][1]["label"] = '<b>"30" & up</b>'
+        row = self.card("D4", self.render(s)).find(data_ask_target="option:D4.b")
+        self.assertEqual(row.attrs["data-ask-label"], 'D4 · option b · <b>"30" & up</b>')
+        self.assertIsNone(row.find("b"))
+
     def test_pending_question_marks_its_element(self):
         self.ask_server_up()
         self.cli_json("ask", self.dir, "comment", "D1", "why?")
