@@ -68,7 +68,10 @@ s.old-pick{color:var(--muted);margin-right:4px}
 details.more>summary,details.drawer>summary,details.steps>summary{cursor:pointer;color:var(--accent);font-size:13px;margin-top:6px}
 details.drawer{margin:8px 0}
 details.step{border-top:1px solid var(--line);padding:4px 0}
-details.step>summary{display:flex;gap:8px;align-items:baseline;cursor:pointer}
+details.step>summary{display:flex;gap:8px;align-items:baseline;cursor:pointer;list-style:none}
+details.step>summary::-webkit-details-marker{display:none}
+details.step>summary::before{content:'▸';width:.8em;color:var(--muted)}
+details.step[open]>summary::before{content:'▾'}
 .snum{font-size:12px;font-weight:700;color:var(--muted)}
 .stitle{flex:1}
 .step pre{overflow-x:auto}

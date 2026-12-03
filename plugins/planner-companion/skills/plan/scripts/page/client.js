@@ -457,6 +457,8 @@
         tab: currentTab,
         scroll: window.scrollY,
         threads: $$('details[data-thread][open]').map(d => d.dataset.thread),
+        stepLists: $$('details.steps[open]').map(d => d.closest('article[id]')?.id).filter(Boolean),
+        steps: $$('details.step[open]').map(d => d.dataset.askTarget),
       }));
     } catch { /* storage unavailable: the page just opens on the Overview */ }
   }
@@ -469,6 +471,14 @@
     for (const id of view.threads || []) {
       const thread = $(`details[data-thread="${esc(id)}"]`);
       if (thread) thread.open = true;
+    }
+    for (const id of view.stepLists || []) {
+      const list = $(`article#${esc(id)} > details.steps`);
+      if (list) list.open = true;
+    }
+    for (const target of view.steps || []) {
+      const step = $(`details.step[data-ask-target="${esc(target)}"]`);
+      if (step) step.open = true;
     }
     if (typeof view.scroll === 'number') requestAnimationFrame(() => window.scrollTo(0, view.scroll));
   }

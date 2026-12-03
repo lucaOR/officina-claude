@@ -7,6 +7,7 @@ from test_changes import ChangesTestCase
 from testsupport import HERE
 
 CLIENT = HERE / "page" / "client.js"
+CSS = HERE / "page" / "page.css"
 
 
 class ClientTest(ChangesTestCase):
@@ -37,6 +38,21 @@ class ClientTest(ChangesTestCase):
         text = CLIENT.read_text()
         self.assertRegex(text, r"const ask = t\.closest\('button\.ask'\);\s*if \(ask\) \{\s*event\.preventDefault\(\);")
         self.assertRegex(text, r"if \(host\.tagName === 'DETAILS'\) host\.open = true;")
+
+    def test_reload_keeps_opened_steps_open(self):
+        text = CLIENT.read_text()
+        save = re.search(r"function saveView\(\) \{.*?\n  \}\n", text, re.S).group(0)
+        restore = re.search(r"function restoreView\(\) \{.*?\n  \}\n", text, re.S).group(0)
+        for needle in ("$$('details.steps[open]')", "$$('details.step[open]')"):
+            self.assertTrue(needle in save, f"saveView does not save {needle}")
+        for needle in ("view.stepLists", "view.steps"):
+            self.assertTrue(needle in restore, f"restoreView does not read {needle}")
+
+    def test_step_rows_show_an_expand_marker(self):
+        css = CSS.read_text()
+        for needle in ("details.step>summary::before{", "details.step[open]>summary::before{",
+                       "details.step>summary::-webkit-details-marker{display:none}"):
+            self.assertTrue(needle in css, f"page.css lacks {needle}")
 
     def test_served_page_inlines_the_client(self):
         self.start()
