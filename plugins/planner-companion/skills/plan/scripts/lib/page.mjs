@@ -183,6 +183,28 @@ function decisionCard(d, c) {
     + moreHtml(d, c) + threadsFor(c, d.id) + '</article>';
 }
 
+// A step opens itself while a question about it is waiting or one of its threads is open.
+const stepOpen = (c, target) => c.pendingTargets.has(target) || c.threads.some(th => th.target === target && th.state === 'open');
+
+function stepHtml(t, s, n, c) {
+  const target = `step:${t.id}.${n}`;
+  const body = (s.body ? `<p>${prose(s.body, c)}</p>` : '')
+    + (s.code ? `<pre><code>${esc(s.code.text)}</code></pre>` : '')
+    + (s.run ? `<p class="srun">Run: <code>${esc(s.run)}</code></p>` : '')
+    + (s.expect ? `<p class="sexpect">Expected: ${prose(s.expect, c)}</p>` : '');
+  return `<details class="step" ${askAttrs(c, `step:${t.id}.${n}`, `${t.id} · step ${n} · ${s.title}`)}${stepOpen(c, target) ? ' open' : ''}>`
+    + `<summary><span class="snum">${n}</span> <span class="stitle">${prose(s.title, c)}</span>${askButton}</summary>`
+    + body + threadsFor(c, target) + '</details>';
+}
+
+function stepsHtml(t, c) {
+  const steps = t.steps || [];
+  if (!steps.length) return '';
+  const open = steps.some((s, i) => stepOpen(c, `step:${t.id}.${i + 1}`));
+  return `<details class="steps"${open ? ' open' : ''}><summary>Steps (${steps.length})</summary>`
+    + steps.map((s, i) => stepHtml(t, s, i + 1, c)).join('') + '</details>';
+}
+
 function taskCard(t, c) {
   const files = [['Create', t.files?.create], ['Modify', t.files?.modify], ['Test', t.files?.test]].filter(([, list]) => list?.length);
   const detail = [
@@ -196,7 +218,7 @@ function taskCard(t, c) {
     + `<header><span class="did">${t.id}</span><h4>${prose(t.title, c)}</h4>${badges(t, c)}${askButton}</header>`
     + (links ? `<div class="meta">${links}</div>` : '')
     + (detail ? `<details class="more"><summary>Files and interfaces</summary>${detail}</details>` : '')
-    + threadsFor(c, t.id) + '</article>';
+    + stepsHtml(t, c) + threadsFor(c, t.id) + '</article>';
 }
 
 function scenarioRow(s, c) {

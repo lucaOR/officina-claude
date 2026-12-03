@@ -33,6 +33,11 @@ class ClientTest(ChangesTestCase):
             self.assertRegex(arg.strip(), r"""^(['"`]/api/|api\()""", f"fetch({arg}) does not start with /api/")
         self.assertNotRegex(text, r"""['"`]https?://""")
 
+    def test_ask_inside_a_step_neither_toggles_nor_hides_its_wait_note(self):
+        text = CLIENT.read_text()
+        self.assertRegex(text, r"const ask = t\.closest\('button\.ask'\);\s*if \(ask\) \{\s*event\.preventDefault\(\);")
+        self.assertRegex(text, r"if \(host\.tagName === 'DETAILS'\) host\.open = true;")
+
     def test_served_page_inlines_the_client(self):
         self.start()
         req = urllib.request.Request(f"http://{self.host}/", headers={"Cookie": f"planning-key-{self.port}={self.key}"})

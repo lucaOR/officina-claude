@@ -257,6 +257,7 @@
     const host = threadEl || askElement(target);
     if (!host) return;
     host.setAttribute('data-pending', '');
+    if (host.tagName === 'DETAILS') host.open = true;
     const scope = threadEl || (() => {
       let notes = $(':scope > .notes', host);
       if (!notes) { notes = el('div', { class: 'notes' }); host.append(notes); }
@@ -415,6 +416,7 @@
 
     const ask = t.closest('button.ask');
     if (ask) {
+      event.preventDefault(); // an Ask inside a <summary> must not toggle its <details>
       const host = ask.closest('[data-ask-target]');
       if (host) openPopover(ask, host.dataset.askTarget, host.dataset.askLabel || host.dataset.askTarget);
       return;

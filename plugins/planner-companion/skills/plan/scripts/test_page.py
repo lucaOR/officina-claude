@@ -251,6 +251,66 @@ class PageTest(ChangesTestCase):
         self.assertEqual(row.attrs["data-ask-label"], 'D4 · option b · <b>"30" & up</b>')
         self.assertIsNone(row.find("b"))
 
+    def test_task_steps_are_a_closed_list_of_askable_titles(self):
+        steps = self.card("T1").find("details", cls="steps")
+        self.assertNotIn("open", steps.attrs)
+        self.assertEqual(steps.find("summary").text().strip(), "Steps (1)")
+        step = steps.find("details", data_ask_target="step:T1.1")
+        self.assertNotIn("open", step.attrs)
+        self.assertEqual(step.attrs["data-ask-label"], "T1 · step 1 · Write the failing test")
+        head = step.find("summary")
+        self.assertIn("Write the failing test", head.text())
+        self.assertIsNotNone(head.find("button", cls="ask"))
+
+    def test_step_body_shows_code_run_and_expected(self):
+        step = self.card("T1").find(data_ask_target="step:T1.1")
+        self.assertEqual(step.find("pre").text(), "assertSame(400, $r->status());")
+        self.assertFalse(step.find("pre").inside("summary"))
+        for part in ("An empty question is rejected.", "Run: php artisan test", "Expected: FAIL"):
+            self.assertIn(part, step.text())
+
+    def test_task_without_steps_has_no_steps_section(self):
+        s = fixture()
+        s["tasks"][1]["steps"] = []
+        self.assertIsNone(self.card("T2", self.render(s)).find(cls="steps"))
+
+    def test_step_thread_opens_its_step(self):
+        self.ask_server_up()
+        self.cli_json("ask", self.dir, "comment", "step:T1.1", "why php?")
+        card = self.card("T1")
+        self.assertIn("open", card.find("details", cls="steps").attrs)
+        step = card.find(data_ask_target="step:T1.1")
+        self.assertIn("open", step.attrs)
+        self.assertIn("data-pending", step.attrs)
+        self.assertIsNotNone(step.find(data_thread="t1"))
+
+    def test_resolved_step_thread_leaves_the_step_closed(self):
+        self.ask_server_up()
+        self.cli_json("ask", self.dir, "comment", "step:T1.1", "why php?")
+        self.cli_json("answer", self.dir, "q1", "--text", "the fixture is php")
+        self.cli_json("resolve", self.dir, "t1")
+        step = self.card("T1").find(data_ask_target="step:T1.1")
+        self.assertNotIn("open", step.attrs)
+        self.assertIsNotNone(step.find(data_thread="t1"))
+
+    def test_thread_on_a_missing_step_goes_to_other_threads(self):
+        self.ask_server_up()
+        self.cli_json("ask", self.dir, "comment", "step:T1.9", "lost?")
+        other = self.page().find(data_tab_panel="overview").find(cls="other-threads")
+        self.assertIsNotNone(other.find(data_thread="t1"))
+
+    def test_step_text_is_escaped(self):
+        s = fixture()
+        step = s["tasks"][0]["steps"][0]
+        step["title"] = '<img src=x onerror=alert(3)> "t"'
+        step["code"]["text"] = "</code><script>alert(4)</script>"
+        html = self.render(s, raw=True)
+        self.assertNotIn("<img src=x onerror=alert(3)>", html)
+        self.assertNotIn("<script>alert(4)", html)
+        el = self.card("T1", Page(html).root).find(data_ask_target="step:T1.1")
+        self.assertEqual(el.attrs["data-ask-label"], 'T1 · step 1 · <img src=x onerror=alert(3)> "t"')
+        self.assertEqual(el.find("pre").text(), "</code><script>alert(4)</script>")
+
     def test_pending_question_marks_its_element(self):
         self.ask_server_up()
         self.cli_json("ask", self.dir, "comment", "D1", "why?")
