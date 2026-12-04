@@ -74,8 +74,9 @@ the user correct it. `/session:handoff boundary` and `/session:handoff mid` forc
 
    Then put **everything you have to say above the pointer**: the one mode line,
    any session-id caveat from step 2, one line saying the session clears itself
-   when mods are enabled and that the pointer is the manual fallback (copy it,
-   run `/clear`, paste). Then emit the pointer as the last line of
+   when this turn ends and that, if it does not, the pointer is the manual
+   fallback (copy it, run `/clear`, paste). If arming failed, that line says
+   only the manual part. Then emit the pointer as the last line of
    the message, alone, with nothing after it — no fence, no backticks, no
    trailing punctuation, so that a single-line selection copies exactly it:
 

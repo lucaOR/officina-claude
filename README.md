@@ -85,8 +85,10 @@ scenario row and the knowledge rule are written by hand, in the formats the plug
 ### `session`
 
 `/session:handoff` writes the session's state to a note under `~/.claude/handoff/` and prints a
-one-line pointer to that note. You run `/clear` and paste the pointer, so the next session
-starts from the note instead of from a `/compact` summary and the conversation it retains.
+one-line pointer to that note. When the turn ends, the plugin's auto-clear mod runs `/clear` and
+submits the pointer for you, so the next session starts from the note instead of from a
+`/compact` summary and the conversation it retains. If the mod does not run, you run `/clear` and
+paste the pointer yourself.
 `/session:refine` interviews you about a vague idea before any of that, one question per
 message, until the idea becomes an intent draft with a purpose, done-criteria and non-goals.
 Once you commit that draft as `.claude/intents/<slug>.md`, each handoff note quotes its goal
@@ -96,6 +98,12 @@ note left out: it searches an archive of earlier sessions, the session's own han
 - `/session:handoff`: write the note and print the pointer. `boundary` or `mid` forces the
   mode, which is a result summary for a finished task and a working-state snapshot for an
   unfinished one.
+- Auto-clear: the handoff leaves a flag at `~/.claude/handoff/<session-id>.autoclear`, and the
+  mod acts on it once the turn ends. It skips, with a toast that says why, when the turn was
+  interrupted or failed, when you have typed a draft in the input box, or when the flag is older
+  than 30 minutes. It also skips when the last auto-clear in the same project was less than
+  `minGapMinutes` ago (a plugin option, 10 by default, 0 turns it off), and after 12 auto-clears
+  in an hour. The printed pointer is always the manual fallback.
 - `/session:refine`: interview a vague idea into an intent draft at
   `~/.claude/refine/<slug>/draft.md`. `/session:refine resume <slug>` picks one up again.
 - `/session:recall <query>`: a subagent searches the session's handoff chain, then the rest of
@@ -116,8 +124,8 @@ note left out: it searches an archive of earlier sessions, the session's own han
   <img src=".github/assets/handoff-loop-light.svg" alt="Workflow diagram of the handoff loop: work on a task, and /session:handoff writes a note, which the pivot gate judges in the background while you run /clear. At the next session start the gate reports whether the intent still matches. On a pass you paste the pointer and the session reads the note; an ESCALATE first goes to you, to rule on in the intent file. Then the work goes on.">
 </picture>
 
-A boundary note from the demo. The first line is the pointer that you paste after `/clear`,
-and the rest is the note it points to:
+A boundary note from the demo. The first line is the pointer that the mod submits after `/clear`,
+or that you paste yourself, and the rest is the note it points to:
 
 ```
 read /home/you/.claude/handoff/8c41f0d2-7a3e-4b19-9e65-1f2a0c7d3b58.md — HANDOFF v1 mode=boundary parent=8c41f0d2-7a3e-4b19-9e65-1f2a0c7d3b58
@@ -319,6 +327,10 @@ The line it gets in the digest that every session starts with:
   Its adapters reach web products only, so a native desktop GUI is out of scope; see [`scenario-matrix`](#scenario-matrix).
 - `planner-companion` needs Claude Code 2.1.328 or later. Its page wakes the session through a background
   `Bash` watcher, which was proven on that version and is untested on older ones.
+- `session`'s auto-clear is a mod: a TypeScript hooks module that Claude Code loads with the
+  plugin, with no prompt or setting. If it does not load, for example on a Claude Code without
+  mods or where an organization's plugin refuses it, `/session:handoff` still prints the pointer
+  to paste by hand, and `claude --debug` logs the reason.
 - The refine reviewer and the pivot gate shell out to `claude -p`, so the CLI must be on `PATH`.
 - `token-hygiene`'s CSVs under `~/.claude/metrics/` carry no project column, so the metrics of
   every project that records them land in one dataset. To run the guards in every project, enable
