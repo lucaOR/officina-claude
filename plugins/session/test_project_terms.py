@@ -10,6 +10,7 @@ Test files and fixtures are checked too, because they ship with the plugin.
 """
 import os
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -17,8 +18,20 @@ PLUGIN = Path(__file__).resolve().parent
 TERMS_FILE = Path(os.environ.get("PROJECT_TERMS_FILE") or PLUGIN.parents[1] / ".project-terms")
 
 
+def candidate_files():
+    """Tracked and untracked files, minus gitignored ones such as the mod typings that Claude
+    Code generates under .claude-plugin/types/: they are never committed or packed. Outside a
+    git checkout, every file."""
+    try:
+        out = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                             cwd=PLUGIN, capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return PLUGIN.rglob("*")
+    return (PLUGIN / name for name in out.decode().split("\0") if name)
+
+
 def plugin_files():
-    for path in sorted(PLUGIN.rglob("*")):
+    for path in sorted(candidate_files()):
         if path.is_file() and "__pycache__" not in path.parts and path.name != Path(__file__).name:
             yield path
 
