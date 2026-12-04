@@ -294,8 +294,12 @@ Claude memory and from instruction files such as `CLAUDE.md`.
   start, a `/clear` or a compaction included, and a gate keeps `/knowledge:kb run` out of every
   other session. Each hook stays silent in a project that has no `.claude/knowledge/`.
 
-The [plugin's README](plugins/knowledge/README.md) covers setup, the scribe and the rule schema in
-full. A rule in the demo's `.claude/knowledge/checkout.yaml`:
+The rule format is derived from [Apache Ossie](https://ossie.apache.org/), formerly Open Semantic
+Interchange (OSI), the vendor-neutral YAML specification for semantic-layer definitions. It takes
+from Ossie one document per topic, names qualified from outside the document, and two scopes with
+explicit rules for which one wins. The [plugin's README](plugins/knowledge/README.md) covers setup,
+the scribe, the rule schema and its Ossie background in full. A rule in the demo's
+`.claude/knowledge/checkout.yaml`:
 
 ```yaml
 scope: project
