@@ -1,0 +1,17 @@
+/* Epic heading, the ticket page, the cards' work log and the lanes. */
+.epic-head { margin: 0 0 var(--space-2); font-family: var(--font-serif); font-size: var(--text-lg); }
+.ticket h2 { display: flex; align-items: center; gap: var(--space-2); }
+.ticket-description, .ticket-verify { max-width: 70ch; }
+.board .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.board .toolbar a { font-family: var(--font-mono); font-size: var(--text-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-2); text-decoration: none; }
+.board .log-work { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); flex-basis: 100%; }
+.board .log-work label { display: grid; gap: var(--space-1); margin-right: 0; }
+.terminal-hint { font-size: var(--text-sm); }
+.requirements ul { padding-left: var(--space-5); }
+[data-fields-scope] .reason { color: var(--text-2); }
+.lanes { display: grid; gap: var(--space-3); max-width: 1100px; }
+.lane { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.lane-head { margin: 0; font-size: var(--text-base); display: flex; align-items: center; gap: var(--space-2); }
+.lane-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.lane-chips li { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border: 1px solid var(--border); border-radius: 999px; font-family: var(--font-mono); font-size: var(--text-sm); }
+.lane-empty { color: var(--text-muted); font-size: var(--text-sm); }

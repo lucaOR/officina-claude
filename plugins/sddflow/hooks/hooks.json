@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|Read|Grep",
+        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/src/hook/guard.mjs"] }]
+      },
+      {
+        "matcher": "mcp__plugin_sddflow_writer__.*",
+        "onFailure": "block",
+        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/src/hook/guard.mjs"] }]
+      }
+    ]
+  }
+}

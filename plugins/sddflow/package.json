@@ -1,0 +1,13 @@
+{
+  "name": "@officina-claude/sddflow",
+  "version": "0.3.0",
+  "type": "module",
+  "files": [
+    ".claude-plugin",
+    ".mcp.json",
+    "agents",
+    "hooks",
+    "skills",
+    "src"
+  ]
+}
