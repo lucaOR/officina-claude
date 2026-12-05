@@ -118,7 +118,7 @@ describe("page server", () => {
     fresh();
     const first = await box.launch();
     const before = readFileSync(join(box.state, "page.json"), "utf8");
-    const second = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(repo, "src/page/server.mjs"), "--project", box.project], { env: box.env, stdio: ["ignore", "ignore", "pipe"] });
+    const second = spawn(process.execPath, [join(repo, "src/page/server.mjs"), "--project", box.project], { env: box.env, stdio: ["ignore", "ignore", "pipe"] });
     box.children.push(second);
     let err = "";
     second.stderr.on("data", (d) => (err += d));
@@ -213,7 +213,7 @@ describe("page server", () => {
     // A non-empty folder named page.json makes the final rename fail after page-key was written.
     mkdirSync(join(box.state, "page.json"), { recursive: true });
     writeFileSync(join(box.state, "page.json", "keep"), "x");
-    const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(repo, "src/page/server.mjs"), "--project", box.project], { env: box.env, stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn(process.execPath, [join(repo, "src/page/server.mjs"), "--project", box.project], { env: box.env, stdio: ["ignore", "ignore", "pipe"] });
     box.children.push(child);
     let err = "";
     child.stderr.on("data", (d) => (err += d));

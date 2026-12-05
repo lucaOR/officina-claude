@@ -21,7 +21,7 @@ export class PageSandbox {
 
   /** Spawns server.ts and waits for page.json (or the exit). */
   async launch(extra = {}) {
-    const child = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", join(repo, "src/page/server.mjs"), "--project", this.project], { env: { ...this.env, ...extra }, stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn(process.execPath, [join(repo, "src/page/server.mjs"), "--project", this.project], { env: { ...this.env, ...extra }, stdio: ["ignore", "ignore", "pipe"] });
     this.children.push(child);
     let err = "";
     child.stderr.on("data", (d) => (err += d));
