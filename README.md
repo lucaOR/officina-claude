@@ -52,7 +52,8 @@ project's `.claude/settings.json`:
     "planner-companion@officina-claude": true,
     "diagrams@officina-claude": true,
     "scenario-matrix@officina-claude": true,
-    "knowledge@officina-claude": true
+    "knowledge@officina-claude": true,
+    "sddflow@officina-claude": true
   }
 }
 ```

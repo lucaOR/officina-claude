@@ -20,7 +20,7 @@ Path rules that keep a plugin portable:
 - Inside a `SKILL.md`, refer to the skill's own files as `${CLAUDE_SKILL_DIR}/...`.
 - Inside an agent or a `hooks/hooks.json`, refer to plugin files as `${CLAUDE_PLUGIN_ROOT}/...`.
 - Never reach into the project's `.claude/` for code. Only the project's data lives there.
-- Hook scripts find the project through `$CLAUDE_PROJECT_DIR` and fail open.
+- Hook scripts find the project through `$CLAUDE_PROJECT_DIR` and fail open. The exception is the `sddflow` guard, which fails closed by design (exit 2).
 - To share code between plugins, copy it with a generator, not a link: installing a plugin copies
   only its own directory, so a symlink that points outside it breaks. `planner-companion` gets the
   renderer this way: `skills/plan/scripts/lib/diagram` and `reference/diagram-rows.md` are generated
@@ -28,12 +28,12 @@ Path rules that keep a plugin portable:
   `node tools/sync-diagram.mjs`, and verify with `node tools/sync-diagram.mjs --check`, which exits 1 on drift.
 
 `scenario-matrix`'s `no-project-names` test keeps project-specific names out of the plugin,
-and `knowledge`'s `scripts/test_skill_refs.py` and `token-hygiene`'s `hooks/test_hooks_json.py`
-do the same for every file of their plugin.
-All three read the names from a gitignored `.project-terms` file at the repo root, one term per line,
+`knowledge`'s `scripts/test_skill_refs.py`, `token-hygiene`'s `hooks/test_hooks_json.py` and
+`sddflow`'s `tests/plugin/project-terms.test.mjs` do the same for every file of their plugin.
+All four read the names from a gitignored `.project-terms` file at the repo root, one term per line,
 and skip that check when the file is absent.
 
-`sddflow`'s tests run under `bin/test` like the others. Its sixteen agents are generated, so after
+`sddflow`'s tests run under `bin/test` like the others, which therefore needs Node `^22.18.0 || >=24.2.0`. Its sixteen agents are generated, so after
 changing their sources run `node plugins/sddflow/tools/build-agents.mjs`; `tests/plugin/agents`
 fails when the files drift. To refresh the vendored `smol-toml`, run `npm i --no-save smol-toml@1.9.1`
 in `plugins/sddflow`, then `node tools/vendor-deps.mjs` there, then delete `node_modules`.
