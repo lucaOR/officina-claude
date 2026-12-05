@@ -139,6 +139,15 @@ export function logWork(initDir, w) {
   });
 }
 
+/** Drops every estimate, work row and span of a deleted ticket. */
+export function removeTicketTime(initDir, ticket) {
+  return modify(initDir, (t) => {
+    t.estimates = t.estimates.filter((r) => r.ticket !== ticket);
+    t.work = t.work.filter((r) => r.ticket !== ticket);
+    t.spans = t.spans.filter((r) => r.ticket !== ticket);
+  });
+}
+
 /** User only. Throws when the ticket already has an open span (`ended` is ""). */
 export function startTask(initDir, ticket, at) {
   return modify(initDir, (t) => {

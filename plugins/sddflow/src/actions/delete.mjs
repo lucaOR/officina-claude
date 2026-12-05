@@ -1,12 +1,23 @@
 import { existsSync } from "node:fs";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { labeller } from "../core/labels.mjs";
+import { ticketKey } from "../core/ids.mjs";
 import { stopWork } from "../state/stop.mjs";
 import { archivePath, archiveStamp, moveToArchive, slugOf } from "../store/archive.mjs";
 import { deletedEpicText, listEpics } from "../store/epics.mjs";
 import { withInitiativeLock } from "../store/fsx.mjs";
+import { forgetLastLooked, readLastLooked } from "../store/lastlooked.mjs";
 import { appendMemlog } from "../store/memlog.mjs";
+import { mutateModel } from "../store/model.mjs";
 import { epicDir, scopeOf, withScopeLock } from "../store/scope.mjs";
+import { loadSnapshot } from "../store/snapshot.mjs";
+import { deletedTicketText, removeTicket } from "../store/tickets.mjs";
+import { removeTicketTime } from "../store/time.mjs";
 import { parseInput, shape } from "./check.mjs";
 import { ActionError } from "./error.mjs";
+import { ticketId } from "./fields.mjs";
+import { needTicket } from "./helpers.mjs";
 
 /*
  * The deletes only the owner can ask for, from the page. Each moves a folder into <state>/archive/ instead of removing it,
@@ -86,11 +97,71 @@ export async function deleteEpic(dir, input, ctx) {
   });
 }
 
-/** The page's delete actions: the initiative one runs on the initiative folder, the epic one on an epic folder. */
+const ticketIn = shape({ ticket: ticketId });
+
+/**
+ * Deletes one ticket of an epic and every reference to it. A copy of the row and of what named it goes to
+ * `<state>/archive/tickets/<slug>-<epic>-<id>-<stamp>/ticket.json` first, then, under the epic lock: the retired-id note, the
+ * row (other rows lose it from `after`), the model links, confirmation and open checks, the time rows, the plan and the
+ * lastlooked digest. The note goes before the row, so a failure part-way can never leave the id reissuable.
+ */
+export async function deleteTicket(dir, input, ctx) {
+  const { ticket: id } = parseInput(ticketIn, input);
+  const { initDir, epic } = scopeOf(dir);
+  const s = await loadSnapshot(dir);
+  needTicket(s, id);
+  const label = labeller(s)(id);
+  if (s.items.some((i) => i.id === id)) throw new ActionError(`${label} is an imported point, not a ticket you can delete here`);
+  const nowMs = ctx.now();
+  const slug = slugOf(initDir);
+  const stop = await stopWork(ctx.state, { initiative: slug, initDir, epic, ticket: id }, `ticket ${label}`, nowMs);
+  const row = s.tickets.find((t) => t.id === id);
+  const planPath = join(dir, "tickets", `${id}.plan.md`);
+  const copy = {
+    ticket: row,
+    plan: existsSync(planPath) ? await readFile(planPath, "utf8") : null,
+    time: {
+      estimates: s.time.estimates.filter((r) => r.ticket === id), work: s.time.work.filter((r) => r.ticket === id),
+      spans: s.time.spans.filter((r) => r.ticket === id),
+    },
+    links: s.model.links.filter((l) => l.ticket === id),
+    confirmations: s.model.confirmations.filter((c) => c.kind === "ticket" && c.id === id),
+    checks: s.model.checks.filter((c) => c.status === "open" && c.refs.includes(id)),
+    after: s.tickets.filter((t) => t.after.includes(id)).map((t) => t.id),
+    lastLooked: (await readLastLooked(dir))?.[ticketKey(id)] ?? null,
+  };
+  const folder = archivePath(ctx.state, "tickets", `${slug}-${epic}-${id}-${archiveStamp(nowMs)}`);
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "ticket.json"), `${JSON.stringify(copy, null, 2)}\n`);
+  await withScopeLock(dir, async () => {
+    await appendMemlog(dir, {
+      type: "note", date: new Date(nowMs).toISOString().slice(0, 10), source: "page", supersedes: null,
+      text: deletedTicketText(id, row.title),
+    });
+    await removeTicket(dir, id);
+    await mutateModel(dir, (m) => {
+      m.links = m.links.filter((l) => l.ticket !== id);
+      m.confirmations = m.confirmations.filter((c) => !(c.kind === "ticket" && c.id === id));
+      for (const c of m.checks) {
+        if (c.status === "open" && c.refs.includes(id)) {
+          c.status = "closed";
+          c.closedReason = `${label} deleted`;
+        }
+      }
+    });
+    await removeTicketTime(dir, id);
+    await rm(planPath, { force: true });
+    await forgetLastLooked(dir, ticketKey(id));
+  });
+  return stop;
+}
+
+/** The page's delete actions: the initiative one runs on the initiative folder, the other two on an epic folder. */
 export const DELETE_ACTIONS = {
   deleteInitiative: { run: deleteInitiative, level: "initiative" },
   deleteEpic: { run: deleteEpic, level: "epic" },
+  deleteTicket: { run: deleteTicket, level: "epic" },
 };
 
 /** The input check of each delete the page renders a control for. */
-export const DELETE_INPUT_CHECKS = { deleteInitiative: noInput, deleteEpic: noInput };
+export const DELETE_INPUT_CHECKS = { deleteInitiative: noInput, deleteEpic: noInput, deleteTicket: ticketIn };

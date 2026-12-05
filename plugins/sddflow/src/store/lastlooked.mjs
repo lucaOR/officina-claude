@@ -52,6 +52,16 @@ async function ensureIgnored(initDir) {
   await atomicWrite(path, `${head}${LASTLOOKED_FILE}${nl}`);
 }
 
+/** Forgets one key (a deleted ticket's); the file is rewritten only when it exists and holds the key. */
+export function forgetLastLooked(initDir, key) {
+  return withInitiativeLock(initDir, async () => {
+    const data = await readLastLooked(initDir);
+    if (data === null || !Object.hasOwn(data, key)) return;
+    delete data[key];
+    await atomicWrite(join(initDir, LASTLOOKED_FILE), JSON.stringify(data));
+  });
+}
+
 /** Record what the user has now seen. The ignore line is written first so a failure never leaves an un-ignored file. */
 export function touchLastLooked(initDir, snap) {
   const data = Object.fromEntries(Object.entries(digestsOf(snap)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
