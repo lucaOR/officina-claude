@@ -9,7 +9,7 @@ import { epicFolder } from "../server/epic-folder.mjs";
 import { tempDir } from "../helpers/tmp.mjs";
 
 const PAGE_NAMES = [
-  "acceptEstimate", "acceptSplit", "closeCheck", "closeFinding", "confirmCriterion", "confirmInitiative", "confirmTicket", "defer", "endTask",
+  "acceptEstimate", "acceptSplit", "closeCheck", "closeFinding", "confirmCriterion", "confirmInitiative", "confirmTicket", "defer", "deleteEpic", "deleteInitiative", "endTask",
   "linkTicket", "logWork", "mark", "markPersonaUsed", "markSeen", "removeCriterion", "rule", "setUnknown", "startTask", "unlinkTicket", "writeSpec",
 ];
 
@@ -23,7 +23,7 @@ async function bytes(dir) {
 }
 
 describe("PAGE_ACTIONS", () => {
-  it("is exactly the twenty sign-off and view actions", () => {
+  it("is exactly the twenty-two sign-off, view and delete actions", () => {
     expect(Object.keys(PAGE_ACTIONS).sort()).toEqual(PAGE_NAMES);
   });
 

@@ -43,10 +43,12 @@ export function createHandlers(deps) {
 
     brief: route(async (_req, p) => json(200, await readBrief(await folderOf(deps.project, p.slug ?? "", null)))),
 
-    /** Runs one sign-off or view action; any other name is a 404, so the page cannot write text or start an agent. */
+    /** Runs one sign-off, view or delete action; any other name is a 404, so the page cannot write text or start an agent. */
     action: route(async (req, p) => {
       const dir = await folderOf(deps.project, p.slug ?? "", epicOf(req));
-      const result = await runPageAction(dir, p.name ?? "", await readJson(req));
+      const result = await runPageAction(dir, p.name ?? "", await readJson(req), {
+        state: deps.state, now: () => (deps.now ?? Date.now)(),
+      });
       return json(200, { ok: true, result: result ?? null });
     }),
 

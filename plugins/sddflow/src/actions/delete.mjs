@@ -1,0 +1,96 @@
+import { existsSync } from "node:fs";
+import { stopWork } from "../state/stop.mjs";
+import { archivePath, archiveStamp, moveToArchive, slugOf } from "../store/archive.mjs";
+import { deletedEpicText, listEpics } from "../store/epics.mjs";
+import { withInitiativeLock } from "../store/fsx.mjs";
+import { appendMemlog } from "../store/memlog.mjs";
+import { epicDir, scopeOf, withScopeLock } from "../store/scope.mjs";
+import { parseInput, shape } from "./check.mjs";
+import { ActionError } from "./error.mjs";
+
+/*
+ * The deletes only the owner can ask for, from the page. Each moves a folder into <state>/archive/ instead of removing it,
+ * after the runs and jobs that belong to it have been stopped. None is an agent tool.
+ */
+
+const noInput = shape({});
+
+/** Runs `fn` while holding the lock of each listed epic, nested one after another. */
+function withEpicLocks(initDir, ids, fn) {
+  const [first, ...rest] = ids;
+  if (first === undefined) return fn();
+  return withInitiativeLock(epicDir(initDir, first), () => withEpicLocks(initDir, rest, fn));
+}
+
+/**
+ * The shared sequence: stop the work, take the locks, move the folder, stop the work again (a job can be queued while the
+ * move runs). `exists` is checked before and inside the locks, and a lock that cannot be taken because the folder is gone
+ * is the same refusal, so two deletes at once leave one archive entry and one clear error.
+ */
+async function archiveThing({ ctx, target, thing, exists, missing, locked, move }) {
+  const nowMs = ctx.now();
+  if (!(await exists())) throw missing();
+  const first = await stopWork(ctx.state, target, thing, nowMs);
+  try {
+    await locked(async () => {
+      if (!(await exists())) throw missing();
+      await move(nowMs);
+    });
+  } catch (e) {
+    if (e?.code === "ENOENT" && !(await exists())) throw missing();
+    throw e;
+  }
+  const second = await stopWork(ctx.state, target, thing, nowMs);
+  return { stopped: first.stopped + second.stopped, removed: first.removed + second.removed };
+}
+
+/** Archives the initiative folder under `<state>/archive/initiatives/<slug>-<stamp>`; its runs stop and its jobs go. */
+export async function deleteInitiative(initDir, input, ctx) {
+  parseInput(noInput, input);
+  const slug = slugOf(initDir);
+  return archiveThing({
+    ctx,
+    target: { initiative: slug, initDir },
+    thing: `initiative ${slug}`,
+    exists: async () => existsSync(initDir),
+    missing: () => new ActionError(`unknown initiative ${slug}`),
+    locked: (fn) => withInitiativeLock(initDir, async () => withEpicLocks(initDir, (await listEpics(initDir)).map((e) => e.id), fn)),
+    move: (nowMs) => moveToArchive(initDir, archivePath(ctx.state, "initiatives", `${slug}-${archiveStamp(nowMs)}`), ctx.rename),
+  });
+}
+
+/**
+ * Archives one epic folder under `<state>/archive/epics/<slug>-<epic>-<stamp>`. The retired-id note goes into the initiative
+ * memlog first, so a failed move can never leave the id reissuable. Nothing at initiative level names an epic, so no
+ * reference needs cleaning.
+ */
+export async function deleteEpic(dir, input, ctx) {
+  parseInput(noInput, input);
+  const { initDir, epic } = scopeOf(dir);
+  const slug = slugOf(initDir);
+  const titleOf = async () => (await listEpics(initDir)).find((e) => e.id === epic)?.title;
+  return archiveThing({
+    ctx,
+    target: { initiative: slug, initDir, epic },
+    thing: `epic ${epic}`,
+    exists: async () => (await titleOf()) !== undefined,
+    missing: () => new ActionError(`unknown epic ${epic}`),
+    locked: (fn) => withScopeLock(dir, fn),
+    move: async (nowMs) => {
+      await appendMemlog(initDir, {
+        type: "note", date: new Date(nowMs).toISOString().slice(0, 10), source: "owner", supersedes: null,
+        text: deletedEpicText(epic, await titleOf()),
+      });
+      await moveToArchive(dir, archivePath(ctx.state, "epics", `${slug}-${epic}-${archiveStamp(nowMs)}`), ctx.rename);
+    },
+  });
+}
+
+/** The page's delete actions: the initiative one runs on the initiative folder, the epic one on an epic folder. */
+export const DELETE_ACTIONS = {
+  deleteInitiative: { run: deleteInitiative, level: "initiative" },
+  deleteEpic: { run: deleteEpic, level: "epic" },
+};
+
+/** The input check of each delete the page renders a control for. */
+export const DELETE_INPUT_CHECKS = { deleteInitiative: noInput, deleteEpic: noInput };

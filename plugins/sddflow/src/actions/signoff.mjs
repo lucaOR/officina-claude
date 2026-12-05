@@ -15,6 +15,7 @@ import { appendMemlog, readMemlog } from "../store/memlog.mjs";
 import { setUnknown as storeSetUnknown } from "../store/tickets.mjs";
 import { decide, defer } from "../store/verify.mjs";
 import * as time from "../store/time.mjs";
+import { DELETE_INPUT_CHECKS } from "./delete.mjs";
 import { bool, dflt, list, num, oneOf, opt, parseInput, refine, shape, str } from "./check.mjs";
 import { criterionId, line, stamp, ticketId, ymd } from "./fields.mjs";
 import {
@@ -301,5 +302,5 @@ export const VIEW_ACTIONS = {
 export const PAGE_INPUT_CHECKS = {
   confirmInitiative: confirmInitiativeIn, confirmCriterion: confirmCritIn, removeCriterion: removeCriterionIn, closeFinding: closeFindingIn,
   closeCheck: closeCheckIn, rule: ruleIn, defer: deferIn, acceptSplit: acceptSplitIn, linkTicket: linkIn, unlinkTicket: linkIn, markSeen: noInput,
-  confirmTicket: confirmTicketIn, mark: markIn, setUnknown: unknownIn, writeSpec: writeSpecIn, acceptEstimate: acceptIn, logWork: logIn, startTask: spanIn, endTask: spanIn,
+  confirmTicket: confirmTicketIn, mark: markIn, setUnknown: unknownIn, writeSpec: writeSpecIn, acceptEstimate: acceptIn, logWork: logIn, startTask: spanIn, endTask: spanIn, ...DELETE_INPUT_CHECKS,
 };
