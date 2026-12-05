@@ -3,12 +3,47 @@
 // The ported sddflow tests keep their bodies, so this file reproduces vitest's semantics for every
 // matcher, modifier and test-registration form those tests use, and nothing more. The equality
 // rules (`equals`, `iterableEquality`, `subsetEquality`), the asymmetric matchers and the
-// `it.each` title formatting are ported from vitest 5.1.2 (MIT). A matcher that is looser than
-// vitest's would let a ported test pass when it should fail, so when unsure this file copies the
-// vitest rule instead of simplifying it.
+// `it.each` title formatting are ported from vitest 5.1.2, whose equality and asymmetric-matcher
+// code derives from Jest. `prettyFormat` is a reduced port of pretty-format (Jest), and `parsePath`
+// ports the property-path parser of chai. A matcher that is looser than vitest's would let a
+// ported test pass when it should fail, so when unsure this file copies the vitest rule instead of
+// simplifying it.
 //
 // Not covered, because no ported test uses it: `vi`, snapshots, `toStrictEqual`, `expect.extend`,
 // `expect.assertions`, the tagged-template form of `.each`, `it.only`/`todo`/`concurrent`.
+//
+// ---------------------------------------------------------------------------------------------
+// Licence notices for the code ported above. Each is the MIT License.
+//
+// vitest (https://github.com/vitest-dev/vitest), as read from its LICENSE.md:
+//
+//   Copyright (c) 2021-Present VoidZero Inc. and Vitest contributors
+//
+// Jest (https://github.com/jestjs/jest), the origin of the equality, asymmetric-matcher and
+// pretty-format code that vitest carries:
+//
+//   Copyright (c) Meta Platforms, Inc. and affiliates.
+//
+// chai (https://github.com/chaijs/chai), the origin of the property-path parser:
+//
+//   Copyright (c) 2017 Chai.js Assertion Library
+//
+// MIT License
+//
+//   Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+//   and associated documentation files (the "Software"), to deal in the Software without
+//   restriction, including without limitation the rights to use, copy, modify, merge, publish,
+//   distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+//   Software is furnished to do so, subject to the following conditions:
+//
+//   The above copyright notice and this permission notice shall be included in all copies or
+//   substantial portions of the Software.
+//
+//   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+//   BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+//   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+//   DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+//   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 import assert from "node:assert";
 import { after, afterEach as nodeAfterEach, before, beforeEach as nodeBeforeEach, describe as nodeDescribe, it as nodeIt } from "node:test";
@@ -35,8 +70,12 @@ function parseArguments(optionsOrFn, timeoutOrTest) {
 // bodies take no arguments, so every body is wrapped in a zero-arity function.
 const hide = (fn) => (fn ? () => fn() : undefined);
 
-function register(node, title, optionsOrFn, fnOrOptions) {
+function register(node, title, optionsOrFn, fnOrOptions, wrapBody, forceSkip = false) {
   const { options, fn } = parseArguments(optionsOrFn, fnOrOptions);
+  if (wrapBody) {
+    const skipped = forceSkip || skipDepth > 0;
+    return nodeDescribe(title, options, hide(fn && wrapBody(fn, skipped)));
+  }
   return node(title, options, hide(fn));
 }
 
@@ -44,35 +83,57 @@ function formatName(name) {
   return typeof name === "string" ? name : typeof name === "function" ? name.name || "<anonymous>" : String(name);
 }
 
-function makeEach(node) {
+function makeEach(pick, wrapBody) {
   return (cases) => (name, optionsOrFn, fnOrOptions) => {
+    const node = pick();
     const template = formatName(name);
     const { options, fn } = parseArguments(optionsOrFn, fnOrOptions);
     const arrayOnly = cases.every(Array.isArray);
     cases.forEach((row, idx) => {
       const items = Array.isArray(row) ? row : [row];
       const title = formatTitle(template, items, idx);
-      if (!fn) return node(title, options, undefined);
-      return node(title, options, arrayOnly ? () => fn(...items) : () => fn(row));
+      const body = fn && (arrayOnly ? () => fn(...items) : () => fn(row));
+      if (wrapBody) return register(nodeDescribe, title, options, body, wrapBody);
+      return node(title, options, body);
     });
   };
 }
 
-function build(node, nodeSkip) {
-  const api = (title, optionsOrFn, fnOrOptions) => register(node, title, optionsOrFn, fnOrOptions);
-  api.skip = (title, optionsOrFn, fnOrOptions) => register(nodeSkip, title, optionsOrFn, fnOrOptions);
+// vitest runs the body of a skipped describe and registers every inner test as skipped, whereas
+// node:test never runs the body of a skipped suite, so the inner names would vanish from reports.
+// While a skipped describe's body runs, `skipDepth` is above zero: every test registered then goes
+// through `node.skip`, nested describes stay skipped, and hooks are not registered at all.
+let skipDepth = 0;
+
+function build(node, nodeSkip, wrapBody) {
+  const pick = () => (skipDepth > 0 ? nodeSkip : node);
+  const api = (title, optionsOrFn, fnOrOptions) => register(pick(), title, optionsOrFn, fnOrOptions, wrapBody);
+  api.skip = (title, optionsOrFn, fnOrOptions) => register(nodeSkip, title, optionsOrFn, fnOrOptions, wrapBody, true);
   api.skipIf = (condition) => (condition ? api.skip : api);
-  api.each = makeEach(node);
+  api.each = makeEach(pick, wrapBody);
   return api;
 }
 
+// Runs a describe body with `skipDepth` raised when the suite is skipped. The suite itself is
+// registered as a normal one, so node runs the body, and its tests are the skipped ones.
+const describeBody = (fn, skipped) => () => {
+  if (!skipped) return fn();
+  skipDepth += 1;
+  try {
+    return fn();
+  } finally {
+    skipDepth -= 1;
+  }
+};
+
 export const it = build(nodeIt, nodeIt.skip);
 export const test = it;
-export const describe = build(nodeDescribe, nodeDescribe.skip);
+export const describe = build(nodeDescribe, nodeDescribe.skip, describeBody);
 
 // A vitest hook may return a cleanup function, which runs after the test that the hook set up.
 function hook(nodeBefore, nodeAfter) {
   return (fn) => {
+    if (skipDepth > 0) return;
     const cleanups = [];
     nodeBefore(async () => {
       const cleanup = await fn();
@@ -84,9 +145,15 @@ function hook(nodeBefore, nodeAfter) {
   };
 }
 export const beforeEach = hook(nodeBeforeEach, nodeAfterEach);
-export const afterEach = (fn) => nodeAfterEach(() => fn());
-export const beforeAll = (fn) => before(() => fn());
-export const afterAll = (fn) => after(() => fn());
+export const afterEach = (fn) => {
+  if (skipDepth === 0) nodeAfterEach(() => fn());
+};
+export const beforeAll = (fn) => {
+  if (skipDepth === 0) before(() => fn());
+};
+export const afterAll = (fn) => {
+  if (skipDepth === 0) after(() => fn());
+};
 
 // ---------------------------------------------------------------- title formatting
 

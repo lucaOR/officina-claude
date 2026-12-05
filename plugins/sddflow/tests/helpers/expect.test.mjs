@@ -4,7 +4,7 @@
 import assert from "node:assert";
 import { mock, test as nodeTest } from "node:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -406,7 +406,53 @@ group("it, describe, skip, skipIf, options and hooks register as in vitest", () 
   for (const n of ["runs", "takes options first", "takes a timeout last", "is not skipped by condition", "inner kept", "sees the cleanup order"]) {
     assert.ok(by[n] && !by[n].skipped && !by[n].failed, n);
   }
-  for (const n of ["is skipped", "is skipped with options", "is skipped by condition", "skipped suite"]) assert.ok(by[n]?.skipped, n);
+  for (const n of ["is skipped", "is skipped with options", "is skipped by condition", "inner"]) assert.ok(by[n]?.skipped, n);
+});
+
+group("describe.skip and describe.skipIf(true) run the body and report every inner test as skipped (junit)", () => {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const dir = mkdtempSync(join(tmpdir(), "expect-junit-"));
+  try {
+    const file = join(dir, "fixture.test.mjs");
+    writeFileSync(file, `import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from ${JSON.stringify(helperUrl)};
+      import { writeFileSync } from "node:fs";
+      const log = [];
+      process.on("exit", () => writeFileSync(${JSON.stringify(join(dir, "log.json"))}, JSON.stringify(log)));
+      describe.skip("skipped plain", () => {
+        beforeAll(() => { log.push("beforeAll"); });
+        afterAll(() => { log.push("afterAll"); });
+        beforeEach(() => { log.push("beforeEach"); });
+        afterEach(() => { log.push("afterEach"); });
+        it("plain inner", () => { log.push("ran"); });
+        it.each([[1], [2]])("each row %s", () => { log.push("ran"); });
+        describe("nested suite", () => {
+          it("nested inner", () => { log.push("ran"); });
+          it.skipIf(false)("nested not skipIf", () => { log.push("ran"); });
+          describe.each([["a"]])("nested each %s", () => { it("deep inner", () => { log.push("ran"); }); });
+        });
+      });
+      describe.skipIf(true)("skipped by condition", () => {
+        beforeEach(() => { log.push("beforeEach"); });
+        it("condition inner", () => { log.push("ran"); });
+      });
+      describe("live", () => { it("live inner", () => { log.push("live"); }); });
+    `);
+    const r = spawnSync(process.execPath, ["--test", "--test-reporter=junit", file], { encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const skipped = new Set();
+    const passed = new Set();
+    for (const m of r.stdout.matchAll(/<testcase name="([^"]*)"[^>]*?(\/>|>([\s\S]*?)<\/testcase>)/g)) {
+      (m[3] && m[3].includes("<skipped") ? skipped : passed).add(m[1]);
+    }
+    for (const n of ["plain inner", "each row 1", "each row 2", "nested inner", "nested not skipIf", "deep inner", "condition inner"]) {
+      assert.ok(skipped.has(n), `${n} must be reported as skipped:\n${r.stdout}`);
+    }
+    assert.ok(passed.has("live inner"), "an unskipped describe still runs");
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, "log.json"), "utf8")), ["live"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 group("a hook that returns a function gets it run after the test", () => {
