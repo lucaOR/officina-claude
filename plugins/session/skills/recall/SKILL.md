@@ -1,6 +1,6 @@
 ---
 name: recall
-description: Use when the user invokes /session:recall, or when a session needs detail that an earlier session settled and its handoff note left out (a command, a decision, an error, why something was ruled out). Searches this session's own handoff chain first, then the rest of the project, and returns short excerpts through a subagent. Also /session:recall forget <session-id|this>.
+description: "Use when a session needs a detail that an earlier session settled and its handoff note left out: a command, a decision, an error, or why something was ruled out."
 ---
 
 # Recall

@@ -1,6 +1,6 @@
 {
   "name": "@officina-claude/session",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Interview-first idea refinement (/refine), session handoff notes that let /clear replace /compact (/handoff) with the pivot gate that checks each note against the work item's intent file, and a searchable archive of earlier sessions that follows the handoff chain (/recall).",
   "license": "MIT",
   "repository": {

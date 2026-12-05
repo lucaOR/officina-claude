@@ -1,7 +1,7 @@
 ---
 effort: medium
 name: handoff
-description: Use when the user invokes /session:handoff, or asks for a handoff note, a checkpoint before clearing, or a way to carry the session's state across a /clear — writes the note to a file and emits a one-line pointer that orients the next session, so /clear can replace /compact and land on a ~47k floor instead of ~70k.
+description: Use when the user asks for a handoff note or a checkpoint before /clear, or when a context warning says to hand off.
 ---
 
 # Handoff
