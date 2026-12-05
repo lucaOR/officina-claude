@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
@@ -132,6 +132,33 @@ describe("deleteTicket", () => {
     expect(results.find((r) => r.status === "rejected").reason.message).toMatch(/unknown ticket T1/);
     expect(readdirSync(join(state, "archive", "tickets"))).toHaveLength(1);
     expect((await readMemlog(epic)).filter((e) => e.text.startsWith("deleted ticket T1"))).toHaveLength(1);
+  });
+
+  it("a delete that fails on a bad model.toml can be retried once the file is fixed", async () => {
+    const { epic, state, ctx } = await setup();
+    const modelPath = join(epic, "model.toml");
+    const good = await readFile(modelPath, "utf8");
+    await writeFile(modelPath, `${good}\n[[link]]\nticket = "T1"\n`);
+    await expect(deleteTicket(epic, { ticket: "T1" }, ctx)).rejects.toThrow(/not valid/);
+    expect((await loadSnapshot(epic)).tickets.map((t) => t.id)).toContain("T1");
+    await writeFile(modelPath, good);
+    await deleteTicket(epic, { ticket: "T1" }, { ...ctx, now: () => NOW + 1 });
+    const s = await loadSnapshot(epic);
+    expect(s.tickets.map((t) => t.id)).toEqual(["T2"]);
+    expect(s.model.links.filter((l) => l.ticket === "T1")).toEqual([]);
+    expect(s.model.confirmations.filter((c) => c.kind === "ticket" && c.id === "T1")).toEqual([]);
+    expect([...s.time.estimates, ...s.time.work, ...s.time.spans].filter((r) => r.ticket === "T1")).toEqual([]);
+    expect(existsSync(join(epic, "tickets", "T1.plan.md"))).toBe(false);
+    expect(Object.keys(await readLastLooked(epic))).not.toContain("ticket:T1");
+    expect((await readMemlog(epic)).filter((e) => e.text.startsWith("deleted ticket T1"))).toHaveLength(1);
+    expect(readdirSync(join(state, "archive", "tickets"))).toHaveLength(1);
+  });
+
+  it("maps a lock that fails because the epic went away to a clear error", async () => {
+    const { epic, ctx } = await setup();
+    // Delete the epic folder while deleteTicket is stopping work, after its first read and before its lock.
+    const gone = { ...ctx, now: () => { rmSync(epic, { recursive: true, force: true }); return NOW; } };
+    await expect(deleteTicket(epic, { ticket: "T1" }, gone)).rejects.toThrow(/unknown (epic|ticket)/);
   });
 
   it("refuses an unknown ticket", async () => {

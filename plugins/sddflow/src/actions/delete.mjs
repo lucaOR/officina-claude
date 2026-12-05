@@ -1,14 +1,14 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { labeller } from "../core/labels.mjs";
 import { ticketKey } from "../core/ids.mjs";
 import { stopWork } from "../state/stop.mjs";
 import { archivePath, archiveStamp, moveToArchive, slugOf } from "../store/archive.mjs";
 import { deletedEpicText, listEpics } from "../store/epics.mjs";
-import { withInitiativeLock } from "../store/fsx.mjs";
+import { atomicWrite, withInitiativeLock } from "../store/fsx.mjs";
 import { forgetLastLooked, readLastLooked } from "../store/lastlooked.mjs";
-import { appendMemlog } from "../store/memlog.mjs";
+import { appendMemlog, readMemlog } from "../store/memlog.mjs";
 import { mutateModel } from "../store/model.mjs";
 import { epicDir, scopeOf, withScopeLock } from "../store/scope.mjs";
 import { loadSnapshot } from "../store/snapshot.mjs";
@@ -20,11 +20,19 @@ import { ticketId } from "./fields.mjs";
 import { needTicket } from "./helpers.mjs";
 
 /*
- * The deletes only the owner can ask for, from the page. Each moves a folder into <state>/archive/ instead of removing it,
- * after the runs and jobs that belong to it have been stopped. None is an agent tool.
+ * The deletes only the owner can ask for, from the page. Each puts what it deletes into <state>/archive/ instead of removing it,
+ * after the runs and jobs that belong to it have been stopped (a ticket's data goes into a copy and its rows are removed).
+ * None is an agent tool.
  */
 
 const noInput = shape({});
+
+/** Appends the retired-id note unless the memlog already holds one for `kind id`, so a retried delete writes it once. */
+async function retireId(dir, kind, id, text, nowMs) {
+  const prefix = `deleted ${kind} ${id} (`;
+  if ((await readMemlog(dir)).some((e) => e.type === "note" && e.text.startsWith(prefix))) return;
+  await appendMemlog(dir, { type: "note", date: new Date(nowMs).toISOString().slice(0, 10), source: "page", supersedes: null, text });
+}
 
 /** Runs `fn` while holding the lock of each listed epic, nested one after another. */
 function withEpicLocks(initDir, ids, fn) {
@@ -88,10 +96,7 @@ export async function deleteEpic(dir, input, ctx) {
     missing: () => new ActionError(`unknown epic ${epic}`),
     locked: (fn) => withScopeLock(dir, fn),
     move: async (nowMs) => {
-      await appendMemlog(initDir, {
-        type: "note", date: new Date(nowMs).toISOString().slice(0, 10), source: "page", supersedes: null,
-        text: deletedEpicText(epic, await titleOf()),
-      });
+      await retireId(initDir, "epic", epic, deletedEpicText(epic, await titleOf()), nowMs);
       await moveToArchive(dir, archivePath(ctx.state, "epics", `${slug}-${epic}-${archiveStamp(nowMs)}`), ctx.rename);
     },
   });
@@ -101,9 +106,10 @@ const ticketIn = shape({ ticket: ticketId });
 
 /**
  * Deletes one ticket of an epic and every reference to it. Under the epic lock, after the row is checked again, a copy of the row and of what named it goes to
- * `<state>/archive/tickets/<slug>-<epic>-<id>-<stamp>/ticket.json`, then: the retired-id note, the
- * row (other rows lose it from `after`), the model links, confirmation and open checks, the time rows, the plan and the
- * lastlooked digest. The note goes before the row, so a failure part-way can never leave the id reissuable.
+ * `<state>/archive/tickets/<slug>-<epic>-<id>-<stamp>/ticket.json`, then: the retired-id note, the model links,
+ * confirmation and open checks, the time rows, the plan, the lastlooked digest and, last, the row (other rows lose it from
+ * `after`). The note goes before the row, so a failure part-way can never leave the id reissuable, and the row goes last,
+ * so a retry finds the ticket and finishes. A retry keeps the first archive copy and the first note.
  */
 export async function deleteTicket(dir, input, ctx) {
   const { ticket: id } = parseInput(ticketIn, input);
@@ -116,7 +122,7 @@ export async function deleteTicket(dir, input, ctx) {
   const slug = slugOf(initDir);
   const stop = await stopWork(ctx.state, { initiative: slug, initDir, epic, ticket: id }, `ticket ${label}`, nowMs);
   const planPath = join(dir, "tickets", `${id}.plan.md`);
-  await withScopeLock(dir, async () => {
+  const inLock = () => withScopeLock(dir, async () => {
     // Read again under the lock: a second delete of the same ticket finds the row gone and writes nothing.
     const now = await loadSnapshot(dir);
     needTicket(now, id);
@@ -134,14 +140,16 @@ export async function deleteTicket(dir, input, ctx) {
       after: now.tickets.filter((t) => t.after.includes(id)).map((t) => t.id),
       lastLooked: (await readLastLooked(dir))?.[ticketKey(id)] ?? null,
     };
-    const folder = archivePath(ctx.state, "tickets", `${slug}-${epic}-${id}-${archiveStamp(nowMs)}`);
-    await mkdir(folder, { recursive: true });
-    await writeFile(join(folder, "ticket.json"), `${JSON.stringify(copy, null, 2)}\n`);
-    await appendMemlog(dir, {
-      type: "note", date: new Date(nowMs).toISOString().slice(0, 10), source: "page", supersedes: null,
-      text: deletedTicketText(id, row.title),
-    });
-    await removeTicket(dir, id);
+    // A retry finds the copy of the first attempt and keeps it, so one ticket never has two archive entries.
+    const kept = archivePath(ctx.state, "tickets", "");
+    const prefix = `${slug}-${epic}-${id}-`;
+    const earlier = (await readdir(kept).catch(() => [])).filter((n) => n.startsWith(prefix) && existsSync(join(kept, n, "ticket.json")));
+    if (earlier.length === 0) {
+      const folder = archivePath(ctx.state, "tickets", `${prefix}${archiveStamp(nowMs)}`);
+      await mkdir(folder, { recursive: true });
+      await atomicWrite(join(folder, "ticket.json"), `${JSON.stringify(copy, null, 2)}\n`);
+    }
+    await retireId(dir, "ticket", id, deletedTicketText(id, row.title), nowMs);
     await mutateModel(dir, (m) => {
       m.links = m.links.filter((l) => l.ticket !== id);
       m.confirmations = m.confirmations.filter((c) => !(c.kind === "ticket" && c.id === id));
@@ -155,7 +163,16 @@ export async function deleteTicket(dir, input, ctx) {
     await removeTicketTime(dir, id);
     await rm(planPath, { force: true });
     await forgetLastLooked(dir, ticketKey(id));
+    // The row goes last: a failure above leaves it in place, so a retry finds the ticket and finishes the sweep.
+    await removeTicket(dir, id);
   });
+  try {
+    await inLock();
+  } catch (e) {
+    // The epic went away between the first read and the lock: the same refusal archiveThing gives.
+    if (e?.code === "ENOENT" && !existsSync(dir)) throw new ActionError(`unknown epic ${epic}`);
+    throw e;
+  }
   return stop;
 }
 

@@ -135,6 +135,28 @@ describe("delete actions", () => {
     expect(entries(state, "epics")).toHaveLength(1);
   });
 
+  it("two deleteEpic calls at once with a queued job on the epic both end clearly and leave nothing in queue/", async () => {
+    const { epic, state, ctx } = await setup();
+    const job = await enqueue(state, { action: "runClustering", initiative: "x", epic: "E1" });
+    const results = await Promise.allSettled([deleteEpic(epic, {}, ctx), deleteEpic(epic, {}, { ...ctx, now: () => NOW + 1 })]);
+    for (const r of results.filter((x) => x.status === "rejected")) expect(r.reason.message).toBe("unknown epic E1");
+    expect(results.filter((r) => r.status === "fulfilled").length >= 1).toBe(true);
+    expect(entries(state, "epics")).toHaveLength(1);
+    expect(readdirSync(join(state, "archive", "queue")).filter((n) => n.startsWith(job.id))).toHaveLength(2);
+    expect(readdirSync(join(state, "queue")).filter((n) => n.startsWith(job.id))).toEqual([]);
+  });
+
+  it("two deleteInitiative calls at once with a queued job both end clearly and leave nothing in queue/", async () => {
+    const { init, state, ctx } = await setup();
+    const job = await enqueue(state, { action: "runClustering", initiative: "x" });
+    const results = await Promise.allSettled([deleteInitiative(init, {}, ctx), deleteInitiative(init, {}, { ...ctx, now: () => NOW + 1 })]);
+    for (const r of results.filter((x) => x.status === "rejected")) expect(r.reason.message).toBe("unknown initiative x");
+    expect(results.filter((r) => r.status === "fulfilled").length >= 1).toBe(true);
+    expect(entries(state, "initiatives")).toHaveLength(1);
+    expect(readdirSync(join(state, "archive", "queue")).filter((n) => n.startsWith(job.id))).toHaveLength(2);
+    expect(readdirSync(join(state, "queue")).filter((n) => n.startsWith(job.id))).toEqual([]);
+  });
+
   it("deleteEpic stops an epic run and keeps an initiative-level run", async () => {
     const { epic, init, state, ctx } = await setup();
     await writeRun(state, run(1, init));
@@ -165,6 +187,16 @@ describe("delete actions", () => {
     await expect(deleteEpic(epic, {}, { ...ctx, rename })).rejects.toThrow("disk full");
     expect(existsSync(epic)).toBe(true);
     expect((await readMemlog(init)).at(-1).text).toBe("deleted epic E1 (Epic) by the owner");
+  });
+
+  it("a retry after a failed move writes the retire note once", async () => {
+    const { epic, init, ctx } = await setup();
+    const rename = async () => {
+      throw new Error("disk full");
+    };
+    await expect(deleteEpic(epic, {}, { ...ctx, rename })).rejects.toThrow("disk full");
+    await deleteEpic(epic, {}, { ...ctx, now: () => NOW + 1 });
+    expect((await readMemlog(init)).filter((e) => e.text.startsWith("deleted epic E1"))).toHaveLength(1);
   });
 
   it("both refuse a body with fields and change nothing", async () => {
