@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { link, mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, readdir, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../store/fsx.mjs";
 import { listRuns, } from "./records.mjs";
@@ -208,20 +208,33 @@ export async function removeJob(state, id, note, nowMs) {
   if (!hasFile && !(await claimExists(state, id))) return false;
   const dest = join(state, "archive", "queue");
   await mkdir(dest, { recursive: true });
-  if (hasFile) {
-    try {
-      await mkdir(claimDir(state, id));
-    } catch (e) {
-      if (code(e) !== "EEXIST") throw e;
+  // Another remover can take the job at any step below: ENOENT then means it is already gone, not an error.
+  try {
+    if (hasFile) {
+      let made = false;
+      try {
+        await mkdir(claimDir(state, id));
+        made = true;
+      } catch (e) {
+        if (code(e) !== "EEXIST") throw e;
+      }
+      // The job file went while this call was getting here: the claim folder just made would be an orphan.
+      if (made && (await stat(file).catch(() => null)) === null) {
+        await rmdir(claimDir(state, id)).catch(() => {});
+        return false;
+      }
+      await writeOutcome(state, id, { status: "failed", note }, nowMs);
+      await rename(file, join(dest, `${id}.json`));
     }
-    await writeOutcome(state, id, { status: "failed", note }, nowMs);
-    await rename(file, join(dest, `${id}.json`));
+    await rename(claimDir(state, id), join(dest, `${id}.claim`));
+  } catch (e) {
+    if (code(e) === "ENOENT") return false;
+    throw e;
   }
-  await rename(claimDir(state, id), join(dest, `${id}.claim`));
   return true;
 }
 
-const watcherPath =(state, pid) => join(state, "watchers", `${pid}.json`);
+const watcherPath = (state, pid) => join(state, "watchers", `${pid}.json`);
 
 export async function heartbeat(state, pid, nowMs, intervalMs = 1000) {
   await mkdir(join(state, "watchers"), { recursive: true });

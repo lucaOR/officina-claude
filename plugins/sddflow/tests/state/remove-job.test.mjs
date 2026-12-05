@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { claimNext, enqueue, listJobs, removeJob, writeOutcome } from "../../src/state/queue.mjs";
@@ -52,6 +52,19 @@ describe("removeJob", () => {
     expect(await removeJob(s, id, "n", NOW)).toBe(false);
     expect(existsSync(join(s, "queue", `${id}.claim`))).toBe(false);
     expect(existsSync(archived(s, `${id}.claim`))).toBe(false);
+  });
+
+  it("two removals of the same queued job at once both settle, and the job is archived once", async () => {
+    const s = setup();
+    const job = await enqueue(s, req);
+    const results = await Promise.allSettled([
+      removeJob(s, job.id, "removed", NOW),
+      removeJob(s, job.id, "removed", NOW + 1),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+    expect(results.filter((r) => r.value === true)).toHaveLength(1);
+    expect(readdirSync(join(s, "archive", "queue")).sort()).toEqual([`${job.id}.claim`, `${job.id}.json`]);
+    expect(readdirSync(join(s, "queue")).filter((n) => n.startsWith(job.id))).toEqual([]);
   });
 
   it("throws on a malformed id", async () => {
