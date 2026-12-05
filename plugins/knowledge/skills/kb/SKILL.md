@@ -1,7 +1,7 @@
 ---
 effort: medium
 name: kb
-description: Use for `/knowledge:kb <text>` — push an observation to the KB capture queue, from any session, no scribe required — and `/knowledge:kb learn` — runs the capture extractor on the current session by hand, and `/knowledge:kb run` — scribe-only, drains the queue, routes/writes KB YAML, commits (per `scribe.commit`). `/knowledge:kb run` refuses immediately unless the session is the scribe (`KNOWLEDGE_ROLE` or `CLAUDE_ROLE` is `scribe`), re-checked at the point of use, and refuses while another run holds the run lease. Launch a scribe session with `ccscribe` (`claude --agent knowledge:scribe -n kb-scribe`).
+description: "Use when an observation should reach the knowledge-base scribe: `/knowledge:kb <text>` queues it from any session. Also `/knowledge:kb learn`, which runs the capture extractor on this session, and `/knowledge:kb run`, the scribe session's queue drain."
 ---
 
 # KB

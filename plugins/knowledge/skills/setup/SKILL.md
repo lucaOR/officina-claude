@@ -1,7 +1,8 @@
 ---
 effort: medium
 name: setup
-description: Use for `/knowledge:setup` — seed a first-draft knowledge base from Claude memory and the repo's instruction and markdown files, then record per-project answers (commit mode, team registration, git gate, the `ccscribe` shortcut). Safe to re-run; in a project that already has a knowledge base it skips seeding and only offers the settings questions. Never commits.
+description: Seed a first-draft knowledge base from Claude memory and the repo's instruction and markdown files, then record the per-project settings (commit mode, team registration, git gate, the `ccscribe` shortcut). Safe to re-run.
+disable-model-invocation: true
 ---
 
 # Setup

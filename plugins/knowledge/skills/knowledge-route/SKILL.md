@@ -1,6 +1,6 @@
 ---
 name: knowledge-route
-description: Scribe-only write step for the knowledge base — invoked from inside a running `/knowledge:kb run` (KNOWLEDGE_ROLE=scribe) or from `/knowledge:setup`'s seeding to classify scope x kind, draft the YAML entry, run the write-time conflict lint, then on confirm write it and rebuild the digest. If you are an ordinary session that just learned a durable, team-relevant PROJECT rule or epic fact, do NOT invoke this directly — push it via `/knowledge:kb <text>` instead and let the scribe route it. NOT for personal preferences/workflow (those stay in auto-memory via save-insights/audit-memory).
+description: Use when a scribe session's `/knowledge:kb run`, or `/knowledge:setup` seeding, reaches the step that writes one knowledge-base entry.
 ---
 
 # Knowledge Route
@@ -19,8 +19,8 @@ Single chokepoint for adding or editing a rule/epic in the project knowledge bas
 - Ordinary (non-scribe) session with a durable, team-relevant fact in hand -> push
   it via `/knowledge:kb <text>` instead of calling this skill directly; the scribe classifies
   and writes it at the next `/knowledge:kb run`.
-This skill's callers are the scribe's `/knowledge:kb run` and `/knowledge:setup`'s seeding,
-nothing else.
+This skill's callers are the scribe's `/knowledge:kb run` (`KNOWLEDGE_ROLE=scribe`) and
+`/knowledge:setup`'s seeding, nothing else.
 This skill owns ONLY durable, team-relevant project rules + epic facts. Everything
 else a session learns (personal, personal-environment, in-flight work) stays in
 auto-memory; the project's instruction file may spell out those buckets.

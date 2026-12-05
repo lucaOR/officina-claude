@@ -1,6 +1,6 @@
 ---
 name: scribe
-description: "The knowledge-base scribe, a session agent: start a whole session as it (`ccscribe`, or `claude --agent knowledge:scribe -n kb-scribe`) to drain the capture queue with `/knowledge:kb run` and curate the project's knowledge-base YAML. It is not a subagent: do not spawn it through the Agent tool, because the scribe gate refuses `/knowledge:kb run` inside a subagent. To queue an observation from any session, use `/knowledge:kb <text>`."
+description: "The knowledge-base scribe is a session agent, not a subagent: it runs as a whole session started with `ccscribe` (`claude --agent knowledge:scribe -n kb-scribe`) and drains the capture queue with `/knowledge:kb run`. Any session queues an observation with `/knowledge:kb <text>`."
 autoCompactWindow: 200000
 ---
 
