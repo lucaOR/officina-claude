@@ -2,6 +2,7 @@
 name: setup
 description: Use when the user invokes /scenario-matrix:setup to install the scenario-test harness into the current project (fresh scaffold, or adopting an existing harness in place), /scenario-matrix:setup --upgrade to refresh its plugin-owned files, or /scenario-matrix:setup --add <adapter> to add one more adapter.
 argument-hint: "[--upgrade | --add <adapter>]"
+disable-model-invocation: true
 ---
 
 # /scenario-matrix:setup
