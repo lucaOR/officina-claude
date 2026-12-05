@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { link, mkdir, readFile, readdir, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../store/fsx.mjs";
 import { listRuns, } from "./records.mjs";
@@ -195,7 +195,33 @@ export async function writeOutcome(state, id, outcome, nowMs) {
   }
 }
 
-const watcherPath = (state, pid) => join(state, "watchers", `${pid}.json`);
+/**
+ * Takes a job out of the queue without deleting it: the job ends failed with `note` (an outcome that already exists is kept)
+ * and its file and claim folder move into `<state>/archive/queue/`, job file first, the order prune uses. The claim folder
+ * is made first so the watcher can no longer take the job. True when anything moved; false, creating nothing, when neither
+ * the job file nor its claim folder is left in `queue/`. A claim folder with no job file is a half-finished move: only it moves.
+ */
+export async function removeJob(state, id, note, nowMs) {
+  if (!JOB_ID.test(id)) throw new Error(`malformed job id: ${id}`);
+  const file = join(queueDir(state), `${id}.json`);
+  const hasFile = (await stat(file).catch(() => null)) !== null;
+  if (!hasFile && !(await claimExists(state, id))) return false;
+  const dest = join(state, "archive", "queue");
+  await mkdir(dest, { recursive: true });
+  if (hasFile) {
+    try {
+      await mkdir(claimDir(state, id));
+    } catch (e) {
+      if (code(e) !== "EEXIST") throw e;
+    }
+    await writeOutcome(state, id, { status: "failed", note }, nowMs);
+    await rename(file, join(dest, `${id}.json`));
+  }
+  await rename(claimDir(state, id), join(dest, `${id}.claim`));
+  return true;
+}
+
+const watcherPath =(state, pid) => join(state, "watchers", `${pid}.json`);
 
 export async function heartbeat(state, pid, nowMs, intervalMs = 1000) {
   await mkdir(join(state, "watchers"), { recursive: true });
