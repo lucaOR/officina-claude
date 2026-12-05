@@ -78,7 +78,7 @@ export async function deleteEpic(dir, input, ctx) {
     locked: (fn) => withScopeLock(dir, fn),
     move: async (nowMs) => {
       await appendMemlog(initDir, {
-        type: "note", date: new Date(nowMs).toISOString().slice(0, 10), source: "owner", supersedes: null,
+        type: "note", date: new Date(nowMs).toISOString().slice(0, 10), source: "page", supersedes: null,
         text: deletedEpicText(epic, await titleOf()),
       });
       await moveToArchive(dir, archivePath(ctx.state, "epics", `${slug}-${epic}-${archiveStamp(nowMs)}`), ctx.rename);

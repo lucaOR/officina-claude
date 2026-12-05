@@ -107,7 +107,10 @@ describe("delete actions", () => {
     const s = await loadSnapshot(init);
     expect(s.epics).toEqual([]);
     expect(s.view.refinedBy).toEqual({});
-    expect((await readMemlog(init)).at(-1).text).toBe("deleted epic E1 (Epic) by the owner");
+    const note = (await readMemlog(init)).at(-1);
+    expect(note.text).toBe("deleted epic E1 (Epic) by the owner");
+    expect(note.type).toBe("note");
+    expect(note.source).toBe("page");
     expect((await createEpic(init, "Next")).id).toBe("E2");
   });
 
