@@ -33,6 +33,11 @@ do the same for every file of their plugin.
 All three read the names from a gitignored `.project-terms` file at the repo root, one term per line,
 and skip that check when the file is absent.
 
+`sddflow`'s tests run under `bin/test` like the others. Its sixteen agents are generated, so after
+changing their sources run `node plugins/sddflow/tools/build-agents.mjs`; `tests/plugin/agents`
+fails when the files drift. To refresh the vendored `smol-toml`, run `npm i --no-save smol-toml@1.9.1`
+in `plugins/sddflow`, then `node tools/vendor-deps.mjs` there, then delete `node_modules`.
+
 ### Refine eval
 
 `plugins/session/skills/refine/eval/` replays interview scenarios against a worktree of a

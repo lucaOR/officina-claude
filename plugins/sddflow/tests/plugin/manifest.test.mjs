@@ -1,9 +1,23 @@
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { pack } from "../../../../tools/pack-check.mjs";
 import { describe, expect, it } from "../helpers/expect.mjs";
 
 const repo = resolve(import.meta.dirname, "../..");
 const json = (rel) => JSON.parse(readFileSync(resolve(repo, rel), "utf8"));
+const pluginRoot = repo;
+const pkg = json("package.json");
+const manifest = json(".claude-plugin/plugin.json");
+const marketplace = JSON.parse(readFileSync(resolve(repo, "../../.claude-plugin/marketplace.json"), "utf8"));
+
+// Every ${CLAUDE_PLUGIN_ROOT}/<rel> string in the given JSON files.
+function pluginRootPaths(files) {
+  const found = new Set();
+  for (const file of files) {
+    for (const m of readFileSync(resolve(repo, file), "utf8").matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^"\s]+)/g)) found.add(m[1]);
+  }
+  return [...found];
+}
 
 describe("plugin manifest", () => {
   it("names the plugin sddflow at the version of package.json, with the owner as author", () => {
@@ -27,5 +41,21 @@ describe("plugin manifest", () => {
 
   it("ships the skill file", () => {
     expect(existsSync(resolve(repo, "skills/sddflow/SKILL.md"))).toBe(true);
+  });
+
+  it("every ${CLAUDE_PLUGIN_ROOT} path in .mcp.json and hooks.json exists and ships", () => {
+    const files = pack(pluginRoot);
+    const paths = pluginRootPaths([".mcp.json", "hooks/hooks.json"]);
+    expect(paths.length).toBeGreaterThan(0);
+    for (const rel of paths) {
+      expect(existsSync(join(pluginRoot, rel)), rel).toBe(true);
+      expect(files, rel).toContain(rel);
+    }
+  });
+
+  it("package.json, plugin.json and the marketplace agree on 0.3.0", () => {
+    expect(pkg.version).toBe("0.3.0");
+    expect(manifest.version).toBe("0.3.0");
+    expect(marketplace.plugins.find((p) => p.name === "sddflow")?.version).toBe("0.3.0");
   });
 });

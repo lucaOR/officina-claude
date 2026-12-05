@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const at = name => path.join(REPO, 'plugins', name);
 // Published to npm.
-export const plugins = ['diagrams', 'session', 'token-hygiene', 'planner-companion', 'knowledge'].map(at);
+export const plugins = ['diagrams', 'session', 'token-hygiene', 'planner-companion', 'knowledge', 'sddflow'].map(at);
 // Kept out of npm on purpose: must stay private.
 export const privatePlugins = ['scenario-matrix'].map(at);
 

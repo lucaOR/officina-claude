@@ -9,7 +9,7 @@
 </h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/plugins-6-D97757" alt="6 plugins">
+  <img src="https://img.shields.io/badge/plugins-7-D97757" alt="7 plugins">
   <img src="https://img.shields.io/badge/Claude%20Code-plugin%20marketplace-1d1d1f" alt="Claude Code plugin marketplace">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2f7d4f" alt="MIT licence"></a>
 </p>
@@ -74,6 +74,7 @@ Plugin skills are namespaced by plugin: type `/session:handoff`, not
 | A plan drifts from what you meant, and reviewing it in the terminal is slow | [`planner-companion`](#planner-companion) |
 | You want a sequence, workflow, ER, state, tree, timeline or architecture diagram without Mermaid, a browser or network | [`diagrams`](#diagrams) |
 | Behaviour regressions in a web app or API slip through because nobody lists the scenarios | [`scenario-matrix`](#scenario-matrix) |
+| A large piece of work needs a Brief, acceptance criteria and tickets that the owner signs off, with agents that cannot sign for you | [`sddflow`](#sddflow) |
 | Claude forgets the project's conventions and repeats mistakes it was already corrected on | [`knowledge`](#knowledge) (`/knowledge:kb`) |
 
 ## Plugins
@@ -324,11 +325,21 @@ The line it gets in the digest that every session starts with:
 - [blocking] reserve-before-charge — Reserve every copy before the charge, and release the copies if the card is declined. · when: changing the order flow
 ```
 
+### `sddflow`
+
+`sddflow` runs spec-driven development with an owner-gated workflow. Sixteen agents review a
+Brief, propose acceptance criteria and tickets, and check delivery, and they write only through a
+guarded MCP server. A local page, started by the `sddflow` skill and bound to loopback, is the one
+place where the owner confirms, accepts an estimate or rules on a finding, so no agent can sign
+off for you. The [plugin's README](plugins/sddflow/README.md) covers the page, the guard and its
+limits.
+
 ## Requirements and scope
 
 - `python3` for the hooks and scripts of `session`, `token-hygiene`, `planner-companion` and `knowledge`, and `node` for `token-hygiene`, `planner-companion` and `diagrams`. `scenario-matrix` needs no `python3`.
 - `scenario-matrix` needs `node` 20 or later and `npm` in the target project; the `browser` adapter downloads Chromium.
   Its adapters reach web products only, so a native desktop GUI is out of scope; see [`scenario-matrix`](#scenario-matrix).
+- `sddflow` needs `node` `^22.18.0 || >=24.2.0` (its tests run on Node 22.23.4 and 24.21.0, and fail on 20) and `python3` is not required.
 - `planner-companion` needs Claude Code 2.1.328 or later. Its page wakes the session through a background
   `Bash` watcher, which was proven on that version and is untested on older ones.
 - `session`'s auto-clear is a mod: a TypeScript hooks module that Claude Code loads with the

@@ -23,7 +23,7 @@ const edit = (dir, file, fn) => {
 };
 
 test('each plugin package matches its manifest and ships nothing private', () => {
-  assert.equal(plugins.length, 5);
+  assert.equal(plugins.length, 6);
   for (const dir of plugins) {
     const pkg = readJson(`${dir}/package.json`), man = readJson(`${dir}/.claude-plugin/plugin.json`);
     assert.equal(pkg.name, `@officina-claude/${basename(dir)}`);
