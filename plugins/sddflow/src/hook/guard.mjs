@@ -29,6 +29,12 @@ export async function run(stdin, env, now) {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: verdict.deny } });
 }
 
+if (import.meta.main === undefined) {
+  process.stderr.write(`sddflow needs Node ^22.18.0 || >=24.2.0 (import.meta.main), running ${process.version}\n`);
+  // An unsupported Node cannot run the guard, so it fails closed too.
+  process.exitCode = 2;
+}
+
 // Any exit code other than 0 or 2 lets the call through, so every error of our own exits 2.
 if (import.meta.main) {
   try {

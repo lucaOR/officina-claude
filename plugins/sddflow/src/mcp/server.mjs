@@ -22,6 +22,11 @@ export async function main(env, input, output) {
   });
 }
 
+if (import.meta.main === undefined) {
+  process.stderr.write(`sddflow needs Node ^22.18.0 || >=24.2.0 (import.meta.main), running ${process.version}\n`);
+  process.exitCode = 1;
+}
+
 if (import.meta.main) {
   main(process.env, process.stdin, process.stdout).catch((error) => {
     process.stderr.write(`sddflow-writer failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);

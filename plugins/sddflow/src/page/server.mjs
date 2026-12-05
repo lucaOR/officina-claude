@@ -197,4 +197,9 @@ export async function main(argv, env) {
   return finished;
 }
 
+if (import.meta.main === undefined) {
+  process.stderr.write(`sddflow needs Node ^22.18.0 || >=24.2.0 (import.meta.main), running ${process.version}\n`);
+  process.exitCode = 1;
+}
+
 if (import.meta.main) process.exitCode = await main(process.argv.slice(2), process.env);
