@@ -3,7 +3,7 @@ import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import {
-  addTicket, dropTicket, loadTickets, setUnknown,
+  addTicket, dropTicket, loadTickets, removeTicket, setUnknown,
 } from "../../src/store/tickets.mjs";
 import { initInitiative } from "../../src/store/initiative.mjs";
 import { tempDir } from "../helpers/tmp.mjs";
@@ -94,6 +94,19 @@ describe("tickets", () => {
     expect((await loadTickets(d))[0]?.unknown).toBe("");
     await expect(setUnknown(d, "P1", "a\nb")).rejects.toThrow(/unknown/);
     await expect(setUnknown(d, "Q9", "x")).rejects.toThrow(/unknown id/);
+  });
+
+  it("removeTicket drops the row and strips its id from after and companions", async () => {
+    const d = await synth();
+    const a = await addTicket(d, story({ title: "A" }));
+    const b = await addTicket(d, story({ title: "B", after: [a], companions: [a, "P1"] }));
+    await removeTicket(d, a);
+    const rows = await loadTickets(d);
+    expect(rows.some((t) => t.id === a)).toBe(false);
+    const row = rows.find((t) => t.id === b);
+    expect(row?.after).toEqual([]);
+    expect(row?.companions).toEqual(["P1"]);
+    await expect(removeTicket(d, a)).rejects.toThrow(/unknown id/);
   });
 
   it("keeps plugin-only fields on rewrite", async () => {

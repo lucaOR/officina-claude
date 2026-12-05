@@ -158,12 +158,12 @@ function modify(initDir, id, fn) {
   });
 }
 
-/** Deletes a row and strips its id from every other row's `after`, under the lock; throws `unknown id` when the row is missing. */
+/** Deletes a row and strips its id from every other row's `after` and `companions`, under the lock; throws `unknown id` when the row is missing. */
 export function removeTicket(initDir, id) {
   return withInitiativeLock(initDir, async () => {
     const current = await loadTickets(initDir);
     if (!current.some((t) => t.id === id)) throw new Error("unknown id");
-    await save(initDir, current.filter((t) => t.id !== id).map((t) => ({ ...t, after: t.after.filter((a) => a !== id) })));
+    await save(initDir, current.filter((t) => t.id !== id).map((t) => ({ ...t, after: t.after.filter((a) => a !== id), companions: t.companions.filter((c) => c !== id) })));
   });
 }
 

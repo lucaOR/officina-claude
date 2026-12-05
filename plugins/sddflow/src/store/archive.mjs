@@ -41,7 +41,13 @@ export async function moveToArchive(src, dest, rename = fsRename) {
     await rename(src, dest);
   } catch (e) {
     if (e.code !== "EXDEV") throw e;
-    await cp(src, dest, { recursive: true, errorOnExist: true, force: false });
+    try {
+      await cp(src, dest, { recursive: true, errorOnExist: true, force: false });
+    } catch (err) {
+      // `dest` did not exist before, so whatever is there is this call's partial copy.
+      await rm(dest, { recursive: true, force: true });
+      throw err;
+    }
     await rm(src, { recursive: true, force: true });
   }
   await rm(join(dest, LOCK), { force: true });
