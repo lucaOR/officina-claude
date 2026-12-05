@@ -100,8 +100,8 @@ export async function deleteEpic(dir, input, ctx) {
 const ticketIn = shape({ ticket: ticketId });
 
 /**
- * Deletes one ticket of an epic and every reference to it. A copy of the row and of what named it goes to
- * `<state>/archive/tickets/<slug>-<epic>-<id>-<stamp>/ticket.json` first, then, under the epic lock: the retired-id note, the
+ * Deletes one ticket of an epic and every reference to it. Under the epic lock, after the row is checked again, a copy of the row and of what named it goes to
+ * `<state>/archive/tickets/<slug>-<epic>-<id>-<stamp>/ticket.json`, then: the retired-id note, the
  * row (other rows lose it from `after`), the model links, confirmation and open checks, the time rows, the plan and the
  * lastlooked digest. The note goes before the row, so a failure part-way can never leave the id reissuable.
  */
@@ -115,25 +115,28 @@ export async function deleteTicket(dir, input, ctx) {
   const nowMs = ctx.now();
   const slug = slugOf(initDir);
   const stop = await stopWork(ctx.state, { initiative: slug, initDir, epic, ticket: id }, `ticket ${label}`, nowMs);
-  const row = s.tickets.find((t) => t.id === id);
   const planPath = join(dir, "tickets", `${id}.plan.md`);
-  const copy = {
-    ticket: row,
-    plan: existsSync(planPath) ? await readFile(planPath, "utf8") : null,
-    time: {
-      estimates: s.time.estimates.filter((r) => r.ticket === id), work: s.time.work.filter((r) => r.ticket === id),
-      spans: s.time.spans.filter((r) => r.ticket === id),
-    },
-    links: s.model.links.filter((l) => l.ticket === id),
-    confirmations: s.model.confirmations.filter((c) => c.kind === "ticket" && c.id === id),
-    checks: s.model.checks.filter((c) => c.status === "open" && c.refs.includes(id)),
-    after: s.tickets.filter((t) => t.after.includes(id)).map((t) => t.id),
-    lastLooked: (await readLastLooked(dir))?.[ticketKey(id)] ?? null,
-  };
-  const folder = archivePath(ctx.state, "tickets", `${slug}-${epic}-${id}-${archiveStamp(nowMs)}`);
-  await mkdir(folder, { recursive: true });
-  await writeFile(join(folder, "ticket.json"), `${JSON.stringify(copy, null, 2)}\n`);
   await withScopeLock(dir, async () => {
+    // Read again under the lock: a second delete of the same ticket finds the row gone and writes nothing.
+    const now = await loadSnapshot(dir);
+    needTicket(now, id);
+    const row = now.tickets.find((t) => t.id === id);
+    const copy = {
+      ticket: row,
+      plan: existsSync(planPath) ? await readFile(planPath, "utf8") : null,
+      time: {
+        estimates: now.time.estimates.filter((r) => r.ticket === id), work: now.time.work.filter((r) => r.ticket === id),
+        spans: now.time.spans.filter((r) => r.ticket === id),
+      },
+      links: now.model.links.filter((l) => l.ticket === id),
+      confirmations: now.model.confirmations.filter((c) => c.kind === "ticket" && c.id === id),
+      checks: now.model.checks.filter((c) => c.status === "open" && c.refs.includes(id)),
+      after: now.tickets.filter((t) => t.after.includes(id)).map((t) => t.id),
+      lastLooked: (await readLastLooked(dir))?.[ticketKey(id)] ?? null,
+    };
+    const folder = archivePath(ctx.state, "tickets", `${slug}-${epic}-${id}-${archiveStamp(nowMs)}`);
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "ticket.json"), `${JSON.stringify(copy, null, 2)}\n`);
     await appendMemlog(dir, {
       type: "note", date: new Date(nowMs).toISOString().slice(0, 10), source: "page", supersedes: null,
       text: deletedTicketText(id, row.title),

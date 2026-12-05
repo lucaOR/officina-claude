@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
@@ -123,6 +123,15 @@ describe("deleteTicket", () => {
     expect(existsSync(join(state, "archive"))).toBe(false);
     expect((await readMemlog(epic)).length).toBe(memlog);
     expect(await readFile(join(epic, "tickets", "tickets.toml"), "utf8")).toBe(tickets);
+  });
+
+  it("two deleteTicket calls at once leave one archive entry, one note and one clear error", async () => {
+    const { epic, state, ctx } = await setup();
+    const results = await Promise.allSettled([deleteTicket(epic, { ticket: "T1" }, ctx), deleteTicket(epic, { ticket: "T1" }, ctx)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected").reason.message).toMatch(/unknown ticket T1/);
+    expect(readdirSync(join(state, "archive", "tickets"))).toHaveLength(1);
+    expect((await readMemlog(epic)).filter((e) => e.text.startsWith("deleted ticket T1"))).toHaveLength(1);
   });
 
   it("refuses an unknown ticket", async () => {
