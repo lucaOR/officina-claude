@@ -146,14 +146,14 @@ class PageTest(ChangesTestCase):
         card = self.card("D1").text()
         self.assertIn("At scale / if it fails", card)
         self.assertIn("Data from", card)
-        self.assertIn("Hidden: User sees, Names, Drags along, Terms", card)
+        self.assertIn("Left empty: User sees, Names, Drags along, Terms", card)
 
     def test_slot_shown_when_present_and_dropped_from_footer(self):
         src = fixture()
         src["decisions"][0]["slots"]["userSees"] = "A 400 banner."
         card = self.card("D1", self.render(src)).text()
         self.assertIn("A 400 banner.", card)
-        self.assertIn("Hidden: Names, Drags along, Terms", card)
+        self.assertIn("Left empty: Names, Drags along, Terms", card)
 
     def test_more_context_is_collapsed(self):
         more = self.card("D1").find("details", cls="more")
@@ -176,8 +176,66 @@ class PageTest(ChangesTestCase):
         card = self.card("D4")
         picks = card.find_all("button", data_pick="D4")
         self.assertEqual([b.attrs["data-option"] for b in picks], ["a", "b"])
-        self.assertEqual([("data-recommended" in b.attrs) for b in picks], [False, True])
+        # Every option gets the same Pick: the page does not vote for Claude's suggestion.
+        self.assertEqual({(tuple(b.cls()), b.text()) for b in picks}, {(("pickbtn",), "Pick")})
         self.assertEqual(self.card("D1").find_all("button", data_pick=True), [])
+
+    def test_open_card_is_marked_open_and_shows_the_suggestion_as_a_neutral_chip(self):
+        root = self.page()
+        d4 = self.card("D4", root)
+        self.assertEqual(d4.find("header").find(cls="openmark").text(), "Open · pick one")
+        rows = d4.find_all(cls="opt")
+        self.assertEqual([r.attrs["data-opt-state"] for r in rows], ["open", "open"])
+        self.assertEqual([("data-suggested" in r.attrs) for r in rows], [False, True])
+        self.assertEqual(rows[1].find(cls="suggest").text(), "Claude suggests")
+        self.assertIsNone(rows[0].find(cls="suggest"))
+        self.assertIsNone(d4.find(cls="tag"))
+        d2 = self.card("D2", root)
+        self.assertIsNone(d2.find(cls="openmark"))
+        self.assertIsNone(d2.find(cls="suggest"))
+        self.assertEqual([r.attrs["data-opt-state"] for r in d2.find_all(cls="opt")], ["picked", "alt"])
+
+    def test_create_button_waits_for_open_decisions(self):
+        root = self.page()
+        button = root.find("button", data_action="update-real")
+        self.assertEqual((button.cls(), button.text()), (["secondary"], "Create the real plan"))
+        self.assertEqual((button.attrs["data-open"], button.attrs["data-missing"]), ("D4", ""))
+        self.assertTrue(button.attrs["data-plan-file"].endswith("plan.md"), button.attrs["data-plan-file"])
+        note = root.find(cls="titlebar").find(cls="open-note")
+        self.assertEqual(note.text(), "1 open decision: D4")
+        self.assertIsNotNone(note.find("a", cls="code", data_code="D4"))
+        self.cli_json("pick", self.dir, "D4", "b")
+        root = self.page()
+        button = root.find("button", data_action="update-real")
+        self.assertEqual((button.cls(), button.attrs["data-open"]), (["primary"], ""))
+        self.assertIsNone(root.find(cls="open-note"))
+
+    def test_open_note_names_at_most_five_decisions(self):
+        src = fixture()
+        d4 = next(d for d in src["decisions"] if d["id"] == "D4")
+        extra = [dict(d4, id=f"D{n}", title=f"Open {n}") for n in range(5, 11)]
+        src["decisions"] += extra
+        src["counters"]["D"] = 10
+        note = self.render(src).find(cls="open-note")
+        self.assertEqual(note.text(), "7 open decisions: D4, D5, D6, D7, D8 and 2 more")
+
+    def test_missing_header_is_on_the_button_before_the_confirm(self):
+        src = fixture()
+        src["architecture"] = ""
+        del src["techStack"]
+        d4 = next(d for d in src["decisions"] if d["id"] == "D4")
+        d4.update(state="settled", pick="b", whyPick="Bounded size.")
+        root = self.render(src)
+        button = root.find("button", data_action="update-real")
+        self.assertEqual((button.cls(), button.attrs["data-missing"]), (["secondary"], "architecture techStack"))
+        self.assertEqual(root.find(cls="open-note").text(), "Claude hasn't written the plan header yet")
+        head = root.find(data_tab_panel="overview").find("dl", cls="plan-head")
+        self.assertEqual([n.text() for n in head.find_all("dt")], ["Goal"])
+
+    def test_overview_shows_the_plan_header(self):
+        head = self.page().find(data_tab_panel="overview").find("dl", cls="plan-head")
+        self.assertEqual([n.text() for n in head.find_all("dt")], ["Goal", "Architecture", "Tech stack"])
+        self.assertEqual(head.find_all("dd")[2].text(), "Node, SQLite")
 
     def test_index_strikes_a_removed_code(self):
         index = self.page().find(data_tab_panel="index")
@@ -214,6 +272,37 @@ class PageTest(ChangesTestCase):
         for t in ("D1", "D4", "T1", "T2", "S1", "S2", "rule:1", "summary:1", "summary:3", "check:ask.1",
                   "check:store.1", "focus:1"):
             self.assertIn(t, targets)
+
+    def test_summary_rules_and_checks_carry_a_row_end_ask(self):
+        root = self.page()
+        for target in ("summary:1", "rule:1", "check:ask.1", "focus:1"):
+            row = root.find("li", data_ask_target=target)
+            self.assertIsNotNone(row, target)
+            self.assertIsNotNone(row.find("button", cls="ask"), target)
+
+    def test_pending_list_item_keeps_a_thin_left_rule_not_a_box(self):
+        css = (HERE / "page" / "page.css").read_text()
+        self.assertRegex(css, r"li\[data-pending\]\{border-left:2px dashed var\(--edge\)")
+        self.assertNotRegex(css, r"li\[data-pending\]\s*[,{][^}]*border-style:dashed")
+        self.assertIn("@media (hover:hover){li>.ask,.opt>.ask{opacity:0}", css)
+
+    def test_cards_can_take_focus_and_a_last_action_live_region_exists_before_it_fills(self):
+        root = self.page()
+        self.assertEqual(self.card("D4", root).attrs.get("tabindex"), "-1")
+        self.assertEqual(self.card("T1", root).attrs.get("tabindex"), "-1")
+        live = root.find(data_lastact=True)
+        self.assertEqual(live.children, [])
+        announce = root.find(data_announce=True)
+        self.assertEqual(announce.attrs["role"], "status")
+        self.assertEqual(announce.attrs["aria-live"], "polite")
+        self.assertEqual(announce.children, [])
+        self.assertNotIn("aria-live", live.attrs)
+
+    def test_pick_button_names_its_option_and_body_names_the_plan_folder(self):
+        root = self.page()
+        pick = self.card("D4", root).find("button", cls="pickbtn")
+        self.assertTrue(pick.attrs["data-option-label"])
+        self.assertIn("data-plan-dir", root.find("body").attrs)
 
     def test_every_option_is_askable_on_open_and_settled_cards(self):
         root = self.page()
@@ -260,7 +349,53 @@ class PageTest(ChangesTestCase):
         self.assertEqual(step.attrs["data-ask-label"], "T1 · step 1 · Write the failing test")
         head = step.find("summary")
         self.assertIn("Write the failing test", head.text())
-        self.assertIsNotNone(head.find("button", cls="ask"))
+        self.assertIsNone(head.find("button"), "an interactive control sits inside the summary")
+        ask = step.parent.find("button", cls="ask")
+        self.assertEqual(ask.attrs["data-ask-for"], "step:T1.1")
+        self.assertFalse(ask.inside("summary"))
+
+    def test_every_ask_and_pick_names_what_it_is_about(self):
+        root = self.page()
+        asks = root.find_all("button", cls="ask")
+        self.assertTrue(asks)
+        for b in asks:
+            self.assertTrue(b.attrs.get("aria-label", "").startswith("Ask about "), b.attrs)
+        names = [b.attrs["aria-label"] for b in asks]
+        self.assertEqual(len(names), len(set(names)), "two Ask buttons share one name")
+        self.assertIn("Ask about D4, option b, 30 days", names)
+        picks = root.find_all("button", cls="pickbtn")
+        self.assertTrue(picks)
+        for b in picks:
+            self.assertEqual(b.attrs["aria-label"], f"Pick {b.attrs['data-option-label']} for {b.attrs['data-pick']}")
+            self.assertEqual(b.text().strip(), "Pick")
+
+    def test_active_tab_is_marked_current_and_the_nav_is_named(self):
+        root = self.page()
+        current = [n.attrs["data-tab"] for n in root.find_all(data_tab=True) if n.attrs.get("aria-current") == "page"]
+        self.assertEqual(current, ["overview"])
+        self.assertTrue(root.find("nav", cls="tabs").attrs.get("aria-label"))
+
+    def test_heading_levels_never_skip(self):
+        root = self.page()
+        for panel in root.find_all(data_tab_panel=True):
+            levels = [int(n.tag[1]) for n in panel.walk() if n.tag in ("h1", "h2", "h3", "h4")]
+            last = 1
+            for lv in levels:
+                self.assertLessEqual(lv, last + 1, f"{panel.attrs['data-tab-panel']}: h{lv} after h{last}")
+                last = lv
+        domain = root.find(data_tab_panel="ask")
+        self.assertEqual({n.tag for n in domain.find_all(cls="ctitle")}, {"h3"})
+        self.assertEqual({n.tag for n in root.find(data_tab_panel="overview").find_all(cls="ctitle")}, {"h4"})
+
+    def test_index_table_scrolls_in_its_own_labelled_box(self):
+        box = self.page().find(data_tab_panel="index").find(cls="table-scroll")
+        self.assertEqual((box.attrs["role"], box.attrs["tabindex"]), ("region", "0"))
+        self.assertTrue(box.attrs.get("aria-label"))
+        self.assertIsNotNone(box.find("table"))
+
+    def test_diagram_svg_carries_its_drawn_width_as_a_floor(self):
+        svg = self.page().find(data_diagram="flow").find("svg")
+        self.assertRegex(svg.attrs["style"], r"^--dg-w:\d+(\.\d+)?px$")
 
     def test_step_body_shows_code_run_and_expected(self):
         step = self.card("T1").find(data_ask_target="step:T1.1")
@@ -408,6 +543,19 @@ class PageTest(ChangesTestCase):
     def test_update_button(self):
         self.assertIsNotNone(self.page().find(data_action="update-real"))
 
+    def test_changes_drawer_count_and_empty_text_follow_the_real_plan(self):
+        drawer = self.page().find("details", cls="drawer")
+        self.assertIsNone(drawer.find(cls="badge"))
+        self.assertIn("No changes yet.", drawer.text())
+        self.cli_json("pick", self.dir, "D4", "b")
+        self.assertEqual(self.page().find("details", cls="drawer").find(cls="badge").text(), "1")
+        self.cli_json("update", self.dir)
+        root = self.page()
+        drawer = root.find("details", cls="drawer")
+        self.assertIsNone(drawer.find(cls="badge"))
+        self.assertIn("No changes since the real plan.", drawer.text())
+        self.assertEqual(root.find("button", data_action="update-real").text(), "Update the real plan")
+
     def test_source_text_is_escaped(self):
         s = fixture()
         s["decisions"][0]["title"] = '<img src=x onerror=alert(1)> "q"'
@@ -473,3 +621,114 @@ class PageTest(ChangesTestCase):
 
     def test_help_lists_render(self):
         self.assertRegex(self.cli("--help").stdout, r"(?m)^render\s")
+
+    # ---- polish (wave 4) ----
+
+    def test_a_figure_drops_its_caption_when_the_heading_above_says_the_same(self):
+        root = self.page()
+        flow = root.find("figure", data_diagram="flow")
+        self.assertIsNone(flow.find("figcaption"))
+        self.assertEqual(flow.attrs["aria-label"], "Question to stored answer")
+        self.assertIsNone(root.find("figure", data_diagram="tasks").find("figcaption"))
+        src = fixture()
+        src["domains"][0]["diagram"]["title"] = "Accepting a question"
+        caption = self.render(src).find(data_tab_panel="ask").find("figure").find("figcaption")
+        self.assertEqual(caption.text(), "Accepting a question")
+
+    def test_a_domain_has_one_name_in_tab_tile_heading_and_index(self):
+        root = self.page()
+        self.assertEqual([a.text().split(" D")[0] for a in root.find_all("a", data_tab=True)][1:3], ["ask", "store"])
+        names = [a.text() for a in root.find_all(cls="tile") for a in a.find_all("a", data_tab_link=True)]
+        self.assertEqual(names, ["ask", "store"])
+        panel = root.find(data_tab_panel="ask")
+        self.assertEqual(panel.find("h2").text(), "ask")
+        self.assertIn("How is a question accepted?", panel.find(cls="meta").text())
+        where = [a.text() for a in root.find(data_tab_panel="index").find_all("a", data_tab_link=True)]
+        self.assertIn("ask", where)
+        self.assertNotIn("Ask", where)
+
+    def test_a_domain_slug_prints_as_written(self):
+        src = fixture()
+        src["domains"][0]["id"] = "api"
+        for d in src["decisions"] + src["scenarios"]:
+            if d.get("domain") == "ask":
+                d["domain"] = "api"
+        src["flow"]["phaseDomains"] = {"Ask": "api", "Store": "api"}
+        root = self.render(src)
+        self.assertEqual(root.find(data_tab_panel="api").find("h2").text(), "api")
+
+    def test_ids_with_leading_zeros_print_as_written(self):
+        src = fixture()
+        extra = copy.deepcopy(next(d for d in src["decisions"] if d["id"] == "D4"))
+        extra["id"] = "D05"
+        extra["title"] = "A second question"
+        src["decisions"].append(extra)
+        root = self.render(src)
+        self.assertIsNotNone(root.find(id="D05"))
+        self.assertIn("D4–D05", root.find(data_tab_panel="store").find(cls="meta").text())
+        self.assertIn("D4–D05", root.find("a", data_tab="store").find(cls="sub").text())
+
+    def test_a_decision_without_a_state_reads_as_open_like_plan_md(self):
+        src = fixture()
+        for d in src["decisions"]:
+            if d["id"] == "D4":
+                d.pop("state", None)
+        root = self.render(src)
+        self.assertEqual(self.card("D4", root).attrs["data-state"], "open")
+        row = [r for r in root.find(data_tab_panel="index").find_all("tr") if r.text().startswith("D4") and "Removed" not in r.text()][0]
+        self.assertIn("Open", row.text())
+        self.assertNotIn("Settled", row.text())
+        self.assertIn("open decision", root.find(cls="create").text())
+
+    def test_decision_sets_read_the_same_in_tab_meta_and_tile(self):
+        root = self.page()
+        tab = root.find("a", data_tab="store").find(cls="sub").text()
+        meta = root.find(data_tab_panel="store").find(cls="meta").text()
+        tile = root.find_all(cls="tile")[1].find(cls="m").text()
+        self.assertEqual(tab, "D2, D4")
+        self.assertIn("2 decisions · D2, D4", meta)
+        self.assertEqual(tile, "2 decisions · D2, D4")
+        src = fixture()
+        next(d for d in src["decisions"] if d["id"] == "D1")["domain"] = "store"
+        root = self.render(src)
+        self.assertEqual(root.find("a", data_tab="store").find(cls="sub").text(), "D1–D2, D4")
+        self.assertEqual(root.find_all(cls="tile")[1].find(cls="m").text(), "3 decisions · D1–D2, D4")
+        src = fixture()
+        for d in src["decisions"]:
+            if d["id"] == "D4":
+                d["domain"] = "ask"
+        self.assertIn("1 decision · D2", self.render(src).find(data_tab_panel="store").find(cls="meta").text())
+
+    def test_index_says_which_decisions_are_open_and_which_are_settled(self):
+        rows = {r.find("a").text(): r for r in self.page().find(data_tab_panel="index").find_all("tr") if r.find("a")}
+        self.assertIsNotNone(rows["D4"].find(cls="openmark"))
+        self.assertEqual(rows["D4"].find(cls="openmark").text(), "Open")
+        self.assertEqual(rows["D1"].find(cls="settledmark").text(), "Settled")
+        self.assertEqual(rows["T1"].find_all("td")[2].text(), "")
+
+    def test_card_footer_and_option_asks_stay_quiet(self):
+        css = (HERE / "page" / "page.css").read_text()
+        self.assertIn("li>.ask,.opt>.ask{opacity:0}", css)
+        self.assertNotRegex(css, r"\.hidden-list\{[^}]*border-top")
+        self.assertNotIn("Hidden:", self.card("D1").text())
+
+    def test_a_code_block_has_one_border(self):
+        css = (HERE / "page" / "page.css").read_text()
+        self.assertRegex(css, r"\npre\{[^}]*border:1px solid var\(--line\)")
+        self.assertRegex(css, r"\npre code\{[^}]*border:0")
+
+    def test_change_times_fall_back_to_marked_utc_for_the_client_to_localise(self):
+        self.cli_json("pick", self.dir, "D4", "b")
+        stamp = self.page().find("details", cls="drawer").find("time")
+        self.assertRegex(stamp.text(), r"^\d{4}-\d\d-\d\d \d\d:\d\d UTC$")
+        self.assertRegex(stamp.attrs["datetime"], r"Z$")
+
+    def test_type_sizes_are_rem_steps_from_the_tokens(self):
+        css = (HERE / "page" / "page.css").read_text()
+        steps = dict(re.findall(r"--fs-(xs|sm|md|base|lg|xl):([\d.]+rem)", css))
+        self.assertEqual(len(steps), 6)
+        sizes = re.findall(r"font-size:([^;}]+)", css)
+        for value in sizes:
+            self.assertTrue(re.fullmatch(r"var\(--fs-(xs|sm|md|base|lg|xl)\)|inherit|11px", value), value)
+        self.assertEqual([v for v in sizes if v == "11px"], ["11px"], "only the diagram key text keeps a px size")
+        self.assertIn("font:var(--fs-base)/1.5", css)

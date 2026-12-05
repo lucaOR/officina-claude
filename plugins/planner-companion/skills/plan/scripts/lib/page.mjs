@@ -1,28 +1,68 @@
 // Renders the plan review page: state loading, diagram specs and the HTML. Everything is inlined
 // (CSS, diagram CSS, client JS); the page makes no outbound request. Every source string is escaped.
 import fs from 'node:fs';
+import path from 'node:path';
 import { buildIndex, CODE_RE } from './source.mjs';
 import { renderDiagram } from './diagrams.mjs';
 import { planPaths, readJson } from './store.mjs';
 import { unanswered } from './queue.mjs';
+import { missingHeader } from './changes.mjs';
 
 const CSS = fs.readFileSync(new URL('../page/page.css', import.meta.url), 'utf8');
+// The colour tokens (light and dark) at the head of page.css: the server's small pages use them too.
+export const TOKEN_CSS = CSS.slice(0, CSS.indexOf('*{box-sizing'));
 const CLIENT_JS = new URL('../page/client.js', import.meta.url);
 const FIRST_RULES = 5;
 const OPTIONAL_SLOTS = [['userSees', 'User sees'], ['names', 'Names'], ['dragsAlong', 'Drags along'], ['terms', 'Terms']];
+const HEADER_LABELS = [['goal', 'Goal'], ['architecture', 'Architecture'], ['techStack', 'Tech stack']];
+const NOTE_CODES = 5; // open decisions named next to the Create button before "and N more"
 
 const live = list => (Array.isArray(list) ? list : []).filter(e => !e.removed);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const num = id => Number(String(id).slice(1));
+
+// A domain goes by one name everywhere (tab, tile, heading, Index): its id, as written (a slug such as
+// "api" or "ui" must not be respelled). Its title, the question it answers, is written out under the heading.
+const domainName = id => String(id);
+
+// A decision is settled only when its state says so; anything else reads as open, which is what plan.md
+// writes for it ("**Open.** Recommended: ...").
+const isOpen = d => d?.state !== 'settled';
+
+// "D2–D4" for a run of decision ids, "D2, D5" for a gap: the one phrasing for a set of decisions. Numbers
+// decide adjacency, but the ids print as written ("D04" stays "D04").
+function codeRuns(ids) {
+  const byNum = new Map();
+  for (const id of ids) if (!byNum.has(num(id))) byNum.set(num(id), String(id));
+  const runs = [];
+  for (const n of [...byNum.keys()].sort((a, b) => a - b)) {
+    const last = runs[runs.length - 1];
+    if (last && n === last.n + 1) { last.hi = byNum.get(n); last.n = n; } else runs.push({ lo: byNum.get(n), hi: byNum.get(n), n });
+  }
+  return runs;
+}
+const runsText = ids => codeRuns(ids).map(({ lo, hi }) => (lo === hi ? lo : `${lo}–${hi}`)).join(', ');
+const decisionCount = (ids, link = code => code) => {
+  const runs = codeRuns(ids).map(({ lo, hi }) => (lo === hi ? link(lo) : `${link(lo)}–${link(hi)}`)).join(', ');
+  return `${ids.length} decision${ids.length === 1 ? '' : 's'}${runs ? ` · ${runs}` : ''}`;
+};
 
 /** The client script shipped next to the page, or '' until it exists. */
 export function loadClientJs() {
   try { return fs.readFileSync(CLIENT_JS, 'utf8'); } catch { return ''; }
 }
 
+// The plan file as the user would find it: relative to the folder the server runs in, else absolute.
+function displayPath(file) {
+  const rel = path.relative(process.cwd(), file);
+  return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : file;
+}
+
 export function loadPageState(dir) {
   const p = planPaths(dir);
   return {
+    planFile: displayPath(p.md),
+    planDir: displayPath(dir),
     source: readJson(p.working),
     changes: readJson(p.changes),
     threads: readJson(p.threads),
@@ -86,7 +126,10 @@ const prose = (text, c) => esc(text).replace(CODE_RE, m => (c.index.has(m) ? cod
 const codeList = (codes, c) => (codes || []).map(code => (c.index.has(code) ? codeLink(code, c) : esc(code))).join(' ');
 const tabLink = (tab, label) => `<a data-tab-link="${esc(tab)}" href="#${esc(tab)}">${esc(label)}</a>`;
 
-const askButton = '<button type="button" class="ask">Ask</button>';
+// An Ask button names what it asks about; the visible text stays "Ask". `stepOf` ties a button that sits
+// outside its host (a step's row) to the host's target.
+const askName = label => `Ask about ${String(label).replaceAll(' · ', ', ')}`;
+const askButton = (label, stepOf = '') => `<button type="button" class="ask" aria-label="${esc(askName(label))}"${stepOf ? ` data-ask-for="${esc(stepOf)}"` : ''}>Ask</button>`;
 const askAttrs = (c, target, label) => `data-ask-target="${esc(target)}" data-ask-label="${esc(label)}"${pendingAttr(c, t => t === target)}`;
 
 // ---- threads -------------------------------------------------------------------------------
@@ -103,7 +146,7 @@ function threadHtml(t, c) {
   const toChange = t.kind === 'comment'
     ? `<button type="button" class="${suggested ? 'suggested' : ''}" data-action="to-change">Make this a change request</button>` : '';
   const waiting = c.pendingThreads.has(t.id) ? '<div class="wait">Waiting for Claude.</div>' : '';
-  return `<div class="thread" ${head}><div class="tkind">${t.kind === 'change' ? 'Change request' : 'Comment'}</div>${msgs}${waiting}`
+  return `<div class="thread" tabindex="-1" ${head}><div class="tkind">${t.kind === 'change' ? 'Change request' : 'Comment'}</div>${msgs}${waiting}`
     + `<div class="tactions"><button type="button" data-action="resolve">Resolve</button>${toChange}</div></div>`;
 }
 
@@ -115,13 +158,23 @@ const threadsFor = (c, target) => threadsWhere(c, t => t === target);
 
 // ---- diagrams ------------------------------------------------------------------------------
 
-function figure(id, title, c) {
+// The SVG keeps its drawn width as a floor on a phone (--dg-w, see page.css), so the figure scrolls
+// instead of shrinking the text past reading. Its nodes are made operable by the client, which
+// also replaces the img role that would hide them.
+function diagramSvg(svg) {
+  const width = /^<svg[^>]*\swidth="(\d+(?:\.\d+)?)"/.exec(svg)?.[1];
+  return width ? svg.replace(/^<svg /, `<svg style="--dg-w:${width}px" `) : svg;
+}
+
+// The caption is dropped when the heading right above the figure already says the same thing.
+function figure(id, title, c, above = '') {
   const result = c.diagrams[id];
   const mark = pendingAttr(c, t => t.startsWith(`node:${id}.`));
   const body = result?.ok
-    ? `<div class="pl-diagram">${result.svg}</div>`
+    ? `<div class="pl-diagram">${diagramSvg(result.svg)}</div>`
     : `<div class="diagram-error" role="alert">The ${esc(title || id)} diagram could not be drawn: ${esc(result?.error || 'not rendered')}</div>`;
-  return `<figure class="diagram" data-diagram="${esc(id)}"${mark}>${body}<figcaption>${esc(title || id)}</figcaption>`
+  const caption = title && title.trim().toLowerCase() !== String(above).trim().toLowerCase() ? `<figcaption>${esc(title)}</figcaption>` : '';
+  return `<figure class="diagram" data-diagram="${esc(id)}" aria-label="${esc(title || id)}"${mark}>${body}${caption}`
     + `${threadsWhere(c, t => t.startsWith(`node:${id}.`))}</figure>`;
 }
 
@@ -140,18 +193,20 @@ function oldPick(d, c) {
 }
 
 function optionRow(d, o, c) {
-  const open = d.state === 'open';
+  const open = isOpen(d);
   const picked = !open && o.key === d.pick;
   const recommended = o.key === d.recommended;
   const old = picked ? oldPick(d, c) : null;
   const button = open
-    ? `<button type="button" class="pickbtn" data-pick="${d.id}" data-option="${esc(o.key)}"${recommended ? ' data-recommended' : ''}>Pick</button>` : '';
-  const tag = picked ? '<span class="tag">picked</span>' : open && recommended ? '<span class="tag">recommended</span>' : '';
+    ? `<button type="button" class="pickbtn" data-pick="${d.id}" data-option="${esc(o.key)}" data-option-label="${esc(o.label)}" aria-label="${esc(`Pick ${o.label} for ${d.id}`)}">Pick</button>` : '';
+  const tag = picked ? '<span class="tag">picked</span>' : open && recommended ? '<span class="suggest">Claude suggests</span>' : '';
   const was = old ? `<s class="old-pick">${esc(old.label)}</s> ` : '';
   const why = open && o.why ? `<div class="owhy">${prose(o.why, c)}</div>` : '';
   const kind = picked ? 'picked' : open ? 'open' : 'alt';
-  return `<div class="opt ${picked ? 'pick' : open ? '' : 'alt'}" data-opt-state="${kind}" ${askAttrs(c, `option:${d.id}.${o.key}`, `${d.id} · option ${o.key} · ${o.label}`)}>`
-    + `<div class="olabel">${was}${esc(o.label)}${tag}</div>${why}${button}${askButton}${threadsFor(c, `option:${d.id}.${o.key}`)}</div>`;
+  const suggested = open && recommended ? ' data-suggested' : '';
+  const label = `${d.id} · option ${o.key} · ${o.label}`;
+  return `<div class="opt ${picked ? 'pick' : open ? '' : 'alt'}" data-opt-state="${kind}"${suggested} ${askAttrs(c, `option:${d.id}.${o.key}`, label)}>`
+    + `<div class="olabel">${was}${esc(o.label)}${tag}</div>${why}${button}${askButton(label)}${threadsFor(c, `option:${d.id}.${o.key}`)}</div>`;
 }
 
 function slotBox(label, text, c, optional = false) {
@@ -167,19 +222,21 @@ function moreHtml(d, c) {
   return parts.length ? `<details class="more"><summary>More context</summary>${parts.join('')}</details>` : '';
 }
 
-function decisionCard(d, c) {
+function decisionCard(d, c, level = 3) {
   const implementers = c.tasks.filter(t => (t.decisions || []).includes(d.id)).map(t => codeLink(t.id, c, ' chip'));
   const slots = d.slots || {};
   const shown = OPTIONAL_SLOTS.filter(([key]) => slots[key]);
   const hidden = OPTIONAL_SLOTS.filter(([key]) => !slots[key]).map(([, label]) => label);
   const nodes = (d.nodes || []).length ? ` data-nodes="${esc(d.nodes.join(' '))}"` : '';
-  const why = d.state === 'settled' ? `<p class="why">Why: ${prose(d.whyPick, c)}</p>` : '';
-  return `<article class="card" id="${d.id}" data-state="${esc(d.state)}"${nodes} ${askAttrs(c, d.id, `${d.id} · ${d.title}`)}>`
-    + `<header><span class="did">${d.id}</span><h4>${prose(d.title, c)}</h4>${badges(d, c)}${implementers.join('')}${askButton}</header>`
+  const why = !isOpen(d) ? `<p class="why">Why: ${prose(d.whyPick, c)}</p>` : '';
+  const label = `${d.id} · ${d.title}`;
+  return `<article class="card" id="${d.id}" tabindex="-1" data-state="${isOpen(d) ? 'open' : 'settled'}"${nodes} ${askAttrs(c, d.id, label)}>`
+    + `<header><span class="did">${d.id}</span><h${level} class="ctitle">${prose(d.title, c)}</h${level}>${isOpen(d) ? '<span class="openmark">Open · pick one</span>' : ''}`
+    + `${badges(d, c)}${implementers.join('')}${askButton(label)}</header>`
     + `<div class="box"><div class="lbl">Options</div>${(d.options || []).map(o => optionRow(d, o, c)).join('')}${why}</div>`
     + slotBox('At scale / if it fails', slots.scale, c) + slotBox('Data from', slots.dataFrom, c)
     + shown.map(([key, label]) => slotBox(label, slots[key], c, true)).join('')
-    + (hidden.length ? `<div class="hidden-list">Hidden: ${hidden.join(', ')}</div>` : '')
+    + (hidden.length ? `<div class="hidden-list">Left empty: ${hidden.join(', ')}</div>` : '')
     + moreHtml(d, c) + threadsFor(c, d.id) + '</article>';
 }
 
@@ -192,9 +249,10 @@ function stepHtml(t, s, n, c) {
     + (s.code ? `<pre><code>${esc(s.code.text)}</code></pre>` : '')
     + (s.run ? `<p class="srun">Run: <code>${esc(s.run)}</code></p>` : '')
     + (s.expect ? `<p class="sexpect">Expected: ${prose(s.expect, c)}</p>` : '');
-  return `<details class="step" ${askAttrs(c, `step:${t.id}.${n}`, `${t.id} · step ${n} · ${s.title}`)}${stepOpen(c, target) ? ' open' : ''}>`
-    + `<summary><span class="snum">${n}</span> <span class="stitle">${prose(s.title, c)}</span>${askButton}</summary>`
-    + body + threadsFor(c, target) + '</details>';
+  const label = `${t.id} · step ${n} · ${s.title}`;
+  return `<div class="step-item"><details class="step" ${askAttrs(c, `step:${t.id}.${n}`, label)}${stepOpen(c, target) ? ' open' : ''}>`
+    + `<summary><span class="snum">${n}</span> <span class="stitle">${prose(s.title, c)}</span></summary>`
+    + `${body}${threadsFor(c, target)}</details>${askButton(label, target)}</div>`;
 }
 
 function stepsHtml(t, c) {
@@ -205,7 +263,7 @@ function stepsHtml(t, c) {
     + steps.map((s, i) => stepHtml(t, s, i + 1, c)).join('') + '</details>';
 }
 
-function taskCard(t, c) {
+function taskCard(t, c, level = 3) {
   const files = [['Create', t.files?.create], ['Modify', t.files?.modify], ['Test', t.files?.test]].filter(([, list]) => list?.length);
   const detail = [
     ...files.map(([kind, list]) => `<div class="box"><div class="lbl">${kind}</div><ul class="touches">${list.map(f => `<li><code>${esc(f)}</code></li>`).join('')}</ul></div>`),
@@ -214,39 +272,41 @@ function taskCard(t, c) {
   ].join('');
   const links = [['Implements', t.decisions], ['After', t.after]].filter(([, list]) => list?.length)
     .map(([label, list]) => `<span>${label} ${codeList(list, c)}</span>`).join(' · ');
-  return `<article class="card task" id="${t.id}" data-nodes="t${num(t.id)}" ${askAttrs(c, t.id, `${t.id} · ${t.title}`)}>`
-    + `<header><span class="did">${t.id}</span><h4>${prose(t.title, c)}</h4>${badges(t, c)}${askButton}</header>`
+  const label = `${t.id} · ${t.title}`;
+  return `<article class="card task" id="${t.id}" tabindex="-1" data-nodes="t${num(t.id)}" ${askAttrs(c, t.id, label)}>`
+    + `<header><span class="did">${t.id}</span><h${level} class="ctitle">${prose(t.title, c)}</h${level}>${badges(t, c)}${askButton(label)}</header>`
     + (links ? `<div class="meta">${links}</div>` : '')
     + (detail ? `<details class="more"><summary>Files and interfaces</summary>${detail}</details>` : '')
     + stepsHtml(t, c) + threadsFor(c, t.id) + '</article>';
 }
 
 function scenarioRow(s, c) {
-  return `<div class="mini" id="${s.id}" ${askAttrs(c, s.id, `${s.id} · ${s.title}`)}>`
+  const label = `${s.id} · ${s.title}`;
+  return `<div class="mini" id="${s.id}" tabindex="-1" ${askAttrs(c, s.id, label)}>`
     + `<span class="did">${s.id}</span><span class="t">${prose(s.title, c)}</span>${badges(s, c)}`
-    + `<span class="p">${prose(s.expected, c)} ${codeList(s.tasks, c)}</span>${askButton}${threadsFor(c, s.id)}</div>`;
+    + `<span class="p">${prose(s.expected, c)} ${codeList(s.tasks, c)}</span>${askButton(label)}${threadsFor(c, s.id)}</div>`;
 }
 
 // ---- panels --------------------------------------------------------------------------------
 
 const decisionsOf = (c, domainId) => live(c.source.decisions).filter(d => (domainId === null ? !d.domain : d.domain === domainId));
 
-function domainBody(d, c) {
-  const checks = (d.checks || []).map((text, i) => `<li ${askAttrs(c, `check:${d.id}.${i + 1}`, `Check ${i + 1} · ${d.title}`)}>${prose(text, c)}${threadsFor(c, `check:${d.id}.${i + 1}`)}</li>`).join('');
+function domainBody(d, c, level = 3, above = domainName(d.id)) {
+  const checks = (d.checks || []).map((text, i) => `<li ${askAttrs(c, `check:${d.id}.${i + 1}`, `Check ${i + 1} · ${d.title}`)}>${prose(text, c)}${askButton(`Check ${i + 1} · ${d.title}`)}${threadsFor(c, `check:${d.id}.${i + 1}`)}</li>`).join('');
   const scenarios = live(c.source.scenarios).filter(s => s.domain === d.id);
-  return (c.diagrams[`domain-${d.id}`] || d.diagram ? figure(`domain-${d.id}`, d.diagram?.title, c) : '')
-    + `<div class="cards">${decisionsOf(c, d.id).map(x => decisionCard(x, c)).join('')}</div>`
+  return (c.diagrams[`domain-${d.id}`] || d.diagram ? figure(`domain-${d.id}`, d.diagram?.title, c, above) : '')
+    + `<div class="cards">${decisionsOf(c, d.id).map(x => decisionCard(x, c, level)).join('')}</div>`
     + (checks ? `<h3>What the review must check</h3><ol class="checks">${checks}</ol>` : '')
     + (scenarios.length ? `<h3>Scenarios</h3>${scenarios.map(s => scenarioRow(s, c)).join('')}` : '');
 }
 
 function domainPanel(d, c) {
-  const n = decisionsOf(c, d.id).length;
-  return `<section data-tab-panel="${esc(d.id)}" hidden><h2>${prose(d.title, c)}</h2><div class="meta">${n} decision${n === 1 ? '' : 's'}</div>${domainBody(d, c)}</section>`;
+  const ids = decisionsOf(c, d.id).map(x => x.id);
+  return `<section data-tab-panel="${esc(d.id)}" hidden><h2>${esc(domainName(d.id))}</h2><div class="meta">${prose(d.title, c)} · ${decisionCount(ids)}</div>${domainBody(d, c)}</section>`;
 }
 
 function entitiesPanel(c) {
-  const body = c.source.entities?.rows?.length ? figure('entities', c.source.entities.title, c) : '<p class="stubnote">This plan lists no entities.</p>';
+  const body = c.source.entities?.rows?.length ? figure('entities', c.source.entities.title, c, 'Entities') : '<p class="stubnote">This plan lists no entities.</p>';
   return `<section data-tab-panel="entities" hidden><h2>Entities</h2>${body}</section>`;
 }
 
@@ -255,21 +315,23 @@ function indexPanel(c) {
   const rows = [...c.index.entries()].sort(([a], [b]) => order[a[0]] - order[b[0]] || num(a) - num(b)).map(([code, e]) => {
     const used = e.uses.map(u => (c.index.has(u) ? codeLink(u, c) : esc(u))).join(' ') || '<span class="muted">nowhere</span>';
     const link = codeLink(code, c);
-    const where = tabLink(e.tab, e.tab === 'overview' ? 'Overview' : e.tab);
-    if (!e.removed) return `<tr><td>${link}</td><td>${prose(e.title, c)}</td><td>${where}</td><td>${used}</td></tr>`;
+    const where = tabLink(e.tab, e.tab === 'overview' ? 'Overview' : domainName(e.tab));
+    const state = e.removed ? '<span class="muted">Removed</span>'
+      : e.kind !== 'decision' ? '' : e.state === 'settled' ? '<span class="settledmark">Settled</span>' : '<span class="openmark">Open</span>';
+    if (!e.removed) return `<tr><td>${link}</td><td>${prose(e.title, c)}</td><td>${state}</td><td>${where}</td><td>${used}</td></tr>`;
     const by = e.replacedBy.length ? ` replaced by ${codeList(e.replacedBy, c)}` : ' removed';
-    return `<tr id="${code}" class="removed"><td><s>${link}</s></td><td><s>${esc(e.title)}</s>${by}</td><td>${where}</td><td>${used}</td></tr>`;
+    return `<tr id="${code}" class="removed"><td><s>${link}</s></td><td><s>${esc(e.title)}</s>${by}</td><td>${state}</td><td>${where}</td><td>${used}</td></tr>`;
   });
-  return `<section data-tab-panel="index" hidden><h2>Index</h2><table><tr><th>Code</th><th>Meaning</th><th>Defined in</th><th>Used in</th></tr>${rows.join('')}</table></section>`;
+  return `<section data-tab-panel="index" hidden><h2>Index</h2><div class="table-scroll" role="region" aria-label="Index of codes" tabindex="0"><table><tr><th>Code</th><th>Meaning</th><th>State</th><th>Defined in</th><th>Used in</th></tr>${rows.join('')}</table></div></section>`;
 }
 
 function summaryHtml(c) {
   const s = c.source;
-  const lines = (s.summary || []).map((t, i) => `<li ${askAttrs(c, `summary:${i + 1}`, `Summary line ${i + 1}`)}>${prose(t, c)}${threadsFor(c, `summary:${i + 1}`)}</li>`);
+  const lines = (s.summary || []).map((t, i) => `<li ${askAttrs(c, `summary:${i + 1}`, `Summary line ${i + 1}`)}>${prose(t, c)}${askButton(`Summary line ${i + 1}`)}${threadsFor(c, `summary:${i + 1}`)}</li>`);
   const first = (s.checkFirst || []).filter(code => c.index.has(code))
     .map(code => `${codeLink(code, c)} ${esc(c.index.get(code).title)}`);
   if (first.length) lines.push(`<li><b>Check first:</b> ${first.join('; ')}</li>`);
-  const focus = (s.reviewFocus || []).map((f, i) => `<li ${askAttrs(c, `focus:${i + 1}`, `Review focus ${i + 1}`)}>${prose(f.text, c)} ${f.test && c.index.has(f.test) ? codeLink(f.test, c) : ''}${threadsFor(c, `focus:${i + 1}`)}</li>`);
+  const focus = (s.reviewFocus || []).map((f, i) => `<li ${askAttrs(c, `focus:${i + 1}`, `Review focus ${i + 1}`)}>${prose(f.text, c)} ${f.test && c.index.has(f.test) ? codeLink(f.test, c) : ''}${askButton(`Review focus ${i + 1}`)}${threadsFor(c, `focus:${i + 1}`)}</li>`);
   return `<ul class="lede">${lines.join('')}</ul>`
     + (focus.length ? `<details class="more"><summary>What the review must check (${focus.length})</summary><ol class="checks">${focus.join('')}</ol></details>` : '');
 }
@@ -284,7 +346,8 @@ function flowHtml(c) {
     const tab = c.flat ? 'overview' : domain;
     return `<a class="phase-link" data-tab-link="${esc(tab)}" href="#${esc(tab)}">${esc(name)}</a>`;
   });
-  return `<h3>${esc(flow.title || 'How it runs, end to end')}</h3>${figure('flow', flow.title, c)}`
+  const heading = flow.title || 'How it runs, end to end';
+  return `<h3>${esc(heading)}</h3>${figure('flow', flow.title, c, heading)}`
     + (links.length ? `<p class="phases">Decided in: ${links.join(' ')}</p>` : '');
 }
 
@@ -292,32 +355,39 @@ function tilesHtml(c) {
   if (c.flat) return '';
   const tiles = c.domains.map(d => {
     const ds = decisionsOf(c, d.id);
-    const open = ds.filter(x => x.state === 'open').length;
-    return `<div class="tile"><div class="name"><a data-tab-link="${esc(d.id)}" href="#${esc(d.id)}">${esc(d.id)}</a>${open ? `<span class="badge">${open} open</span>` : ''}</div>`
-      + `<div class="q">${prose(d.title, c)}</div><div class="m">${ds.length} decision${ds.length === 1 ? '' : 's'} · ${codeList(ds.map(x => x.id), c)}</div></div>`;
+    const open = ds.filter(isOpen).length;
+    return `<div class="tile"><div class="name"><a data-tab-link="${esc(d.id)}" href="#${esc(d.id)}">${esc(domainName(d.id))}</a>${open ? `<span class="badge">${open} open</span>` : ''}</div>`
+      + `<div class="q">${prose(d.title, c)}</div><div class="m">${decisionCount(ds.map(x => x.id), code => codeLink(code, c))}</div></div>`;
   });
   return tiles.length ? `<h3>Domains</h3><div class="tiles">${tiles.join('')}</div>` : '';
 }
 
 function rulesHtml(c) {
-  const rules = (c.source.constraints || []).map((text, i) => `<li ${askAttrs(c, `rule:${i + 1}`, `Rule ${i + 1}`)}>${prose(text, c)}${threadsFor(c, `rule:${i + 1}`)}</li>`);
+  const rules = (c.source.constraints || []).map((text, i) => `<li ${askAttrs(c, `rule:${i + 1}`, `Rule ${i + 1}`)}>${prose(text, c)}${askButton(`Rule ${i + 1}`)}${threadsFor(c, `rule:${i + 1}`)}</li>`);
   if (!rules.length) return '';
   const rest = rules.slice(FIRST_RULES);
   return `<h3>Rules for every task</h3><ol class="rules">${rules.slice(0, FIRST_RULES).join('')}</ol>`
     + (rest.length ? `<details class="more"><summary>${rest.length} more rule${rest.length === 1 ? '' : 's'}</summary><ol class="rules" start="${FIRST_RULES + 1}">${rest.join('')}</ol></details>` : '');
 }
 
+// The plan.md header fields that are written so far.
+function planHeadHtml(c) {
+  const rows = HEADER_LABELS.filter(([key]) => typeof c.source[key] === 'string' && c.source[key].trim())
+    .map(([key, label]) => `<dt>${label}</dt><dd>${prose(c.source[key], c)}</dd>`);
+  return rows.length ? `<dl class="plan-head">${rows.join('')}</dl>` : '';
+}
+
 function overviewPanel(c) {
   const s = c.source;
   const cross = decisionsOf(c, null);
-  const flatDomain = c.flat && c.domains[0] ? `<h3>${prose(c.domains[0].title, c)}</h3>${domainBody(c.domains[0], c)}` : '';
-  const open = live(s.decisions).filter(d => d.state === 'open').length;
+  const flatDomain = c.flat && c.domains[0] ? `<h3>${prose(c.domains[0].title, c)}</h3>${domainBody(c.domains[0], c, 4, c.domains[0].title)}` : '';
+  const open = live(s.decisions).filter(isOpen).length;
   const parts = [
     `<h2>Overview</h2><div class="meta">${live(s.decisions).length} decisions (${open} open) in ${c.domains.length} domain${c.domains.length === 1 ? '' : 's'} · ${c.tasks.length} tasks</div>`,
-    summaryHtml(c), flowHtml(c), tilesHtml(c),
-    cross.length ? `<h3>Decisions that cross domains</h3><div class="cards">${cross.map(d => decisionCard(d, c)).join('')}</div>` : '',
+    planHeadHtml(c), summaryHtml(c), flowHtml(c), tilesHtml(c),
+    cross.length ? `<h3>Decisions that cross domains</h3><div class="cards">${cross.map(d => decisionCard(d, c, 4)).join('')}</div>` : '',
     flatDomain, rulesHtml(c),
-    c.tasks.length ? `<h3>Task order</h3>${figure('tasks', 'Task order', c)}<div class="cards">${c.tasks.map(t => taskCard(t, c)).join('')}</div>` : '',
+    c.tasks.length ? `<h3>Task order</h3>${figure('tasks', 'Task order', c, 'Task order')}<div class="cards">${c.tasks.map(t => taskCard(t, c, 4)).join('')}</div>` : '',
   ];
   const html = parts.join('');
   const stray = c.threads.filter(t => !c.placed.has(t.id));
@@ -331,25 +401,43 @@ function tabsHtml(c) {
   const tabs = [['overview', 'Overview', '']];
   if (!c.flat) {
     for (const d of c.domains) {
-      const ds = decisionsOf(c, d.id).map(x => num(x.id));
-      const range = ds.length ? ` <span class="sub">D${Math.min(...ds)}${ds.length > 1 ? `–D${Math.max(...ds)}` : ''}</span>` : '';
-      const open = decisionsOf(c, d.id).filter(x => x.state === 'open').length;
-      tabs.push([d.id, esc(d.id), range + (open ? `<span class="badge">${open} open</span>` : '')]);
+      const ds = decisionsOf(c, d.id).map(x => x.id);
+      const range = ds.length ? ` <span class="sub">${runsText(ds)}</span>` : '';
+      const open = decisionsOf(c, d.id).filter(isOpen).length;
+      tabs.push([d.id, esc(domainName(d.id)), range + (open ? `<span class="badge">${open} open</span>` : '')]);
     }
   }
   tabs.push(['entities', 'Entities', ''], ['index', 'Index', '']);
-  return `<nav class="tabs">${tabs.map(([id, label, extra], i) => `<a data-tab="${esc(id)}" href="#${esc(id)}"${i === 0 ? ' class="on"' : ''}>${label}${extra}</a>`).join('')}</nav>`;
+  return `<nav class="tabs" aria-label="Plan sections">${tabs.map(([id, label, extra], i) => `<a data-tab="${esc(id)}" href="#${esc(id)}"${i === 0 ? ' class="on" aria-current="page"' : ''}>${label}${extra}</a>`).join('')}</nav>`;
 }
 
 function drawerHtml(state, c) {
   const log = [...state.changes.log].reverse();
   const rows = log.map(ch => {
     const codes = [...new Set(ch.touched.map(t => t.code))].map(code => (c.index.has(code) ? codeLink(code, c) : `<code>${esc(code)}</code>`)).join(' ');
-    return `<li data-change="${esc(ch.id)}"><div><b>${prose(ch.summary, c)}</b> <time datetime="${esc(ch.at)}">${esc(ch.at.slice(0, 16).replace('T', ' '))}</time></div>`
+    return `<li data-change="${esc(ch.id)}"><div><b>${prose(ch.summary, c)}</b> <time datetime="${esc(ch.at)}">${esc(ch.at.slice(0, 16).replace('T', ' '))} UTC</time></div>`
       + `<div class="touched">${codes}</div><button type="button" data-action="undo">Undo</button></li>`;
   });
-  const body = rows.length ? `<ul class="changes">${rows.join('')}</ul>` : '<p class="stubnote">No changes since the real plan.</p>';
-  return `<details class="drawer"><summary>Changes <span class="badge">${log.length}</span></summary>${body}</details>`;
+  const empty = state.hasReal ? 'No changes since the real plan.' : 'No changes yet.';
+  const body = rows.length ? `<ul class="changes">${rows.join('')}</ul>` : `<p class="stubnote">${empty}</p>`;
+  const count = log.length ? ` <span class="badge">${log.length}</span>` : '';
+  const last = '<div class="lastact" data-lastact role="group" aria-label="Last action"></div><div class="sr" data-announce role="status" aria-live="polite"></div>';
+  return `${last}<details class="drawer"><summary>Changes${count}</summary>${body}</details>`;
+}
+
+// The Create/Update button is primary only once every decision is settled and the header is written;
+// until then it is secondary, next to a note naming what is still open.
+function createHtml(state, c) {
+  const open = live(c.source.decisions).filter(isOpen).map(d => d.id);
+  const missing = missingHeader(c.source);
+  const label = state.hasReal ? 'Update the real plan' : 'Create the real plan';
+  const named = open.slice(0, NOTE_CODES).map(code => codeLink(code, c)).join(', ')
+    + (open.length > NOTE_CODES ? ` and ${open.length - NOTE_CODES} more` : '');
+  const note = open.length ? `<p class="open-note">${open.length} open decision${open.length === 1 ? '' : 's'}: ${named}</p>`
+    : missing.length ? '<p class="open-note">Claude hasn\'t written the plan header yet</p>' : '';
+  const kind = open.length || missing.length ? 'secondary' : 'primary';
+  return `<div class="create">${note}<button type="button" class="${kind}" data-action="update-real" data-plan-file="${esc(state.planFile || 'plan.md')}"`
+    + ` data-open="${open.join(' ')}" data-missing="${missing.join(' ')}">${label}</button></div>`;
 }
 
 export function renderPage(state, diagrams, opts = {}) {
@@ -361,12 +449,9 @@ export function renderPage(state, diagrams, opts = {}) {
   const overview = overviewPanel(c);
   const css = [...new Set(Object.values(diagrams).filter(r => r?.ok).map(r => r.css))].join('\n');
   const js = (opts.clientJs || '').replace(/<\/script/gi, '<\\/script');
-  const update = state.hasReal ? 'Update the real plan' : 'Create the real plan';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
-    + `<title>${esc(c.source.title)}</title><style>${CSS}</style><style id="diagram-css">${css}</style></head><body>`
-    + `<div class="wrap top"><div class="titlebar"><h1>${esc(c.source.title)}</h1>`
-    + `<button type="button" class="primary" data-action="update-real">${update}</button></div>`
-    + (c.source.goal ? `<p class="goal">${prose(c.source.goal, c)}</p>` : '')
+    + `<title>${esc(c.source.title)}</title><style>${CSS}</style><style id="diagram-css">${css}</style></head><body data-plan-dir="${esc(state.planDir || path.dirname(state.planFile || ''))}">`
+    + `<div class="wrap top"><div class="titlebar"><h1>${esc(c.source.title)}</h1>${createHtml(state, c)}</div>`
     + `${tabsHtml(c)}${drawerHtml(state, c)}</div><main class="wrap">${overview}${panels.join('')}</main>`
     + (js ? `<script>${js}</script>` : '') + '</body></html>';
 }

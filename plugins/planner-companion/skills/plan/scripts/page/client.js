@@ -10,7 +10,7 @@
   const MAX_RECONNECT_MS = 30000;
   const PAUSED_AFTER_MS = 15000; // show the "paused" overlay after this long disconnected
   const HIGHLIGHT_MS = 1500;
-  const PRESETS = ['Why this option?', 'What happens at scale?', 'Where does the data come from?', 'Explain it like I\'m new'];
+  const LAST_KEY = 'planning-last-action';
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -48,14 +48,139 @@
     return { status: response.status, ok: response.ok, data };
   }
 
+  // The plan.md header fields by the words the page uses for them. Only Claude can write them.
+  const HEADER_WORDS = { goal: 'goal', architecture: 'architecture', techStack: 'tech stack' };
+  const andList = words => (words.length < 2 ? words.join('') : words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1]);
+
+  function headerMissingText(fields) {
+    const them = fields.length === 1 ? 'it' : 'them';
+    return 'Claude hasn\'t written the ' + andList(fields.map(f => HEADER_WORDS[f] || f)) + ' yet. Ask Claude to add ' + them + '.';
+  }
+
   /** The text to show for a failed response: 422 diagnostics, 409 conflict, or the server's error. */
   function describe(res) {
     const d = res.data || {};
-    if (Array.isArray(d.diagnostics) && d.diagnostics.length) return d.diagnostics.map(x => (x.path ? x.path + ': ' : '') + x.message).join('\n');
+    if (Array.isArray(d.diagnostics) && d.diagnostics.length) {
+      const header = d.diagnostics.filter(x => x.code === 'header-missing').map(x => x.path);
+      const rest = d.diagnostics.filter(x => x.code !== 'header-missing').map(x => (x.path ? x.path + ': ' : '') + x.message);
+      return [...(header.length ? [headerMissingText(header)] : []), ...rest].join('\n');
+    }
     if (d.error) return d.error;
     if (res.status === 409) return 'That conflicts with a later change.';
     if (res.status === 403) return 'The server refused the request. Reopen the page from the full URL your coding agent gave you.';
     return 'The request failed (HTTP ' + res.status + ').';
+  }
+
+  // ---- presets -------------------------------------------------------------------------------
+  // The quick questions of the Ask popover, by what is being asked about. "Why this option?" only
+  // fits a decision or one of its options.
+
+  const PRESET_TEXT = {
+    why: 'Why this option?', scale: 'What happens at scale?', data: 'Where does the data come from?', newbie: 'Explain it like I\'m new',
+  };
+  const PRESET_SETS = {
+    decision: ['why', 'scale', 'data', 'newbie'], option: ['why', 'scale', 'data', 'newbie'],
+    task: ['scale', 'data', 'newbie'], step: ['scale', 'data', 'newbie'], scenario: ['scale', 'data', 'newbie'], node: ['scale', 'data', 'newbie'],
+  };
+
+  function targetKind(target) {
+    const code = /^([DTS])\d+$/.exec(String(target || ''));
+    if (code) return { D: 'decision', T: 'task', S: 'scenario' }[code[1]];
+    return String(target || '').split(':')[0];
+  }
+
+  const presetsFor = target => (PRESET_SETS[targetKind(target)] || ['newbie']).map(key => PRESET_TEXT[key]);
+
+  /** The note after a preset is clicked: the preset alone in an empty note, else on a new line after what was typed. */
+  const withPreset = (value, preset) => (value.trim() ? value.replace(/\s+$/, '') + '\n' + preset : preset);
+
+  // ---- last action (survives the reload every write causes) ---------------------------------------
+
+  let inflight = null; // the line for an action whose answer has not arrived: a reload in between still shows it
+  let acting = null;   // where to put focus after the reload: selectors to try in order
+
+  // One local-time format for the last-action line and the Changes entries (the server writes UTC).
+  const clock = (date = new Date()) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const sameDay = (a, b) => a.toDateString() === b.toDateString();
+  const when = date => (sameDay(date, new Date()) ? clock(date) : date.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + clock(date));
+
+  function localizeTimes() {
+    for (const node of $$('time[datetime]')) {
+      const date = new Date(node.getAttribute('datetime'));
+      if (Number.isNaN(date.getTime())) continue;
+      node.textContent = when(date);
+      node.title = node.getAttribute('datetime');
+    }
+  }
+
+  function showLast(last) {
+    const box = $('[data-lastact]');
+    if (!box) return;
+    if (!last) { box.replaceChildren(); return; }
+    box.replaceChildren(el('span', { class: 'lasttext', text: last.text + ' · ' + last.at }),
+      el('button', { type: 'button', text: 'Dismiss', onclick: () => {
+        clearLast();
+        $('details.drawer > summary')?.focus(); // the button is about to go: keep focus on the page
+        box.replaceChildren();
+      } }));
+  }
+
+  /** At load: put the stored line in place at once (so the reload moves nothing). A line that is still
+   *  fresh, because the action just finished, is said once through the polite region; later reloads stay silent. */
+  function restoreLast(announceDelay = 250) {
+    const last = loadLast();
+    showLast(last);
+    if (!last?.fresh) return;
+    saveLast({ ...last, fresh: false });
+    setTimeout(() => { const live = $('[data-announce]'); if (live) live.textContent = last.text; }, announceDelay);
+  }
+
+  function clearLast() {
+    try { sessionStorage.removeItem(LAST_KEY); } catch { /* storage unavailable */ }
+  }
+
+  function saveLast(last) {
+    try { sessionStorage.setItem(LAST_KEY, JSON.stringify(last)); } catch { /* storage unavailable */ }
+    return last;
+  }
+
+  const storeLast = text => saveLast({ text, at: clock(), fresh: true });
+
+  function loadLast() {
+    try { return JSON.parse(sessionStorage.getItem(LAST_KEY) || 'null'); } catch { return null; }
+  }
+
+  /** Say what the user just did. Shown at once; the reload every write causes announces it once (see restoreLast). */
+  const announce = text => { inflight = null; showLast(storeLast(text)); };
+
+  // The first Ask, thread button or change row inside a card is what the user acted on.
+  const cardOf = node => node.closest('article[id],.mini[id]')?.id || '';
+
+  function actorOf(node) {
+    const tries = [];
+    const sel = (...attrs) => attrs.map(([name, value]) => `[${name}="${esc(value)}"]`).join('');
+    const pick = node.closest('button.pickbtn');
+    const thread = node.closest('[data-thread]');
+    const change = node.closest('[data-change]');
+    const ask = node.closest('button.ask');
+    const host = ask ? askHostOf(ask) : null;
+    if (pick) tries.push('button.pickbtn' + sel(['data-pick', pick.dataset.pick], ['data-option', pick.dataset.option]));
+    else if (ask && host) tries.push(ask.dataset.askFor ? `button.ask${sel(['data-ask-for', ask.dataset.askFor])}` : `${sel(['data-ask-target', host.dataset.askTarget])} button.ask`);
+    else if (thread) tries.push(sel(['data-thread', thread.dataset.thread]) + ` button[data-action="${node.dataset.action}"]`, sel(['data-thread', thread.dataset.thread]));
+    else if (change) tries.push(sel(['data-change', change.dataset.change]) + ' button[data-action="undo"]', 'details.drawer > summary');
+    else if (node.dataset.action === 'update-real') tries.push('button[data-action="update-real"]');
+    const card = cardOf(node);
+    if (card) tries.push('#' + esc(card));
+    return tries.length ? { tries } : null;
+  }
+
+  function restoreFocus(actor) {
+    for (const selector of (actor && actor.tries) || []) {
+      let found = null;
+      try { found = $(selector); } catch { /* a stale selector */ }
+      if (found && !found.disabled && !found.closest('[hidden]')) { found.focus({ preventScroll: true }); if (document.activeElement === found) return true; }
+    }
+    return false;
   }
 
   // ---- toast ---------------------------------------------------------------------------------
@@ -67,19 +192,20 @@
       document.body.append(toastBox);
     }
     const item = el('div', { class: 'pl-toast ' + kind, role: kind === 'error' ? 'alert' : 'status' }, el('span', { text: message }),
-      el('button', { type: 'button', 'aria-label': 'Dismiss', text: 'Close', onclick: () => item.remove() }));
+      el('button', { type: 'button', text: 'Close', onclick: () => item.remove() }));
     toastBox.append(item);
     if (kind !== 'error') setTimeout(() => item.remove(), 5000);
   }
 
   // ---- dialog --------------------------------------------------------------------------------
 
-  /** A modal with a title, paragraphs, an optional list and buttons; resolves to the clicked value (null on Escape). */
+  /** A modal with a title, paragraphs (text or a <p>), an optional list and buttons; resolves to the clicked value (null on Escape). */
   function askDialog({ title, paragraphs = [], items = [], footer = '', buttons }) {
     return new Promise(resolve => {
       const dlg = el('dialog', { class: 'pl-dialog' });
       const done = value => { dlg.close(); dlg.remove(); resolve(value); };
-      dlg.append(el('h3', { text: title }), ...paragraphs.map(text => el('p', { text })));
+      dlg.setAttribute('aria-labelledby', 'pl-dialog-title');
+      dlg.append(el('h3', { id: 'pl-dialog-title', text: title }), ...paragraphs.map(p => (typeof p === 'string' ? el('p', { text: p }) : p)));
       if (items.length) dlg.append(el('ul', {}, items.map(text => el('li', { text }))));
       if (footer) dlg.append(el('p', { text: footer }));
       dlg.append(el('div', { class: 'pl-actions' }, buttons.map(b => el('button', {
@@ -100,8 +226,27 @@
     if (!panels().some(p => p.dataset.tabPanel === id)) return false;
     currentTab = id;
     for (const p of panels()) p.hidden = p.dataset.tabPanel !== id;
-    for (const a of $$('a[data-tab]')) a.classList.toggle('on', a.dataset.tab === id);
+    for (const a of $$('a[data-tab]')) {
+      a.classList.toggle('on', a.dataset.tab === id);
+      if (a.dataset.tab === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    }
+    const nav = $('nav.tabs');
+    const current = $(`a[data-tab="${esc(id)}"]`);
+    if (nav && current && nav.scrollWidth > nav.clientWidth) { // a phone: the tab bar scrolls, keep the open tab in view
+      nav.scrollLeft += current.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - current.offsetWidth) / 2;
+    }
     return true;
+  }
+
+  /** The id a hash names; a malformed escape such as "#%E0" names nothing instead of throwing. */
+  function hashId(hash) {
+    try { return decodeURIComponent(String(hash || '').replace(/^#/, '')); } catch { return ''; }
+  }
+
+  /** A tab or code link adds a history entry (the hash), so Back returns to the previous tab or card. */
+  function pushHash(id) {
+    if (hashId(location.hash) === id) return;
+    try { history.pushState(null, '', '#' + encodeURIComponent(id)); } catch { /* sandboxed: no history entry */ }
   }
 
   function highlight(target) {
@@ -117,14 +262,17 @@
     if (panel) showTab(panel.dataset.tabPanel);
     for (let d = target.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
     target.scrollIntoView({ block: 'center' });
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
     highlight(target);
     return true;
   }
 
   function route(hash) {
-    const id = decodeURIComponent(String(hash || '').replace(/^#/, ''));
+    const id = hashId(hash);
     if (!id) return false;
-    return showTab(id) || jump(id);
+    if (showTab(id)) { window.scrollTo(0, 0); return true; }
+    return jump(id);
   }
 
   // ---- diagram <-> card linking --------------------------------------------------------------
@@ -139,6 +287,26 @@
     const nodes = $$('[data-node-id]', host);
     for (const node of nodes) node.classList.toggle('hl', ids.includes(node.dataset.nodeId));
     host.classList.toggle('focusing', nodes.some(node => node.classList.contains('hl')));
+  }
+
+  // The diagram renderer draws plain SVG. Here each node becomes a button that asks about it and each
+  // phase label of the flow becomes a link to the tab that decides it; the svg stops being an img so
+  // its children are exposed to assistive technology.
+  function prepareDiagrams() {
+    for (const svg of $$('.pl-diagram svg')) {
+      if (svg.getAttribute('role') === 'img') svg.setAttribute('role', 'group');
+      for (const node of $$('[data-node-id]', svg)) {
+        node.setAttribute('tabindex', '0');
+        node.setAttribute('role', 'button');
+        node.setAttribute('aria-label', 'Ask about ' + nodeLabel(node));
+      }
+      for (const segment of $$('[data-segment-id]', svg)) {
+        const name = segment.textContent.trim();
+        segment.setAttribute('tabindex', '0');
+        segment.setAttribute('role', 'link');
+        segment.setAttribute('aria-label', 'Open the decisions for ' + name);
+      }
+    }
   }
 
   const figuresIn = panel => $$('figure[data-diagram]', panel || document);
@@ -177,9 +345,11 @@
   }
 
   // A node label of three characters or more that also appears in a panel's text becomes a hover
-  // link to that node (a `.term`), at its first whole-word occurrence in the panel. A sequence's
-  // messages are nodes too, but their labels are phrases rather than names, so they stay out.
-  const NO_TERMS_IN = 'figure,pre,code,a,button,svg,script,style,.term,.thread,.tag,.did,summary,thead,textarea';
+  // link to that node (a `.term`), at its first whole-word occurrence in the panel. The match is
+  // case-sensitive, so a label written as a name ("Redis") is linked while the ordinary word it
+  // may also be ("save", "table") is left alone. A sequence's messages are nodes too, but their
+  // labels are phrases rather than names, so they stay out.
+  const NO_TERMS_IN = 'figure,pre,code,a,button,svg,script,style,.term,.thread,.tag,.did,summary,thead,textarea,h1,h2,h3,h4,h5,h6,.ctitle';
   const WORD_CHAR = /[\p{L}\p{N}_]/u;
 
   function termsOf(panel) {
@@ -187,7 +357,7 @@
     for (const figure of figuresIn(panel)) {
       for (const node of $$('[data-node-id][data-node-label]:not(.dg-message)', figure)) {
         const label = node.dataset.nodeLabel.trim();
-        const key = label.toLowerCase();
+        const key = label;
         if (label.length >= 3 && !terms.has(key)) terms.set(key, { diagram: figure.dataset.diagram, node: node.dataset.nodeId });
       }
     }
@@ -203,22 +373,37 @@
     return found;
   }
 
+  const termPattern = labels => new RegExp([...labels].sort((a, b) => b.length - a.length).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gu');
+
+  // A label at the start of a sentence is capitalised by grammar, not because it names the node, so a
+  // match there stays plain: the start of a text block, or right after ". ", "! " or "? ".
+  const atSentenceStart = (before, hasPrevious) => (!hasPrevious && /^\s*$/.test(before)) || /[.!?]\s+$/.test(before);
+
+  /** The matches of `pattern` in one text node's value that may become links. */
+  function termMatches(value, pattern, hasPrevious = false) {
+    const found = [];
+    for (const match of value.matchAll(pattern)) {
+      const end = match.index + match[0].length;
+      const wholeWord = !WORD_CHAR.test(value[match.index - 1] || '') && !WORD_CHAR.test(value[end] || '');
+      if (wholeWord && !atSentenceStart(value.slice(0, match.index), hasPrevious)) found.push(match);
+    }
+    return found;
+  }
+
   function linkTerms() {
     for (const panel of panels()) {
       const terms = termsOf(panel);
       if (!terms.size) continue;
-      const longestFirst = [...terms.keys()].sort((a, b) => b.length - a.length);
-      const pattern = new RegExp(longestFirst.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'giu');
+      const pattern = termPattern(terms.keys());
       const linked = new Set();
       for (const text of textNodesOf(panel)) {
         const value = text.nodeValue;
         const pieces = [];
         let from = 0;
-        for (const match of value.matchAll(pattern)) {
-          const key = match[0].toLowerCase();
+        for (const match of termMatches(value, pattern, Boolean(text.previousSibling))) {
+          const key = match[0];
           const end = match.index + match[0].length;
-          const wholeWord = !WORD_CHAR.test(value[match.index - 1] || '') && !WORD_CHAR.test(value[end] || '');
-          if (linked.has(key) || !wholeWord) continue;
+          if (linked.has(key)) continue;
           linked.add(key);
           const { diagram, node } = terms.get(key);
           pieces.push(value.slice(from, match.index), el('span', { class: 'term', 'data-diagram': diagram, 'data-node': node, text: match[0] }));
@@ -238,11 +423,27 @@
   // Escape and Send close it.
   const popoverHasText = () => Boolean(pop && $('textarea', pop.root)?.value.trim());
 
-  function closePopover() {
+  // Cancel, Escape and Send give focus back to the Ask button that opened the popover; an outside click
+  // or a replaced popover leaves focus where the user put it.
+  function closePopover(restore = false) {
     if (!pop) return;
-    pop.root.remove();
+    const { root, anchor } = pop;
+    root.remove();
     pop = null;
+    if (restore && anchor.isConnected) anchor.focus({ preventScroll: true });
     if (reloadDeferred) reloadPage();
+  }
+
+  /** Keep Tab inside the popover while it is open. */
+  function trapTab(event, root) {
+    if (event.key !== 'Tab') return;
+    const items = $$('button:not(:disabled),textarea', root);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    else if (!root.contains(document.activeElement)) { event.preventDefault(); first.focus(); }
   }
 
   /** The element a target code belongs to: the figure for node:<diagram>.<node>, else its data-ask-target. */
@@ -280,7 +481,7 @@
       type: 'button', 'aria-pressed': String(k === kind), 'data-kind': k, text: k === 'comment' ? 'Comment' : 'Change request',
       onclick: () => { kind = k; toggles.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.kind === kind))); },
     }));
-    const presets = PRESETS.map(p => el('button', { type: 'button', class: 'preset', text: p, onclick: () => { text.value = p; sync(); text.focus(); } }));
+    const presets = presetsFor(target).map(p => el('button', { type: 'button', class: 'preset', text: p, onclick: () => { text.value = withPreset(text.value, p); sync(); text.focus(); } }));
     const sync = () => { if (text.value.trim()) send.removeAttribute('disabled'); else send.setAttribute('disabled', ''); };
     text.addEventListener('input', sync);
 
@@ -291,7 +492,8 @@
       const res = await api('ask', { kind, target, text: text.value.trim() });
       if (!res.ok) { status.textContent = describe(res); sync(); return; }
       markWaiting(target);
-      closePopover();
+      announce((kind === 'change' ? 'Change request sent on ' : 'Comment sent on ') + label + ' · Claude will reply on the page');
+      closePopover(true);
     }
     send.addEventListener('click', submit);
     text.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); } });
@@ -299,18 +501,26 @@
     const root = el('div', { class: 'pl-pop', role: 'dialog', 'aria-label': 'Ask about ' + label },
       el('div', { class: 'pl-pop-head', text: label }),
       el('div', { class: 'pl-toggle' }, toggles),
+      el('p', { class: 'pl-hint', text: 'Comment: Claude replies here. Change request: Claude edits the plan, and you can undo it.' }),
       el('div', { class: 'pl-presets' }, presets), text, status,
-      el('div', { class: 'pl-actions' }, el('button', { type: 'button', text: 'Cancel', onclick: closePopover }), send));
+      el('div', { class: 'pl-actions' }, el('button', { type: 'button', text: 'Cancel', onclick: () => closePopover(true) }), send));
+    root.addEventListener('keydown', event => trapTab(event, root));
     document.body.append(root);
     const box = anchor.getBoundingClientRect();
     const left = Math.max(8, Math.min(window.scrollX + box.left, window.scrollX + document.documentElement.clientWidth - root.offsetWidth - 8));
     root.style.left = left + 'px';
     root.style.top = (window.scrollY + box.bottom + 6) + 'px';
     pop = { root, anchor };
+    acting = actorOf(anchor);
     text.focus();
   }
 
-  const nodeLabel = node => node.dataset.nodeLabel || node.dataset.nodeId;
+  /** The element an Ask button asks about: its enclosing host, or for a step's row the details named by data-ask-for. */
+  function askHostOf(button) {
+    return button.dataset.askFor ? $(`[data-ask-target="${esc(button.dataset.askFor)}"]`) : button.closest('[data-ask-target]');
+  }
+
+  function nodeLabel(node) { return node.dataset.nodeLabel || node.dataset.nodeId; }
 
   function askAboutNode(node) {
     const figure = node.closest('figure[data-diagram]');
@@ -325,26 +535,38 @@
     try { await work(); } finally { button.disabled = false; }
   }
 
+  // A card's Pick buttons stay disabled once one is clicked, so a second click cannot send a second pick;
+  // the reload ends it, an error re-enables them.
   async function doPick(button) {
     const target = button.dataset.pick;
+    const picks = $$('button.pickbtn', button.closest('article') || document).filter(b => b.dataset.pick === target);
+    for (const b of picks) b.disabled = true;
+    inflight = 'Picked ' + (button.dataset.optionLabel || button.dataset.option) + ' for ' + target + ' · sent to Claude';
     const res = await api('pick', { target, option: button.dataset.option });
-    if (!res.ok) { toast(describe(res), 'error'); return; }
+    if (!res.ok) { inflight = null; for (const b of picks) b.disabled = false; toast(describe(res), 'error'); return; }
     markWaiting(target);
-    toast('Picked. Claude will check what it affects.');
+    announce(inflight || 'Picked ' + target);
   }
 
   async function doResolve(button) {
-    const res = await api('resolve', { thread: button.closest('[data-thread]').dataset.thread });
-    if (!res.ok) { toast(describe(res), 'error'); return; }
-    toast('Thread resolved.');
+    const row = button.closest('[data-thread]');
+    const where = row.closest('[data-ask-label]')?.dataset.askLabel;
+    const text = 'Resolved the thread' + (where ? ' on ' + where : '');
+    inflight = text;
+    const res = await api('resolve', { thread: row.dataset.thread });
+    if (!res.ok) { inflight = null; toast(describe(res), 'error'); return; }
+    announce(text);
   }
 
   async function doToChange(button) {
     const thread = button.closest('[data-thread]');
+    const where = thread.closest('[data-ask-label]')?.dataset.askLabel;
+    const text = 'Sent as a change request' + (where ? ' on ' + where : '') + ' · Claude will edit the plan';
+    inflight = text;
     const res = await api('to-change', { thread: thread.dataset.thread });
-    if (!res.ok) { toast(describe(res), 'error'); return; }
+    if (!res.ok) { inflight = null; toast(describe(res), 'error'); return; }
     markWaiting(null, thread);
-    toast('Sent as a change request.');
+    announce(text);
   }
 
   async function doUndo(button) {
@@ -353,6 +575,7 @@
     const summary = row.querySelector('b')?.textContent.trim();
     const subject = summary ? '"' + summary + '"' : 'this change';
     // A dry run first: a plain undo gets a one-line confirm, a conflicting one the dialog below.
+    const said = 'Undid ' + subject + ' · the elements are back as they were';
     let res = await api('undo', { change, dryRun: true });
     if (res.ok) {
       const go = await askDialog({
@@ -361,6 +584,7 @@
         buttons: [{ label: 'Cancel', value: false }, { label: 'Undo', value: true, primary: true }],
       });
       if (!go) return;
+      inflight = said;
       res = await api('undo', { change });
     }
     if (res.status === 409 && Array.isArray(res.data.conflict)) {
@@ -375,23 +599,52 @@
         buttons: [{ label: 'Cancel', value: false }, { label: 'Undo both', value: true, primary: true }],
       });
       if (!choice) return;
+      inflight = said;
       res = await api('undo', { change, withLater: true });
     }
-    if (!res.ok) { toast(describe(res), 'error'); return; }
-    toast('Undone. The elements are back as they were before the change.');
+    if (!res.ok) { inflight = null; toast(describe(res), 'error'); return; }
+    announce(said);
   }
 
+  const words = value => String(value || '').split(/\s+/).filter(Boolean);
+
+  // The page renders what blocks the real plan on the button: a missing header stops it before the
+  // confirm, and open decisions are listed in the confirm, because plan.md records them as open.
   async function doUpdateReal(button) {
     const label = button.textContent.trim();
+    const missing = words(button.dataset.missing);
+    if (missing.length) {
+      await askDialog({
+        title: 'The real plan needs its header first',
+        paragraphs: [headerMissingText(missing), 'plan.md starts with the goal, architecture and tech stack, so it cannot be written without them.'],
+        buttons: [{ label: 'Close', value: false, primary: true }],
+      });
+      return;
+    }
+    const file = button.dataset.planFile || 'plan.md';
+    const open = words(button.dataset.open);
+    const titled = code => {
+      const title = document.getElementById(code)?.querySelector('.ctitle')?.textContent.trim();
+      return title ? code + ' ' + title : code;
+    };
+    const paragraphs = [el('p', {}, 'This writes ', el('code', { text: file }), ' from the plan as it stands now and empties the list of changes.')];
+    if (open.length) {
+      paragraphs.push(open.length === 1
+        ? 'This decision is still open. plan.md lists it as open, with Claude\'s suggestion:'
+        : 'These ' + open.length + ' decisions are still open. plan.md lists them as open, with Claude\'s suggestions:');
+    }
     const choice = await askDialog({
       title: label + '?',
-      paragraphs: ['This saves the plan as it stands now as the real plan and empties the list of changes.'],
+      paragraphs,
+      items: open.map(titled),
+      footer: 'You can update the real plan again at any time.',
       buttons: [{ label: 'Cancel', value: false }, { label, value: true, primary: true }],
     });
     if (!choice) return;
+    inflight = 'Saved the real plan to ' + file;
     const res = await api('update-real', {});
-    if (!res.ok) { toast(describe(res), 'error'); return; }
-    toast('The real plan is up to date.');
+    if (!res.ok) { inflight = null; toast(describe(res), 'error'); return; }
+    announce('Saved the real plan to ' + file);
   }
 
   function flowTabFor(segment) {
@@ -402,22 +655,29 @@
     return links[index]?.dataset.tabLink || null;
   }
 
+  function openSegment(segment) {
+    const tab = flowTabFor(segment);
+    if (!tab) return;
+    pushHash(tab);
+    showTab(tab);
+    window.scrollTo(0, 0);
+  }
+
   function onClick(event) {
     const t = event.target;
     if (!(t instanceof Element)) return;
     if (pop && !pop.root.contains(t) && !t.closest('button.ask,[data-node-id]') && !popoverHasText()) closePopover();
 
     const tabLinkEl = t.closest('a[data-tab-link]');
-    if (tabLinkEl) { event.preventDefault(); showTab(tabLinkEl.dataset.tabLink); window.scrollTo(0, 0); return; }
+    if (tabLinkEl) { event.preventDefault(); pushHash(tabLinkEl.dataset.tabLink); showTab(tabLinkEl.dataset.tabLink); window.scrollTo(0, 0); return; }
     const tabEl = t.closest('a[data-tab]');
-    if (tabEl) { event.preventDefault(); showTab(tabEl.dataset.tab); return; }
+    if (tabEl) { event.preventDefault(); pushHash(tabEl.dataset.tab); showTab(tabEl.dataset.tab); return; }
     const codeEl = t.closest('a[data-code]');
-    if (codeEl) { event.preventDefault(); jump(codeEl.dataset.code); return; }
+    if (codeEl) { event.preventDefault(); pushHash(codeEl.dataset.code); jump(codeEl.dataset.code); return; }
 
     const ask = t.closest('button.ask');
     if (ask) {
-      event.preventDefault(); // an Ask inside a <summary> must not toggle its <details>
-      const host = ask.closest('[data-ask-target]');
+      const host = askHostOf(ask);
       if (host) openPopover(ask, host.dataset.askTarget, host.dataset.askLabel || host.dataset.askTarget);
       return;
     }
@@ -425,15 +685,14 @@
     if (button) {
       const action = button.dataset.action;
       const work = button.matches('.pickbtn') ? doPick : { resolve: doResolve, 'to-change': doToChange, undo: doUndo, 'update-real': doUpdateReal }[action];
-      if (work) withBusy(button, () => work(button));
+      if (work) {
+        acting = actorOf(button);
+        if (button.matches('.pickbtn')) work(button); else withBusy(button, () => work(button));
+      }
       return;
     }
     const segment = t.closest('[data-segment-id]');
-    if (segment) {
-      const tab = flowTabFor(segment);
-      if (tab) showTab(tab);
-      return;
-    }
+    if (segment) { openSegment(segment); return; }
     const node = t.closest('[data-node-id]');
     if (node) { askAboutNode(node); return; }
     const tile = t.closest('.tile');
@@ -441,8 +700,10 @@
   }
 
   function onKeydown(event) {
-    if (event.key === 'Escape' && pop) { closePopover(); return; }
+    if (event.key === 'Escape' && pop) { closePopover(true); return; }
     if (event.key !== 'Enter' && event.key !== ' ') return;
+    const segment = event.target.closest?.('[data-segment-id]');
+    if (segment) { event.preventDefault(); openSegment(segment); return; }
     const node = event.target.closest?.('[data-node-id]');
     if (!node) return;
     event.preventDefault();
@@ -451,7 +712,20 @@
 
   // ---- view state across a reload ------------------------------------------------------------
 
+  // A stable key for a disclosure that is not a thread or a step: the card or tab it sits in, its kind and
+  // its summary with digits blanked (a count changes when content does). Not a DOM index.
+  function detailsKey(details) {
+    const scope = cardOf(details) || details.closest('[data-tab-panel]')?.dataset.tabPanel || '';
+    const summary = details.querySelector(':scope > summary')?.cloneNode(true);
+    summary?.querySelectorAll('.badge').forEach(badge => badge.remove());
+    const label = (summary?.textContent || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+    return scope + '|' + details.className + '|' + label;
+  }
+
+  const OTHER_DETAILS = 'details:not([data-thread]):not(.step):not(.steps)';
+
   function saveView() {
+    if (inflight) storeLast(inflight);
     try {
       sessionStorage.setItem(VIEW_KEY, JSON.stringify({
         tab: currentTab,
@@ -459,6 +733,8 @@
         threads: $$('details[data-thread][open]').map(d => d.dataset.thread),
         stepLists: $$('details.steps[open]').map(d => d.closest('article[id]')?.id).filter(Boolean),
         steps: $$('details.step[open]').map(d => d.dataset.askTarget),
+        open: $$(OTHER_DETAILS + '[open]').map(detailsKey),
+        actor: acting,
       }));
     } catch { /* storage unavailable: the page just opens on the Overview */ }
   }
@@ -466,7 +742,7 @@
   function restoreView() {
     let view = null;
     try { view = JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); } catch { /* ignore */ }
-    if (!view) return;
+    if (!view) return false;
     if (view.tab) showTab(view.tab);
     for (const id of view.threads || []) {
       const thread = $(`details[data-thread="${esc(id)}"]`);
@@ -480,7 +756,13 @@
       const step = $(`details.step[data-ask-target="${esc(target)}"]`);
       if (step) step.open = true;
     }
-    if (typeof view.scroll === 'number') requestAnimationFrame(() => window.scrollTo(0, view.scroll));
+    const opened = new Set(view.open || []);
+    if (opened.size) for (const d of $$(OTHER_DETAILS)) if (opened.has(detailsKey(d))) d.open = true;
+    requestAnimationFrame(() => {
+      if (typeof view.scroll === 'number') window.scrollTo(0, view.scroll);
+      restoreFocus(view.actor);
+    });
+    return true;
   }
 
   function reloadPage() {
@@ -498,10 +780,14 @@
 
   function showPaused() {
     if (paused) return;
-    paused = el('div', { class: 'pl-paused', role: 'alert' }, el('div', {},
-      el('h2', { text: 'Plan page paused' }),
-      el('p', { text: 'The plan server has stopped. Ask your coding agent to start it again, and this page will reconnect on its own.' })));
+    const folder = document.body.dataset.planDir || '<plan-folder>';
+    paused = el('div', { class: 'pl-paused', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'pl-paused-title', tabindex: '-1' }, el('div', {},
+      el('h2', { id: 'pl-paused-title', text: 'Plan page paused' }),
+      el('p', { text: 'The plan server has stopped. Ask your coding agent to start it again, and this page will reconnect on its own.' }),
+      el('p', { class: 'reopen' }, 'To reopen the plan yourself, run ', el('code', { text: '/planner-companion:plan reopen ' + folder }), '.')));
     document.body.append(paused);
+    for (const part of $$('main,.top')) part.inert = true;
+    paused.focus();
   }
 
   function connect() {
@@ -512,7 +798,7 @@
       const recovered = Boolean(paused);
       disconnectedSince = null;
       reconnectDelay = MIN_RECONNECT_MS;
-      if (paused) { paused.remove(); paused = null; }
+      if (paused) { paused.remove(); paused = null; for (const part of $$('main,.top')) part.inert = false; }
       if (recovered) reloadPage(); // the server came back: the page may be stale
     };
 
@@ -545,10 +831,15 @@
     document.addEventListener('mouseover', onHover);
     document.documentElement.addEventListener('mouseleave', clearLit);
     document.addEventListener('focusin', onHover);
-    window.addEventListener('hashchange', () => route(location.hash));
+    window.addEventListener('hashchange', () => { if (!route(location.hash)) { showTab('overview'); window.scrollTo(0, 0); } });
     window.addEventListener('pagehide', saveView);
+    prepareDiagrams();
     linkTerms();
-    if (!route(location.hash)) restoreView(); // a hash in the address wins over the saved view
+    localizeTimes();
+    restoreLast(); // before restoreView, so the line is already in the layout when the scroll position is set
+    // A reload (every write causes one) restores the saved view; a fresh visit with a hash opens that tab or card.
+    const reloaded = performance.getEntriesByType?.('navigation')[0]?.type === 'reload';
+    if (!(reloaded && restoreView()) && !route(location.hash)) restoreView();
     connect();
   }
 

@@ -164,6 +164,7 @@ export function buildIndex(source) {
       title: el.title,
       tab: flat || !domain ? 'overview' : domain,
       removed: Boolean(el.removed),
+      state: el.state === 'settled' ? 'settled' : 'open',
       replacedBy: list(el.removed?.replacedBy),
       uses: [],
     });

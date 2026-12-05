@@ -227,9 +227,10 @@ export function undo(dir, changeId, { withLater = false, dryRun = false } = {}) 
 }
 
 // plan.md is the execution input, so the real plan needs its header (R59); a draft may lack it.
-const HEADER_FIELDS = ['goal', 'architecture', 'techStack'];
-const headerDiagnostics = source => HEADER_FIELDS
-  .filter(field => typeof source[field] !== 'string' || !source[field].trim())
+export const HEADER_FIELDS = ['goal', 'architecture', 'techStack'];
+/** The header fields the source lacks or leaves blank, in HEADER_FIELDS order. */
+export const missingHeader = source => HEADER_FIELDS.filter(field => typeof source[field] !== 'string' || !source[field].trim());
+const headerDiagnostics = source => missingHeader(source)
   .map(field => ({ code: 'header-missing', path: field, message: `the real plan needs ${field}; set it before updating` }));
 
 export function updateReal(dir) {

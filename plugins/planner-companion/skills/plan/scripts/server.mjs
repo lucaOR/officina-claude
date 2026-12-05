@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { renderPlanPage } from './lib/page.mjs';
+import { renderPlanPage, TOKEN_CSS } from './lib/page.mjs';
 import { pick, undo, updateReal } from './lib/changes.mjs';
 import * as queue from './lib/queue.mjs';
 import { stateDir } from './lib/store.mjs';
@@ -145,22 +145,31 @@ let COOKIE_NAME = 'planning-key-' + PORT; // refined to the actual bound port in
 
 // ========== Templates and Constants ==========
 
-const FORBIDDEN_PAGE = `<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><title>Session key required</title>
-<style>body { font-family: system-ui, sans-serif; padding: 2rem; max-width: 800px; margin: 0 auto; }
-h1 { color: #333; } p { color: #666; } code { background: #f0f0f0; padding: 0.1em 0.3em; border-radius: 4px; }</style>
-</head>
-<body><h1>Session key required</h1>
-<p>This page needs the full URL your coding agent gave you, including the
-<code>?key=&hellip;</code> part. Copy the complete URL and open it again.</p></body></html>`;
+// The small pages below carry the plan page's colour tokens and follow the system theme the same way.
+const SMALL_PAGE_HEAD = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
+<style>${TOKEN_CSS}
+body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-base)/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { padding: 2rem 1.5rem; max-width: 800px; margin: 0 auto; }
+h1 { font-size: var(--fs-xl); margin: 0 0 .5rem; } p { color: var(--muted); }
+code { font-size: var(--fs-sm); background: var(--panel); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }</style>`;
 
-// The cookie is set by the response; the bootstrap page only drops the key from the address bar.
+const FORBIDDEN_PAGE = `<!DOCTYPE html>
+<html lang="en">
+<head><title>Session key required</title>
+${SMALL_PAGE_HEAD}
+</head>
+<body><main><h1>Session key required</h1>
+<p>This page needs the full URL your coding agent gave you, including the
+<code>?key=&hellip;</code> part. Copy the complete URL and open it again.</p></main></body></html>`;
+
+// The cookie is set by the response; the bootstrap page only drops the key from the address bar (and keeps a #tab).
 const BOOTSTRAP_PAGE = `<!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><title>Opening the plan</title></head>
+<html lang="en">
+<head><title>Opening the plan</title>
+${SMALL_PAGE_HEAD}
+</head>
 <body>
-<script>location.replace('/');</script>
+<script>location.replace('/' + location.hash);</script>
 </body>
 </html>`;
 

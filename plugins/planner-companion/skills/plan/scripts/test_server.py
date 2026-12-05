@@ -107,12 +107,24 @@ class ServerTest(ChangesTestCase):
         self.assertIn("HttpOnly", headers["Set-Cookie"])
         self.assertIn("SameSite=Strict", headers["Set-Cookie"])
         self.assertNotIn(b'data-tab="overview"', body)
+        self.assertIn(b"location.replace('/' + location.hash)", body, "the key redirect must keep a #tab")
         status, body, headers = self.request("GET", "/")
         self.assertEqual(status, 200)
         self.assertIn(b'data-tab="overview"', body)
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertEqual(headers["Referrer-Policy"], "no-referrer")
         self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+
+    def test_small_pages_carry_the_page_tokens_and_the_colour_scheme(self):
+        self.start()
+        _, forbidden, _ = self.request("GET", "/", cookie=False)
+        _, bootstrap, _ = self.request("GET", f"/?key={self.key}", cookie=False)
+        for body in (forbidden, bootstrap):
+            self.assertIn(b'<meta name="color-scheme" content="light dark">', body)
+            self.assertIn(b"--bg:#f6f6f3", body)
+            self.assertIn(b"prefers-color-scheme: dark", body)
+            self.assertIn(b"background: var(--bg)", body)
+            self.assertNotRegex(body, rb"#(333|666|f0f0f0)\b")
 
     def test_page_is_live_and_matches_render(self):
         self.start()
