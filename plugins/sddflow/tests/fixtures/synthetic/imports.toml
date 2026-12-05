@@ -1,0 +1,10 @@
+[[item]]
+id = "C1"
+kind = "criterion"
+text = "Recipes are usable"
+status = "open"
+date = "2026-01-20"
+source = "notes/recipes.yaml"
+commit = "abc1234"
+state = "imported-unverified"
+evidence = ""

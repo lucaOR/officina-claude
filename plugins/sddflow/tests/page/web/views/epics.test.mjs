@@ -1,0 +1,83 @@
+import { describe, expect, it } from "../../../helpers/expect.mjs";
+import { epicCriterion, epicSummary, snapshot } from "../../../fixtures/model.mjs";
+import { parseRoute } from "../../../../src/page/web/router.mjs";
+import { renderEpicTabs, withEpicTabs } from "../../../../src/page/web/views/epic-tabs.mjs";
+import { renderEpics } from "../../../../src/page/web/views/epics.mjs";
+import { renderCriteria } from "../../../../src/page/web/views/criteria.mjs";
+import { epicViewData, targetsOf, viewData, xssSnapshot } from "../fixtures.mjs";
+
+const route = { slug: "demo", view: "epics" };
+
+describe("renderEpics", () => {
+  it("opens with where the epics stand, then lists each epic by code, title, Criteria count and what it needs", () => {
+    const out = renderEpics(viewData({ route })).html;
+    expect(out.startsWith('<p class="gate-line">2 epics, 1 not green')).toBe(true);
+    expect(out).toContain('href="#/demo/epics/E1"');
+    expect(out).toContain("1 Criterion");
+    expect(out).toContain("0 Criteria");
+    expect(out).toContain("no Criteria");
+  });
+
+  it("calls an epic green when it needs nothing", () => {
+    const s = snapshot({ epics: [epicSummary({ id: "E1", criteria: [epicCriterion("C1")] })] });
+    const out = renderEpics(viewData({ route, snapshot: s })).html;
+    expect(out).toContain('data-tone="ok">green<');
+    expect(out).toContain("1 epic, all green");
+  });
+
+  it("is read-only: no control of any kind", () => {
+    const out = renderEpics(viewData({ route })).html;
+    expect(out).not.toMatch(/<button|<input|data-signoff|data-queue/);
+  });
+
+  it("says so, and how to add one, with no epics", () => {
+    const out = renderEpics(viewData({ route, snapshot: snapshot() })).html;
+    expect(out).toContain("No epics yet.");
+    expect(out).toContain("ask Claude in your terminal");
+  });
+
+  it("escapes hostile epic titles and links only to epic ids the router opens", () => {
+    const out = renderEpics(viewData({ route, snapshot: xssSnapshot() })).html;
+    expect(out).not.toContain("<script");
+    for (const t of targetsOf(out)) expect(parseRoute(t).view, t).not.toBe("notfound");
+    const odd = snapshot({ epics: [epicSummary({ id: "../x" })] });
+    expect(renderEpics(viewData({ route, snapshot: odd })).html).not.toContain("href=");
+  });
+});
+
+describe("renderEpicTabs", () => {
+  it("shows the epic's code and title and five tabs, the right one current", () => {
+    const out = renderEpicTabs(epicViewData("tickets")).html;
+    expect(out).toContain("E1 · Import");
+    expect(out.match(/class="nav-link"/g)).toHaveLength(5);
+    for (const label of ["Criteria", "Tickets", "Board", "Requirements", "Lanes"]) expect(out).toContain(`>${label}</a>`);
+    expect(out).toContain('href="#/demo/epics/E1/tickets" aria-current="page"');
+    expect(out.match(/aria-current="page"/g)).toHaveLength(1);
+  });
+
+  it("keeps the Criteria tab current on a Criterion page, Tickets on a ticket page, Requirements on a graph", () => {
+    expect(renderEpicTabs(epicViewData("criterion")).html).toContain('href="#/demo/epics/E1" aria-current="page"');
+    expect(renderEpicTabs(epicViewData("ticket")).html).toContain('href="#/demo/epics/E1/tickets" aria-current="page"');
+    expect(renderEpicTabs(epicViewData("requirement")).html).toContain('href="#/demo/epics/E1/requirements" aria-current="page"');
+    expect(renderEpicTabs(epicViewData("lanes")).html).toContain('href="#/demo/epics/E1/lanes" aria-current="page"');
+  });
+
+  it("Board opens the Criteria until they are green, then the tickets", () => {
+    const notGreen = epicViewData("epic");
+    expect(renderEpicTabs(notGreen).html).toContain('href="#/demo/epics/E1" aria-current="false">Board<');
+    const green = { ...notGreen, snapshot: { ...notGreen.snapshot, view: { ...notGreen.snapshot.view, gates: { ...notGreen.snapshot.view.gates, criteriaGreen: true } } } };
+    expect(renderEpicTabs(green).html).toContain('href="#/demo/epics/E1/tickets" aria-current="false">Board<');
+  });
+
+  it("draws nothing with no epic in the route, and every link parses to a route", () => {
+    expect(renderEpicTabs(viewData({ route })).html).toBe("");
+    for (const t of targetsOf(renderEpicTabs(epicViewData("epic")).html)) expect(parseRoute(t).view, t).not.toBe("notfound");
+  });
+
+  it("withEpicTabs puts the tabs above an epic's view and leaves an initiative view alone", () => {
+    const wrapped = withEpicTabs(renderCriteria);
+    expect(wrapped(epicViewData("epic")).html.startsWith('<h2 class="epic-head">')).toBe(true);
+    const plain = viewData({ route: { slug: "demo", view: "criteria" } });
+    expect(wrapped(plain).html).toBe(renderCriteria(plain).html);
+  });
+});

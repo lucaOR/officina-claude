@@ -1,0 +1,23 @@
+[[ticket]]
+id = "P1"
+title = "Recipe cards show no cooking time"
+type = "story"
+description = "Recipe cards show no cooking time"
+verify = "imported: check against the code"
+unknown = "imported, unverified"
+
+[[ticket]]
+id = "P2"
+title = "Shopping list export drops quantities"
+type = "story"
+description = "Shopping list export drops quantities"
+verify = "imported: check against the code"
+unknown = "imported, unverified"
+
+[[ticket]]
+id = "P3"
+title = "Search ignores accented letters"
+type = "story"
+description = "Search ignores accented letters"
+verify = "imported: check against the code"
+unknown = "imported, unverified"

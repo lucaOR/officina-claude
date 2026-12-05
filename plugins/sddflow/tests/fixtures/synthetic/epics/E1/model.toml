@@ -1,0 +1,19 @@
+[[refine]]
+criterion = "P1"
+initiative = "C1"
+
+[[refine]]
+criterion = "P2"
+initiative = "C1"
+
+[[refine]]
+criterion = "P3"
+initiative = "C1"
+
+[[refine]]
+criterion = "C1"
+initiative = "C1"
+
+[[refine]]
+criterion = "C2"
+initiative = "C1"
