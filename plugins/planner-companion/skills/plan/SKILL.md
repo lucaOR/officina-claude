@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Use when the user invokes /planner-companion:plan to co-design a plan on a live local page (decision cards, diagrams, tasks, ask threads, undoable changes) that ends in a plan.md, or /planner-companion:plan reopen <plan-folder> to resume an unfinished review.
+description: Use when the user invokes /planner-companion:plan, or to resume an unfinished review with /planner-companion:plan reopen <plan-folder>.
 argument-hint: "[--intent <file>] <what to plan> | reopen <plan-folder>"
 ---
 
