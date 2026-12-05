@@ -1,16 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { recordDecision } from "../../src/store/decisions.mjs";
 import { readMemlog } from "../../src/store/memlog.mjs";
 import { markStatus } from "../../src/store/status.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const PY = process.env.SDDFLOW_PY;
 const SYNTH = join(import.meta.dirname, "..", "fixtures", "synthetic");
 async function synth() {
-  const d = join(await mkdtemp(join(tmpdir(), "dec-")), "initiative-synthetic");
+  const d = join(tempDir("dec-"), "initiative-synthetic");
   await cp(SYNTH, d, { recursive: true });
   await writeFile(join(d, "epics", "E1", ".memlog.md"), "");
   return join(d, "epics", "E1");

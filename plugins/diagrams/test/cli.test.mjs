@@ -1,16 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tempDir } from './tmp.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'diagram.mjs');
 const WF = { type: 'workflow', title: 'Accept', rows: [['api', 'Start'], ['db', 'Store', 'database'], ['api > db', 'writes']] };
 
 function spec(content) {
-  const dir = mkdtempSync(join(tmpdir(), 'diagram-cli-'));
+  const dir = tempDir('diagram-cli-');
   const file = join(dir, 'flow.json');
   writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
   return file;
@@ -72,7 +72,7 @@ test('--help prints the usage', () => {
 });
 
 function palette(content) {
-  const file = join(mkdtempSync(join(tmpdir(), 'diagram-pal-')), 'palette.json');
+  const file = join(tempDir('diagram-pal-'), 'palette.json');
   writeFileSync(file, JSON.stringify(content));
   return file;
 }

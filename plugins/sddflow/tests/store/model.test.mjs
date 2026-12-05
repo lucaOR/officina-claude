@@ -1,11 +1,11 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { loadModel, mutateModel, recordBriefReview, validateModel } from "../../src/store/model.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 async function make() {
-  return mkdtemp(join(tmpdir(), "model-"));
+  return tempDir("model-");
 }
 const EMPTY = { codes: {}, links: [], refines: [], areas: [], reqs: [], confirmations: [], checks: [] };
 

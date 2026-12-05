@@ -1,5 +1,4 @@
-import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { addItem, loadItems } from "../../src/store/imports.mjs";
@@ -7,9 +6,10 @@ import { decide, defer, recordVerdict, verifyBatch } from "../../src/store/verif
 import { loadTickets } from "../../src/store/tickets.mjs";
 import { getStatus } from "../../src/store/status.mjs";
 import { readMemlog } from "../../src/store/memlog.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const FIXTURE = process.env.SDDFLOW_FIXTURE;
-const mk = async () => mkdtemp(join(tmpdir(), "ver-"));
+const mk = async () => tempDir("ver-");
 const it0 = { text: "t", date: "2026-02-03", source: "old/t.md", commit: "abc1234" };
 const pt = (status = "open", date = "2026-02-03") =>
   ({ ...it0, kind: "point", status, date });

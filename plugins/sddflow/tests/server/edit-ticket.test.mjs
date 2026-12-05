@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "../helpers/expect.mjs";
 import { addCriterion, createTicket, editTicket } from "../../src/actions/text.mjs";
@@ -9,6 +8,7 @@ import { addItem } from "../../src/store/imports.mjs";
 import { loadModel, mutateModel } from "../../src/store/model.mjs";
 import { loadTickets } from "../../src/store/tickets.mjs";
 import { seen } from "./seen.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 let d;
 const edit = (over = {}) => ({ id: "T1", title: "Export CSV", type: "story", description: "d", verify: "v", ...over });
@@ -16,7 +16,7 @@ const confirm = () => mutateModel(d, (m) => { m.confirmations.push({ kind: "tick
 const hasConfirmation = async () => (await loadModel(d)).confirmations.some((c) => c.kind === "ticket" && c.id === "T1");
 
 beforeEach(async () => {
-  d = await mkdtemp(join(tmpdir(), "edit-ticket-"));
+  d = tempDir("edit-ticket-");
   await writeFile(join(d, ".memlog.md"), "");
   await addCriterion(d, { text: "one" });
   await addCriterion(d, { text: "two" });

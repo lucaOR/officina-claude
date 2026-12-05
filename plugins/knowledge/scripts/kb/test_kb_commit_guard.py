@@ -14,6 +14,7 @@ what git *should* return.
 Test cases below are numbered to match the guard's spec 1:1.
 """
 import importlib.util
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -29,12 +30,19 @@ _spec.loader.exec_module(kcg)
 # Fixture helpers — real git, real throwaway repos.
 # ---------------------------------------------------------------------------
 
+def _tempdir() -> Path:
+    """A new temp dir, deleted once this file's tests have run."""
+    d = Path(tempfile.mkdtemp())
+    unittest.addModuleCleanup(shutil.rmtree, d, ignore_errors=True)
+    return d
+
+
 def _run(cmd, cwd, check=True):
     return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, check=check)
 
 
 def make_repo() -> Path:
-    root = Path(tempfile.mkdtemp())
+    root = _tempdir()
     _run(["git", "init", "-q"], root)
     _run(["git", "config", "user.email", "guard-test@example.com"], root)
     _run(["git", "config", "user.name", "Guard Test"], root)
@@ -139,7 +147,7 @@ class ManifestPathTest(unittest.TestCase):
 
     def test_absolute_path_outside_root_raises_path_escapes_root_error(self):
         root = make_repo()
-        outside = Path(tempfile.mkdtemp()) / "not-in-repo.yaml"
+        outside = _tempdir() / "not-in-repo.yaml"
         with self.assertRaises(kcg.PathEscapesRootError):
             kcg.to_manifest_path(str(outside), root)
 
@@ -271,7 +279,7 @@ class ExistsAtHeadTest(unittest.TestCase):
         self.assertFalse(kcg.exists_at_head("kb/knowledge/brand_new.yaml", root))
 
     def test_case5a_real_non_repo_cwd_is_a_hard_error(self):
-        non_repo = Path(tempfile.mkdtemp())  # no `git init` at all
+        non_repo = _tempdir()  # no `git init` at all
 
         with self.assertRaises(kcg.GitError):
             kcg.exists_at_head("whatever/path.yaml", non_repo)
@@ -325,7 +333,7 @@ class RollbackTest(unittest.TestCase):
         kcg.rollback(["kb/knowledge/never_existed.yaml"], root)  # must not raise
 
     def test_case5a_real_hard_error_does_not_fall_back_to_rm_f(self):
-        non_repo = Path(tempfile.mkdtemp())
+        non_repo = _tempdir()
         target = write_file(non_repo, "some/file.yaml", "must survive")
 
         kcg.rollback(["some/file.yaml"], non_repo)

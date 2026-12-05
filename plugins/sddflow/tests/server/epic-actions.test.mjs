@@ -1,5 +1,3 @@
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "../helpers/expect.mjs";
 import { runAction } from "../helpers/actions.mjs";
@@ -10,6 +8,7 @@ import { loadModel, mutateModel } from "../../src/store/model.mjs";
 import { loadSnapshot } from "../../src/store/snapshot.mjs";
 import { recordRun } from "./check-run.mjs";
 import { seen } from "./seen.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const base = { kind: "criterion", text: "", status: "open", date: "2026-12-04", source: "n.yaml", commit: "abc1234" };
 const ticket = { title: "Map rows", type: "story", description: "", verify: "v" };
@@ -28,7 +27,7 @@ async function epicCriterion(dir, text, refines) {
 
 /** An initiative with C1, C2 and epics E1 (C1 refines C1, C2 refines C2, C3 refines C1) and E2 (C1 refines C1). */
 async function build(confirmed) {
-  const root = await mkdtemp(join(tmpdir(), "epic-actions-"));
+  const root = tempDir("epic-actions-");
   init = (await initInitiative(root, "x", [], "Big one")).dir;
   await addItem(init, { ...base, text: "Users are imported" });
   await addItem(init, { ...base, text: "Users sign in" });
@@ -55,7 +54,7 @@ describe("epic actions", () => {
   it("an epic write sees the initiative confirmation", async () => {
     await build([]);
     // build() confirmed the initiative; a fresh one that is not yet confirmed shows the refusal
-    const root = await mkdtemp(join(tmpdir(), "epic-actions-"));
+    const root = tempDir("epic-actions-");
     const i = (await initInitiative(root, "y", [], "Other")).dir;
     await addItem(i, { ...base, text: "A" });
     const dir = join(i, "epics", (await createEpic(i, "E")).id);

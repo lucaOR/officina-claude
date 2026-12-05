@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { importAcs, setEstimate } from "../../src/actions/text.mjs";
@@ -23,11 +22,12 @@ import { buildTools } from "../../src/roles/tools.mjs";
 import { assignArea, renameArea } from "../../src/actions/text.mjs";
 import { closeCheck, confirmCriterion, confirmInitiative, confirmTicket, linkTicket, closeFinding, markPersonaUsed, unlinkTicket } from "../../src/actions/signoff.mjs";
 import { ACTION_NAMES } from "../helpers/actions.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const row = { kind: "criterion", text: "Export works", status: "open", date: "2026-02-03", source: "n.yaml", commit: "abc1234" };
 const NOW = "2026-11-30T10:00:00Z";
 async function make() {
-  const d = await mkdtemp(join(tmpdir(), "act-"));
+  const d = tempDir("act-");
   await writeFile(join(d, ".memlog.md"), "");
   return d;
 }

@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULTS, loadConfig, adapterConfig, repoPath, fill, __setConfigForTest, config } from '../config.mjs';
 import { REPO } from '../paths.mjs';
 import { Blocked } from '../errors.mjs';
+import { tempDir } from './support/tmp.mjs';
 
-const tmp = () => mkdtempSync(join(tmpdir(), 'scn-config-'));
+const tmp = () => tempDir('scn-config-');
 
 test('defaults apply when scenarios.config.json is absent', () => {
   const cfg = loadConfig(join(tmp(), 'scenarios.config.json'));

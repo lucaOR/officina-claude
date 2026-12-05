@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { mock } from "node:test";
 import { describe, expect, it } from "../helpers/expect.mjs";
@@ -11,6 +10,7 @@ import { createEpic } from "../../src/store/epics.mjs";
 import { initInitiative } from "../../src/store/initiative.mjs";
 import { recordRun, refineWithEpic } from "../server/check-run.mjs";
 import { seen } from "../server/seen.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const key = "a".repeat(64);
 const ORIGIN = "http://127.0.0.1:3000";
@@ -20,8 +20,8 @@ const post = (body) => ({ method: "POST", body: JSON.stringify(body) });
 
 /** A project with initiative `demo` (two Criteria, confirmed, one epic E1 refining C1, a fresh check) and an old-format one. */
 async function setup() {
-  const project = await mkdtemp(join(tmpdir(), "page-project-"));
-  const state = await mkdtemp(join(tmpdir(), "page-state-"));
+  const project = tempDir("page-project-");
+  const state = tempDir("page-state-");
   const demo = (await initInitiative(project, "demo", [], "Demo")).dir;
   await addCriterion(demo, { text: "Users are imported" });
   await addCriterion(demo, { text: "Users sign in" });
@@ -176,8 +176,8 @@ describe("events", () => {
   });
 
   it("the initiatives stream reports a new initiative, even in a project with no .claude/sddflow yet", async () => {
-    const project = await mkdtemp(join(tmpdir(), "page-bare-"));
-    const state = await mkdtemp(join(tmpdir(), "page-state-"));
+    const project = tempDir("page-bare-");
+    const state = tempDir("page-state-");
     const h = createHandlers({ project, state, auth: () => ({ key, port: 3000 }) });
     const ctl = new AbortController();
     const res = await h.initiativesEvents(req("/x", { signal: ctl.signal }), {});

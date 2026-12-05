@@ -10,8 +10,7 @@
 // Adapter-owned categories are pinned by each adapter's own classification test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Ko, Blocked, Inconclusive } from '../errors.mjs';
 import { loadRegistryFromPath, resolveTemplate } from '../registry.mjs';
@@ -19,11 +18,12 @@ import { stub } from '../observe.mjs';
 import { stubFault } from '../fault.mjs';
 import { __setForTest } from '../ext.mjs';
 import { runScenario } from './support/run-scenario.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const FIXTURE = `${import.meta.dirname}/fixtures/neutral-registry.yaml`;
 
 function matrixFile(text) {
-  const file = join(mkdtempSync(join(tmpdir(), 'scn-class-')), 'probe.yaml');
+  const file = join(tempDir('scn-class-'), 'probe.yaml');
   writeFileSync(file, text);
   return file;
 }

@@ -1,16 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { readFile, rename, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import {
   claimNext, enqueue, heartbeat, jobStatus, listJobs, readJob, releaseStaleClaims, retry, watcherAlive, writeOutcome,
 } from "../../src/state/queue.mjs";
 import { writeRun, } from "../../src/state/records.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const setup = () => {
-  const s = join(realpathSync(mkdtempSync(join(tmpdir(), "state-queue-"))), "state");
+  const s = join(realpathSync(tempDir("state-queue-")), "state");
   mkdirSync(s, { recursive: true });
   return s;
 };

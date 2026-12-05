@@ -6,6 +6,7 @@ import { buildRegistry } from "../../src/mcp/registry.mjs";
 import { LIMITS } from "../../src/store/brief.mjs";
 import { editBrief } from "../../src/actions/text.mjs";
 import { makeProject } from "./fixture.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 let p;
 let tools;
@@ -31,7 +32,7 @@ describe("text tools", () => {
     for (const n of [...Object.keys(TEXT_ACTIONS), ...Object.keys(WRITER_ONLY_ACTIONS)]) expect(tools.get(n)?.class, n).toBe("text");
   });
   it("addCriterion writes the same bytes as the action called directly on a copy", async () => {
-    const copy = join(p.project, "..", `copy-${Date.now()}`);
+    const copy = tempDir("copy-");
     await cp(p.init, copy, { recursive: true });
     await call("addCriterion", { initiative: "x", text: "Users can log out" });
     await TEXT_ACTIONS.addCriterion.run(copy, { text: "Users can log out" });

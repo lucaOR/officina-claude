@@ -15,6 +15,12 @@ claude plugin validate .                   # marketplace manifest
 claude plugin validate plugins/<name>      # one plugin
 ```
 
+Tests make their temp folders with a helper that removes them, so that a test file run on its own leaves
+nothing in the temp dir. Node tests use `tempDir(prefix)`, which deletes the folder when the process exits:
+`sddflow` has it in `tests/helpers/tmp.mjs`, `diagrams` in `test/tmp.mjs`, and `scenario-matrix` in
+`runtime/core/test/support/tmp.mjs`, which installed runtime tests import as `./support/tmp.mjs`. Python tests
+register each `tempfile.mkdtemp()` folder with `unittest.addModuleCleanup` or `addCleanup`.
+
 Path rules that keep a plugin portable:
 
 - Inside a `SKILL.md`, refer to the skill's own files as `${CLAUDE_SKILL_DIR}/...`.

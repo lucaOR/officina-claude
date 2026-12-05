@@ -1,23 +1,23 @@
 import { execFileSync } from "node:child_process";
-import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { addItem, editItemText, loadItems, removeItem, rewriteItems } from "../../src/store/imports.mjs";
 import { loadTickets } from "../../src/store/tickets.mjs";
 import { readMemlog } from "../../src/store/memlog.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const SYNTH = join(import.meta.dirname, "..", "fixtures", "synthetic");
 const FIXTURE = process.env.SDDFLOW_FIXTURE;
 const PY = process.env.SDDFLOW_PY;
 
 async function synth() {
-  const d = join(await mkdtemp(join(tmpdir(), "imp-")), "initiative-synthetic");
+  const d = join(tempDir("imp-"), "initiative-synthetic");
   await cp(SYNTH, d, { recursive: true });
   return join(d, "epics", "E1");
 }
 async function empty() {
-  return mkdtemp(join(tmpdir(), "imp-e-"));
+  return tempDir("imp-e-");
 }
 const base = { kind: "point", text: "AC-4: Export is slow", status: "done", date: "2026-02-03", source: "notes/a.yaml", commit: "abc1234" };
 
@@ -81,7 +81,7 @@ describe("imports", () => {
   });
 
   it.skipIf(!FIXTURE)("a copy of the fixture's imports.toml re-serialises byte-identical after a no-op rewrite", async () => {
-    const d = await mkdtemp(join(tmpdir(), "imp-fx-"));
+    const d = tempDir("imp-fx-");
     await cp(join(FIXTURE, "imports.toml"), join(d, "imports.toml"));
     await cp(join(FIXTURE, "tickets"), join(d, "tickets"), { recursive: true });
     const { rewriteItems } = await import("../../src/store/imports.mjs");
@@ -101,7 +101,7 @@ describe("imports", () => {
   });
 
   it("editItemText changes only the text of a stored item and keeps the other keys", async () => {
-    const d = await mkdtemp(join(tmpdir(), "edit-"));
+    const d = tempDir("edit-");
     await writeFile(join(d, ".memlog.md"), "");
     await addItem(d, { kind: "criterion", text: "old", status: "open", date: "2026-02-03", source: "manual", commit: "0000000" });
     await addItem(d, { kind: "criterion", text: "other", status: "open", date: "2026-02-03", source: "manual", commit: "0000000" });
@@ -116,7 +116,7 @@ describe("imports", () => {
 describe("removing items", () => {
   const crit = { kind: "criterion", text: "x", status: "open", date: "2026-02-03", source: "manual", commit: "0000000" };
   async function made(...texts) {
-    const d = await mkdtemp(join(tmpdir(), "rm-"));
+    const d = tempDir("rm-");
     await writeFile(join(d, ".memlog.md"), "");
     for (const text of texts) await addItem(d, { ...crit, text });
     return d;

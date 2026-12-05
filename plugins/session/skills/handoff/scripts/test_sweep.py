@@ -5,6 +5,7 @@
 import importlib.util
 import json
 import os
+import shutil
 import tempfile
 import time
 import unittest
@@ -17,6 +18,13 @@ sweep = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sweep)
 
 
+def _tempdir() -> Path:
+    """A new temp dir, deleted once this file's tests have run."""
+    d = Path(tempfile.mkdtemp())
+    unittest.addModuleCleanup(shutil.rmtree, d, ignore_errors=True)
+    return d
+
+
 def touch(path: Path, age_seconds: float = 0) -> None:
     path.write_text("x", encoding="utf-8")
     if age_seconds:
@@ -26,8 +34,8 @@ def touch(path: Path, age_seconds: float = 0) -> None:
 
 class CandidatesTest(unittest.TestCase):
     def setUp(self):
-        self.home = Path(tempfile.mkdtemp())
-        self.repo = Path(tempfile.mkdtemp())
+        self.home = _tempdir()
+        self.repo = _tempdir()
         (self.repo / ".claude").mkdir()
         self._env = mock.patch.dict(os.environ, {
             "HOME": str(self.home), "CLAUDE_PROJECT_DIR": str(self.repo)})
@@ -51,7 +59,7 @@ class CandidatesTest(unittest.TestCase):
 
 class SweepOneTest(unittest.TestCase):
     def setUp(self):
-        self.dir = Path(tempfile.mkdtemp())
+        self.dir = _tempdir()
 
     def test_unread_note_is_left_alone(self):
         note = self.dir / "abc.md"
@@ -81,8 +89,8 @@ class ArchiveGateTest(unittest.TestCase):
     """Once /session:recall has run on this machine, a read note goes only after it is archived."""
 
     def setUp(self):
-        self.home = Path(tempfile.mkdtemp())
-        self.repo = Path(tempfile.mkdtemp())
+        self.home = _tempdir()
+        self.repo = _tempdir()
         (self.repo / ".claude").mkdir()
         self._env = mock.patch.dict(os.environ, {
             "HOME": str(self.home), "CLAUDE_PROJECT_DIR": str(self.repo)})

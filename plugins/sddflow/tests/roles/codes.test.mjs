@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { describeSnapshot } from "../../src/roles/context.mjs";
@@ -11,13 +10,14 @@ import { loadTickets, setUnknown } from "../../src/store/tickets.mjs";
 import { ensurePlan } from "../../src/store/status.mjs";
 import { readMemlog } from "../../src/store/memlog.mjs";
 import { loadTime } from "../../src/store/time.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 
 const row = { text: "x", status: "open", date: "2026-02-03", source: "n.yaml", commit: "abc1234" };
 
 /** Point P1 shows as C1 and stored criterion C1 shows as C2: the collision the user's codes create. */
 async function colliding() {
-  const d = await mkdtemp(join(tmpdir(), "codes-"));
+  const d = tempDir("codes-");
   await writeFile(join(d, ".memlog.md"), "");
   await addItem(d, { ...row, kind: "point", text: "the point" });
   await addItem(d, { ...row, kind: "criterion", text: "the criterion" });

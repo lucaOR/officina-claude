@@ -1,5 +1,3 @@
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "../helpers/expect.mjs";
 import { schemaOf } from "../../src/actions/check.mjs";
@@ -11,12 +9,13 @@ import {
 import { BriefError, LIMITS, readBrief, writeBrief } from "../../src/store/brief.mjs";
 import { createEpic } from "../../src/store/epics.mjs";
 import { initInitiative, readTitle, TITLE_MAX } from "../../src/store/initiative.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 let init;
 let epic;
 
 beforeEach(async () => {
-  const root = await mkdtemp(join(tmpdir(), "text-"));
+  const root = tempDir("text-");
   init = (await initInitiative(root, "x", [], "Big one")).dir;
   epic = join(init, "epics", (await createEpic(init, "Import")).id);
 });

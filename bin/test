@@ -5,6 +5,11 @@ cd "$(dirname "$0")/.."
 # The knowledge tests build their own local state in temp dirs; an exported override from the
 # caller's shell would point them all at one directory and turn the suite red.
 unset KNOWLEDGE_LOCAL_DIR
+# The run gets a temp dir of its own, removed at the end, so that a test which forgets to remove its temp dirs
+# leaves nothing in /tmp.
+run_tmp=$(mktemp -d "${TMPDIR:-/tmp}/officina-test.XXXXXX")
+trap 'rm -rf "$run_tmp"' EXIT
+export TMPDIR=$run_tmp
 fail=0
 while IFS= read -r t; do
   dir=$(dirname "$t"); file=$(basename "$t")

@@ -1,5 +1,4 @@
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "../helpers/expect.mjs";
 import { buildTools } from "../../src/roles/tools.mjs";
@@ -10,13 +9,14 @@ import { createEpic, listEpics } from "../../src/store/epics.mjs";
 import { initInitiative } from "../../src/store/initiative.mjs";
 import { loadItems } from "../../src/store/imports.mjs";
 import { loadModel } from "../../src/store/model.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 let init;
 let e1;
 
 /** An initiative with C1 and C2, and epic E1 "Import" holding one Criterion that refines C1. */
 async function build() {
-  const root = await mkdtemp(join(tmpdir(), "split-"));
+  const root = tempDir("split-");
   init = (await initInitiative(root, "x", [], "Big one")).dir;
   await addCriterion(init, { text: "Users are imported" });
   await addCriterion(init, { text: "Users sign in" });

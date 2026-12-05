@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { stateDir } from "../../src/state/paths.mjs";
 import { enqueue } from "../../src/state/queue.mjs";
 import { readRun, writeRun } from "../../src/state/records.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const script = resolve(import.meta.dirname, "../../skills/sddflow/scripts/watch.mjs");
 const run = (args, env) =>
@@ -20,7 +20,7 @@ const run = (args, env) =>
     c.on("close", (code) => done({ code, out, err }));
   });
 const setup = () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "state-watch-")));
+  const root = realpathSync(tempDir("state-watch-"));
   const project = join(root, "project");
   const env = { SDDFLOW_STATE_DIR: join(root, "state") };
   return { project, env, state: stateDir(project, env) };

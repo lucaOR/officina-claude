@@ -1,5 +1,4 @@
-import { cp, mkdtemp, readdir, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { PAGE_ACTIONS, runPageAction } from "../../src/page/actions.mjs";
@@ -7,6 +6,7 @@ import { RUN_ACTIONS } from "../../src/actions/runs.mjs";
 import { TEXT_ACTIONS, WRITER_ONLY_ACTIONS } from "../../src/actions/text.mjs";
 import { ActionError } from "../../src/actions/error.mjs";
 import { epicFolder } from "../server/epic-folder.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const PAGE_NAMES = [
   "acceptEstimate", "acceptSplit", "closeCheck", "closeFinding", "confirmCriterion", "confirmInitiative", "confirmTicket", "defer", "endTask",
@@ -45,7 +45,7 @@ describe("runPageAction", () => {
     "refuses %s with 404 and writes nothing",
     async (name) => {
       const epic = await epicFolder(["Export works"]);
-      const copy = await mkdtemp(join(tmpdir(), "page-actions-"));
+      const copy = tempDir("page-actions-");
       await cp(resolve(epic, "..", ".."), copy, { recursive: true });
       const before = await bytes(copy);
       for (const dir of [copy, join(copy, "epics", "E1")]) {

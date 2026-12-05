@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { initInitiative, listInitiatives, readTitle, setTitle } from "../../src/store/initiative.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
-const tmp = () => mkdtemp(join(tmpdir(), "init-"));
+const tmp = () => tempDir("init-");
 
 describe("initiative", () => {
   it("listInitiatives returns [] for a project without .claude/sddflow", async () => {

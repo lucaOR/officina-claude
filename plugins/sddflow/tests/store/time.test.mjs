@@ -1,12 +1,12 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import {
   acceptEstimate, endTask, loadTime, logWork, proposeEstimate, setEstimate, startTask,
 } from "../../src/store/time.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
-const mk = () => mkdtemp(join(tmpdir(), "time-"));
+const mk = () => tempDir("time-");
 const AT = "2026-11-30T10:00:00Z";
 
 describe("time store", () => {

@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, it } from "../helpers/expect.mjs";
 import { decide } from "../../src/hook/policy.mjs";
 import { readRun, writeRun } from "../../src/state/records.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const P = "mcp__plugin_sddflow_writer__";
 const ID = (n) => `00000000-0000-4000-8000-00000000000${n}`;
@@ -21,7 +21,7 @@ const rec = (n, over = {}) => ({
 });
 
 beforeAll(async () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "hook-policy-")));
+  const root = realpathSync(tempDir("hook-policy-"));
   project = join(root, "proj");
   stateBase = join(root, "state-base");
   state = join(stateBase, "k");
@@ -67,7 +67,7 @@ describe("write paths", () => {
   });
   describe("when .claude is a symlink", () => {
     const setup = (kind) => {
-      const r = realpathSync(mkdtempSync(join(tmpdir(), "hook-symlink-")));
+      const r = realpathSync(tempDir("hook-symlink-"));
       const proj = join(r, "proj");
       const outside = join(r, "outside");
       mkdirSync(proj, { recursive: true });

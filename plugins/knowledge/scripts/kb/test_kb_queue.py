@@ -12,6 +12,7 @@ import io
 import json
 import multiprocessing
 import os
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -27,9 +28,16 @@ kq = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(kq)
 
 
+def _tempdir() -> Path:
+    """A new temp dir, deleted once this file's tests have run."""
+    d = Path(tempfile.mkdtemp())
+    unittest.addModuleCleanup(shutil.rmtree, d, ignore_errors=True)
+    return d
+
+
 def make_repo() -> Path:
     """A throwaway git repo with one commit, so HEAD-SHA capture has something to resolve."""
-    root = Path(tempfile.mkdtemp())
+    root = _tempdir()
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=root, check=True)
     subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
@@ -104,7 +112,7 @@ class PushWithoutCommitTest(unittest.TestCase):
 
     def setUp(self):
         # Stop git from finding a repository that encloses the temp dir.
-        self.base = Path(tempfile.mkdtemp())
+        self.base = _tempdir()
         patcher = mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": str(self.base)})
         patcher.start()
         self.addCleanup(patcher.stop)

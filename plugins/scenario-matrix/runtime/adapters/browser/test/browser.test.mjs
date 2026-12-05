@@ -4,12 +4,12 @@
 // here against a fake playwright rather than a live Chromium.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openBrowser, screenshot, snap, SNAP_SETTLE_CAP_MS, recordDiagnostics } from '../browser.mjs';
 import { LAUNCH_OPTIONS, CONTEXT_OPTIONS } from '../login.mjs';
 import { REPO } from '../paths.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 function fakePlaywright() {
   const calls = { launch: null, newContext: null, closed: 0, pages: 0 };
@@ -67,7 +67,7 @@ test('openBrowser starts from the library launch/context options and lets a call
 });
 
 test('screenshot writes page.png under an absolute evidence dir', async () => {
-  const dir = join(mkdtempSync(join(tmpdir(), 'scn-shot-')), 'B-06');
+  const dir = join(tempDir('scn-shot-'), 'B-06');
   const ctx = newCtx();
   // Playwright writes the file itself; the fake stands in for that so the
   // directory-creation half stays observable.
@@ -138,7 +138,7 @@ test('recordDiagnostics tolerates a page without an event API', () => {
 });
 
 test('screenshot writes browser.json beside page.png', async () => {
-  const dir = join(mkdtempSync(join(tmpdir(), 'scn-diag-')), 'B-03');
+  const dir = join(tempDir('scn-diag-'), 'B-03');
   const ctx = newCtx();
   ctx.page = listenerPage();
   ctx.browserLog = recordDiagnostics(ctx.page);

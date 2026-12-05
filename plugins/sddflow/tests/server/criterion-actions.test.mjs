@@ -1,5 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { addCriterion, editCriterion } from "../../src/actions/text.mjs";
@@ -20,9 +19,10 @@ import { addFinding } from "../../src/store/findings.mjs";
 import { writeBrief } from "../../src/store/brief.mjs";
 import { briefDigest } from "../../src/core/readiness.mjs";
 import { seen } from "./seen.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 async function make() {
-  const d = await mkdtemp(join(tmpdir(), "crit-"));
+  const d = tempDir("crit-");
   await writeFile(join(d, ".memlog.md"), "");
   return d;
 }
@@ -66,7 +66,7 @@ describe("addCriterion and editCriterion", () => {
   });
 
   it("acceptance: a new initiative from scratch gets two Criteria through the actions and loadSnapshot sees them", async () => {
-    const root = await mkdtemp(join(tmpdir(), "scratch-"));
+    const root = tempDir("scratch-");
     const ref = await initInitiative(root, "fresh", [], "Fresh start");
     expect((await loadSnapshot(ref.dir)).items).toEqual([]);
     await runAction(ref.dir, "addCriterion", { text: "First" });

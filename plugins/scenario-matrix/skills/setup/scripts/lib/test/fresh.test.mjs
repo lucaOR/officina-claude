@@ -1,9 +1,8 @@
-import { test, after } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadCatalog, resolveAdapters } from '../catalog.mjs';
@@ -12,18 +11,15 @@ import { apply } from '../apply.mjs';
 import { readManifest } from '../manifest.mjs';
 import { install } from '../install.mjs';
 import { verify } from '../verify.mjs';
+import { tempDir } from '../../../../../runtime/core/test/support/tmp.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..');
 const FIXTURE = join(PLUGIN, 'test', 'fixtures', 'repos', 'laravel-mysql');
 const PROPOSED = ['docker', 'mysql', 'laravel', 'sanctum', 'http', 'mailpit'];
 const sha = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 
-const made = [];
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
-const scratch = prefix => { const dir = mkdtempSync(join(tmpdir(), prefix)); made.push(dir); return dir; };
-
 function freshRepo() {
-  const repo = scratch('scn-fresh-');
+  const repo = tempDir('scn-fresh-');
   cpSync(FIXTURE, repo, { recursive: true });
   return repo;
 }
@@ -36,7 +32,7 @@ const quiet = () => { const lines = []; return { lines, out: line => lines.push(
 // unset, and a stand-in `docker` first on PATH logs any call that reaches it. Tests that need docker
 // put their own fake first, so a logged call means a test reached for the real daemon.
 function runInstalledTests(lib) {
-  const shim = mkdtempSync(join(tmpdir(), 'scn-no-real-docker-'));
+  const shim = tempDir('scn-no-real-docker-');
   const log = join(shim, 'calls.log');
   writeFileSync(join(shim, 'docker'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexit 1\n`);
   chmodSync(join(shim, 'docker'), 0o755);
@@ -224,7 +220,7 @@ test('missingNpm counts a pin in devDependencies as present', () => {
 });
 
 test('fresh setup on node-postgres passes its own tests', () => {
-  const repo = scratch('scn-fresh-pg-');
+  const repo = tempDir('scn-fresh-pg-');
   cpSync(join(PLUGIN, 'test', 'fixtures', 'repos', 'node-postgres'), repo, { recursive: true });
   apply(repo, plan(repo, { adapters: ['docker', 'postgres', 'http'], mode: 'fresh' }));
   symlinkSync(join(PLUGIN, 'node_modules'), join(repo, 'node_modules'), 'dir');

@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { createEpic, listEpics, renameEpic } from "../../src/store/epics.mjs";
@@ -8,9 +7,10 @@ import { initInitiative, isOldFormat } from "../../src/store/initiative.mjs";
 import { mutateModel } from "../../src/store/model.mjs";
 import { epicDir, scopeOf, withScopeLock } from "../../src/store/scope.mjs";
 import { parseToml } from "../../src/store/toml.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 async function project() {
-  const root = await mkdtemp(join(tmpdir(), "epics-"));
+  const root = tempDir("epics-");
   return (await initInitiative(root, "a")).dir;
 }
 
@@ -60,7 +60,7 @@ describe("epic store", () => {
     expect(await isOldFormat(init)).toBe(false);
     await mutateModel(init, (m) => { m.checks = []; });
     expect(await readFile(join(init, "model.toml"), "utf8")).toContain("format = 2");
-    const bare = await mkdtemp(join(tmpdir(), "epics-old-"));
+    const bare = tempDir("epics-old-");
     expect(await isOldFormat(bare)).toBe(true);
     await mutateModel(bare, (m) => { m.checks = []; });
     expect(await isOldFormat(bare)).toBe(true);

@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { addCriterion } from "../../src/actions/text.mjs";
@@ -12,6 +11,7 @@ import { createEpic } from "../../src/store/epics.mjs";
 import { initInitiative } from "../../src/store/initiative.mjs";
 import { recordRun, refineWithEpic } from "../server/check-run.mjs";
 import { seen } from "../server/seen.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const key = "a".repeat(64);
 const ORIGIN = "http://127.0.0.1:3000";
@@ -22,8 +22,8 @@ const NOW = 1_800_000_000_000;
 
 /** Initiative `demo` (confirmed, epic E1), initiative `fresh` (not confirmed, epic E1) and an old-format one. */
 async function setup() {
-  const project = await mkdtemp(join(tmpdir(), "queue-project-"));
-  const state = await mkdtemp(join(tmpdir(), "queue-state-"));
+  const project = tempDir("queue-project-");
+  const state = tempDir("queue-state-");
   const demo = (await initInitiative(project, "demo", [], "Demo")).dir;
   await addCriterion(demo, { text: "Users are imported" });
   await addCriterion(demo, { text: "Users sign in" });

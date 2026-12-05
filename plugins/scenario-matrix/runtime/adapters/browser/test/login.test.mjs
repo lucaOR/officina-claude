@@ -3,8 +3,7 @@
 // refused) are all reachable without a browser.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   parseStep, expandRecipe, assertMarker, login, parseMarker, TIMEOUTS,
@@ -13,6 +12,7 @@ import * as browserAdapter from '../adapter-browser.mjs';
 import { __setForTest } from '../ext.mjs';
 import { loadRegistryFromPath } from '../registry.mjs';
 import { Blocked, Inconclusive } from '../errors.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 let restoreExt;
 const install = ({ hooks = {}, config = {} } = {}) => {
@@ -323,7 +323,7 @@ test('parseMarker rejects an unprefixed marker', () => {
 });
 
 function markerReg(markers, hosts = { app: 'app.example.test' }) {
-  const dir = mkdtempSync(join(tmpdir(), 'scn-login-'));
+  const dir = tempDir('scn-login-');
   const file = join(dir, 'epic.yaml');
   writeFileSync(file, JSON.stringify({
     infra: { env_registry: { hosts, login: { 'sign-in': ['navigate {app}'], markers } } },

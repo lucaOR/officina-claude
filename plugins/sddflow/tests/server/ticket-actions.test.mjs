@@ -1,5 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { addCriterion, createTicket } from "../../src/actions/text.mjs";
@@ -8,9 +7,10 @@ import { ACTION_NAMES } from "../helpers/actions.mjs";
 import { loadModel } from "../../src/store/model.mjs";
 import { loadTickets } from "../../src/store/tickets.mjs";
 import { seen } from "./seen.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 async function make(confirm = true) {
-  const d = await mkdtemp(join(tmpdir(), "tick-"));
+  const d = tempDir("tick-");
   await writeFile(join(d, ".memlog.md"), "");
   await addCriterion(d, { text: "one" });
   await addCriterion(d, { text: "two" });

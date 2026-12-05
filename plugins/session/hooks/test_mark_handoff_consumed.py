@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -18,10 +19,17 @@ mhc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mhc)
 
 
+def _tempdir() -> Path:
+    """A new temp dir, deleted once this file's tests have run."""
+    d = Path(tempfile.mkdtemp())
+    unittest.addModuleCleanup(shutil.rmtree, d, ignore_errors=True)
+    return d
+
+
 class IsHandoffNoteTest(unittest.TestCase):
     def setUp(self):
-        self.home = Path(tempfile.mkdtemp())
-        self.repo = Path(tempfile.mkdtemp())
+        self.home = _tempdir()
+        self.repo = _tempdir()
         (self.repo / ".claude").mkdir()
         self._env = mock.patch.dict(os.environ, {
             "HOME": str(self.home), "CLAUDE_PROJECT_DIR": str(self.repo)})
@@ -53,8 +61,8 @@ class IsHandoffNoteTest(unittest.TestCase):
 
 class MainTest(unittest.TestCase):
     def setUp(self):
-        self.home = Path(tempfile.mkdtemp())
-        self.repo = Path(tempfile.mkdtemp())
+        self.home = _tempdir()
+        self.repo = _tempdir()
         self._env = mock.patch.dict(os.environ, {
             "HOME": str(self.home), "CLAUDE_PROJECT_DIR": str(self.repo)})
         self._env.start()

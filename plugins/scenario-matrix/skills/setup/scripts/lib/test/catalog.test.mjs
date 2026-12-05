@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { loadCatalog, resolveAdapters } from '../catalog.mjs';
 import { adaptersModule } from '../generate.mjs';
 import { pluginFiles } from '../plan.mjs';
+import { tempDir } from '../../../../../runtime/core/test/support/tmp.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'catalog');
 const catalog = () => loadCatalog(root);
@@ -19,7 +19,7 @@ test('loadCatalog reads core.json and every adapter.json with its dir', () => {
 });
 
 test('a plugin root with no adapters gives an empty catalog', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'scn-cat-'));
+  const dir = tempDir('scn-cat-');
   mkdirSync(join(dir, 'runtime', 'core'), { recursive: true });
   writeFileSync(join(dir, 'runtime', 'core', 'core.json'), '{"files":[],"exports":{},"tests":[]}');
   assert.equal(loadCatalog(dir).adapters.size, 0);
@@ -50,7 +50,7 @@ test('PROVIDERS lists every catalog adapter that exports a facade name', () => {
 });
 
 test('an adapter.json whose name differs from its directory is refused', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'scn-cat-'));
+  const dir = tempDir('scn-cat-');
   mkdirSync(join(dir, 'runtime', 'core'), { recursive: true });
   writeFileSync(join(dir, 'runtime', 'core', 'core.json'), '{"files":[],"exports":{},"tests":[]}');
   mkdirSync(join(dir, 'runtime', 'adapters', 'web'), { recursive: true });
@@ -59,7 +59,7 @@ test('an adapter.json whose name differs from its directory is refused', () => {
 });
 
 test('two sources that would write the same lib path are refused, naming both', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'scn-clash-'));
+  const dir = tempDir('scn-clash-');
   const src = (name, files, tests) => {
     const d = join(dir, name);
     mkdirSync(join(d, 'test', 'support'), { recursive: true });

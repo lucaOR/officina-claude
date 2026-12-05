@@ -1,5 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { buildTools, } from "../../src/roles/tools.mjs";
@@ -12,13 +11,14 @@ import { loadTickets } from "../../src/store/tickets.mjs";
 import { loadTime } from "../../src/store/time.mjs";
 import { ACTION_NAMES } from "../helpers/actions.mjs";
 import { loadModel, mutateModel } from "../../src/store/model.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const NOW = "2026-11-30T10:00:00Z";
 const base = { kind: "criterion", text: "Export works", status: "open", date: "2026-02-03", source: "n.yaml", commit: "abc1234" };
 const TICKET = { title: "T", type: "story", description: "d", verify: "v", unknown: "" };
 
 async function make() {
-  const d = await mkdtemp(join(tmpdir(), "agent-"));
+  const d = tempDir("agent-");
   await writeFile(join(d, ".memlog.md"), "");
   return d;
 }

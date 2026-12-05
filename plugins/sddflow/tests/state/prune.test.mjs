@@ -1,16 +1,16 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { pruneState } from "../../src/state/prune.mjs";
 import { claimNext, enqueue, jobStatus, writeOutcome } from "../../src/state/queue.mjs";
 import { readRun, writeRun, } from "../../src/state/records.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-12-04T10:00:00.000Z");
 const KEEP = 14 * DAY;
 const setup = () => {
-  const s = join(realpathSync(mkdtempSync(join(tmpdir(), "state-prune-"))), "state");
+  const s = join(realpathSync(tempDir("state-prune-")), "state");
   mkdirSync(s, { recursive: true });
   return s;
 };

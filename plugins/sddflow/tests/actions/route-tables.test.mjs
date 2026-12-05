@@ -7,9 +7,8 @@ import { ACTION_NAMES, LEVEL, runAction, SLOT_ACTIONS } from "../helpers/actions
 import { ActionError } from "../../src/actions/helpers.mjs";
 import { createEpic } from "../../src/store/epics.mjs";
 import { initInitiative } from "../../src/store/initiative.mjs";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { tempDir } from "../helpers/tmp.mjs";
 
 // Characterization of the action tables (the page serves two of them, the writer the others).
 const TODAY_LEVEL = {
@@ -141,7 +140,7 @@ describe("runAction", () => {
   let init;
   let epic;
   beforeAll(async () => {
-    const root = await mkdtemp(join(tmpdir(), "route-"));
+    const root = tempDir("route-");
     init = (await initInitiative(root, "x", [], "Big one")).dir;
     epic = join(init, "epics", (await createEpic(init, "Epic")).id);
   });

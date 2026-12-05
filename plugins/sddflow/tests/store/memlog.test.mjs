@@ -1,11 +1,11 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { appendMemlog, readMemlog } from "../../src/store/memlog.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 async function make() {
-  const d = await mkdtemp(join(tmpdir(), "memlog-"));
+  const d = tempDir("memlog-");
   await writeFile(join(d, ".memlog.md"), "");
   return d;
 }
@@ -45,7 +45,7 @@ describe("memlog", () => {
   });
 
   it("creates the file when missing, concurrent appends get distinct ids", async () => {
-    const d = await mkdtemp(join(tmpdir(), "memlog-"));
+    const d = tempDir("memlog-");
     const r = await Promise.all([1, 2, 3, 4, 5].map((i) => appendMemlog(d, e(`t${i}`))));
     expect(new Set(r.map((x) => x.id)).size).toBe(5);
   });

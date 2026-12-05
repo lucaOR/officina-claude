@@ -1,10 +1,10 @@
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { BriefError, LIMITS, readBrief, writeBrief } from "../../src/store/brief.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
-const dir = () => mkdtemp(join(tmpdir(), "brief-"));
+const dir = () => tempDir("brief-");
 const ref = (label, target) => ({ label, target });
 
 describe("brief store", () => {

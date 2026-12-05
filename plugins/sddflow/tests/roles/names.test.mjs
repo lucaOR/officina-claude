@@ -1,14 +1,14 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { buildReadTools, buildTools } from "../../src/roles/tools.mjs";
 import { CONTROL_TOOLS, PROPOSAL_TOOLS, READ_TOOLS, ROLE_TOOLS, TEXT_TOOLS, WRITER_PREFIX, toolClass } from "../../src/roles/names.mjs";
 import { TEXT_ACTIONS, WRITER_ONLY_ACTIONS } from "../../src/actions/text.mjs";
 import { SIGNOFF_ACTIONS, VIEW_ACTIONS } from "../../src/actions/signoff.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const dir = async () => {
-  const d = await mkdtemp(join(tmpdir(), "names-"));
+  const d = tempDir("names-");
   await writeFile(join(d, ".memlog.md"), "");
   return d;
 };

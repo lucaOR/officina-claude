@@ -1,5 +1,4 @@
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "../helpers/expect.mjs";
 import { checkDigest, digestFor, isCriterionItem, relatedOf, textMap } from "../../src/core/model.mjs";
@@ -10,6 +9,7 @@ import { initInitiative } from "../../src/store/initiative.mjs";
 import { loadModel, mutateModel, recordCheckRun } from "../../src/store/model.mjs";
 import { loadSnapshot } from "../../src/store/snapshot.mjs";
 import { seen } from "./seen.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const base = { kind: "criterion", text: "", status: "open", date: "2026-12-04", source: "n.yaml", commit: "abc1234" };
 let init;
@@ -22,7 +22,7 @@ async function fresh(d) {
 }
 
 beforeEach(async () => {
-  const root = await mkdtemp(join(tmpdir(), "init-actions-"));
+  const root = tempDir("init-actions-");
   init = (await initInitiative(root, "x", [], "Big one")).dir;
   await addItem(init, { ...base, text: "Users are imported" });
   await addItem(init, { ...base, text: "Users sign in" });

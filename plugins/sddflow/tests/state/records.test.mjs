@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { isFresh, listRuns, readRun, runTimeoutMs, updateRun, writeRun } from "../../src/state/records.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 // Type-level check: the two Proposal shapes are assignable to each other.
 const _a = {};
@@ -15,7 +15,7 @@ const ID2 = "00000000-0000-4000-8000-000000000002";
 const ID3 = "00000000-0000-4000-8000-000000000003";
 
 export const state = () => {
-  const d = join(realpathSync(mkdtempSync(join(tmpdir(), "state-rec-"))), "s");
+  const d = join(realpathSync(tempDir("state-rec-")), "s");
   mkdirSync(join(d, "runs"), { recursive: true });
   return d;
 };

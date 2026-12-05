@@ -1,5 +1,3 @@
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addCriterion } from "../../src/actions/text.mjs";
 import { confirmInitiative } from "../../src/actions/signoff.mjs";
@@ -9,13 +7,14 @@ import { recordCheckRun } from "../../src/store/model.mjs";
 import { loadSnapshot } from "../../src/store/snapshot.mjs";
 import { createEpic } from "../../src/store/epics.mjs";
 import { initInitiative } from "../../src/store/initiative.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 export const T0 = Date.parse("2026-12-04T10:00:00.000Z");
 
 /** A temp project with initiative `x`, one initiative Criterion (C1) and epic E1 with one epic Criterion (E1.C1). */
 export async function makeProject() {
-  const project = await mkdtemp(join(tmpdir(), "mcp-project-"));
-  const state = await mkdtemp(join(tmpdir(), "mcp-state-"));
+  const project = tempDir("mcp-project-");
+  const state = tempDir("mcp-state-");
   const init = (await initInitiative(project, "x", [], "Big one")).dir;
   const epic = join(init, "epics", (await createEpic(init, "Import")).id);
   await addCriterion(init, { text: "Users can log in" });

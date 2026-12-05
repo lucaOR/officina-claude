@@ -1,15 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { getStatus, markStatus, STATUSES } from "../../src/store/status.mjs";
 import { setUnknown } from "../../src/store/tickets.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const SYNTH = join(import.meta.dirname, "..", "fixtures", "synthetic");
 const PY = process.env.SDDFLOW_PY;
 async function synth() {
-  const d = join(await mkdtemp(join(tmpdir(), "st-")), "initiative-synthetic");
+  const d = join(tempDir("st-"), "initiative-synthetic");
   await cp(SYNTH, d, { recursive: true });
   return join(d, "epics", "E1");
 }
@@ -85,7 +85,7 @@ describe("status", () => {
   });
 
   it("can mark a ticket in a folder that has no tickets dir yet only after tickets exist", async () => {
-    const d = await mkdtemp(join(tmpdir(), "st-"));
+    const d = tempDir("st-");
     await mkdir(d, { recursive: true });
     await expect(markStatus(d, "P1", "blocked", "user")).rejects.toThrow(/unknown id/);
   });

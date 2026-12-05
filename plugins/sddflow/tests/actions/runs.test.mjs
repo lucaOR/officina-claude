@@ -1,5 +1,4 @@
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "../helpers/expect.mjs";
 import { ActionError } from "../../src/actions/helpers.mjs";
@@ -15,6 +14,7 @@ import { loadModel, mutateModel } from "../../src/store/model.mjs";
 import { withScopeLock } from "../../src/store/scope.mjs";
 import { addTicket } from "../../src/store/tickets.mjs";
 import { epicFolder } from "../server/epic-folder.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const ok = (name, input) => ({ name, ok: true, input });
 const refused = (name, input, error) => ({ name, ok: false, input, error });
@@ -300,7 +300,7 @@ describe("split", () => {
   const p = (text, epic, newEpic = null) => ({ text, epic, newEpic });
   const split = (...proposals) => out(...proposals.map((input) => ok("proposeEpicCriteria", { criteria: input })));
   beforeEach(async () => {
-    const root = await mkdtemp(join(tmpdir(), "runs-split-"));
+    const root = tempDir("runs-split-");
     init = (await initInitiative(root, "x", [], "Big one")).dir;
     await addCriterion(init, { text: "Users are imported" });
     await createEpic(init, "Import");

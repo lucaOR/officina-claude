@@ -3,6 +3,7 @@
     cd plugins/session/lib && python3 -m unittest test_lineage
 """
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,13 @@ import lineage  # noqa: E402
 
 PARENT = "11afcc13-257b-474e-ac82-9c25daaca682"
 SID = "22bfcc13-257b-474e-ac82-9c25daaca682"
+
+
+def _tempdir() -> Path:
+    """A new temp dir, deleted once this file's tests have run."""
+    d = Path(tempfile.mkdtemp())
+    unittest.addModuleCleanup(shutil.rmtree, d, ignore_errors=True)
+    return d
 
 
 class ParentFromPromptTest(unittest.TestCase):
@@ -31,7 +39,7 @@ class ParentFromPromptTest(unittest.TestCase):
 
 class FindTranscriptTest(unittest.TestCase):
     def setUp(self):
-        self.home = Path(tempfile.mkdtemp())
+        self.home = _tempdir()
         self.projects = self.home / ".claude" / "projects"
         for name in ("-repo", "-repo-worktree"):
             (self.projects / name).mkdir(parents=True)

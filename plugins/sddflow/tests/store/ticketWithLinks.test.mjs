@@ -1,18 +1,18 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { addItem } from "../../src/store/imports.mjs";
 import { loadModel, mutateModel } from "../../src/store/model.mjs";
 import { loadTickets } from "../../src/store/tickets.mjs";
 import { addTicketWithLinks } from "../../src/store/ticketWithLinks.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const NOW = "2026-11-30T10:00:00Z";
 const base = { kind: "criterion", text: "Export works", status: "open", date: "2026-02-03", source: "n.yaml", commit: "abc1234" };
 const ticket = { title: "t", type: "story", description: "", verify: "check", unknown: "" };
 
 async function make(confirm) {
-  const d = await mkdtemp(join(tmpdir(), "twl-"));
+  const d = tempDir("twl-");
   await writeFile(join(d, ".memlog.md"), "");
   await addItem(d, base);
   await addItem(d, { ...base, text: "Import works" });

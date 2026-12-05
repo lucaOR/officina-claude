@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { loadCatalog } from '../catalog.mjs';
 import { detect } from '../detect.mjs';
+import { tempDir } from '../../../../../runtime/core/test/support/tmp.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..');
 const REPOS = join(PLUGIN, 'test', 'fixtures', 'repos');
@@ -15,7 +15,7 @@ const put = (root, rel, text = '') => {
   mkdirSync(dirname(join(root, rel)), { recursive: true });
   writeFileSync(join(root, rel), text);
 };
-const tmpRepo = () => mkdtempSync(join(tmpdir(), 'scn-detect-'));
+const tmpRepo = () => tempDir('scn-detect-');
 
 test('the laravel-mysql fixture proposes docker, mysql, laravel, sanctum, http and mailpit with evidence', () => {
   const found = detect(join(REPOS, 'laravel-mysql'), catalog);

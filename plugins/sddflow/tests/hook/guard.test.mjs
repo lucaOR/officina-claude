@@ -1,12 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { stateDir } from "../../src/state/paths.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const guard = resolve(import.meta.dirname, "..", "..", "src/hook/guard.mjs");
-const root = realpathSync(mkdtempSync(join(tmpdir(), "hook-guard-")));
+const root = realpathSync(tempDir("hook-guard-"));
 const stateBase = join(root, "state");
 const env = { NODE_ENV: "test", PATH: process.env.PATH ?? "", SDDFLOW_STATE_DIR: stateBase, CLAUDE_PROJECT_DIR: root };
 

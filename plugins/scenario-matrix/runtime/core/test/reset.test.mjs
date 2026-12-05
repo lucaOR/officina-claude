@@ -2,12 +2,12 @@
 // Technology-specific reset steps are tested with their adapters.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Ko, Blocked, Inconclusive } from '../errors.mjs';
 import { __setForTest } from '../ext.mjs';
 import { reset, defaultBaseline } from '../reset.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const noBaseline = async () => {};
 const withConfig = (t, config, hooks = {}) => t.after(__setForTest({ hooks, adapters: {}, providers: {}, config }));
@@ -62,7 +62,7 @@ test('a typed failure passes through', async () => {
 });
 
 test('the default baseline runs config reset.baseline', async (t) => {
-  const marker = join(mkdtempSync(join(tmpdir(), 'reset-')), 'marker.txt');
+  const marker = join(tempDir('reset-'), 'marker.txt');
   withConfig(t, { reset: { baseline: `echo hi > '${marker}'` } });
   await reset({});
   assert.equal(readFileSync(marker, 'utf8').trim(), 'hi');

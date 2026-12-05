@@ -1,17 +1,16 @@
 import { readFileSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "../helpers/expect.mjs";
 import { ActionError, checkLevel } from "../../src/actions/helpers.mjs";
 import { acceptSplit, logWork, mark, markSeen, SIGNOFF_ACTIONS, VIEW_ACTIONS } from "../../src/actions/signoff.mjs";
 import { createEpic } from "../../src/store/epics.mjs";
 import { initInitiative } from "../../src/store/initiative.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 let init;
 
 beforeEach(async () => {
-  const root = await mkdtemp(join(tmpdir(), "signoff-"));
+  const root = tempDir("signoff-");
   init = (await initInitiative(root, "x", [], "Big one")).dir;
 });
 

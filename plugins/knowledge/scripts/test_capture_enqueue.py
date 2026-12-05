@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -6,6 +7,13 @@ from pathlib import Path
 
 from capture import enqueue
 from kb import kb_queue
+
+
+def _tempdir() -> Path:
+    """A new temp dir, deleted once this file's tests have run."""
+    d = Path(tempfile.mkdtemp())
+    unittest.addModuleCleanup(shutil.rmtree, d, ignore_errors=True)
+    return d
 
 
 def row(statement, theme, **kw):
@@ -16,7 +24,7 @@ def row(statement, theme, **kw):
 
 
 def make_repo() -> Path:
-    root = Path(tempfile.mkdtemp())
+    root = _tempdir()
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     return root
 

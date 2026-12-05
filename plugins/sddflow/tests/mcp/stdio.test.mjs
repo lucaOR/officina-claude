@@ -1,9 +1,8 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "../helpers/expect.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -12,8 +11,8 @@ describe("src/mcp/server.mjs as a child process", () => {
     // A global NODE_OPTIONS loader must not leak into the plain-Node child.
     const env = { ...process.env };
     delete env.NODE_OPTIONS;
-    env.SDDFLOW_STATE_DIR = mkdtempSync(join(tmpdir(), "stdio-state-"));
-    env.CLAUDE_PROJECT_DIR = mkdtempSync(join(tmpdir(), "stdio-project-"));
+    env.SDDFLOW_STATE_DIR = tempDir("stdio-state-");
+    env.CLAUDE_PROJECT_DIR = tempDir("stdio-project-");
     const child = spawn(process.execPath, ["src/mcp/server.mjs"], { cwd: repo, env });
     let stdout = "";
     let stderr = "";

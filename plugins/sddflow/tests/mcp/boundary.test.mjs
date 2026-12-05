@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { importClosure } from "../../tools/plain-node.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const root = resolve(import.meta.dirname, "..", "..");
 
@@ -39,7 +39,7 @@ describe("the write guard's module graph", () => {
 });
 
 describe("importClosure", () => {
-  const tree = mkdtempSync(join(tmpdir(), "closure-"));
+  const tree = tempDir("closure-");
   mkdirSync(join(tree, "sub"));
   writeFileSync(join(tree, "a.mjs"), 'import { T } from "./sub/b.mjs";\nimport { readFile } from "node:fs";\nexport const a = 1;\n');
   writeFileSync(join(tree, "sub", "b.mjs"), 'export { U } from "../c.mjs";\nimport { a } from "../a.mjs";\n');

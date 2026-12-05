@@ -1,19 +1,19 @@
 import { execFileSync } from "node:child_process";
-import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import {
   addTicket, dropTicket, loadTickets, setUnknown,
 } from "../../src/store/tickets.mjs";
 import { initInitiative } from "../../src/store/initiative.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const SYNTH = join(import.meta.dirname, "..", "fixtures", "synthetic");
 const FIXTURE = process.env.SDDFLOW_FIXTURE;
 const PY = process.env.SDDFLOW_PY;
 
 async function synth() {
-  const d = join(await mkdtemp(join(tmpdir(), "tk-")), "initiative-synthetic");
+  const d = join(tempDir("tk-"), "initiative-synthetic");
   await cp(SYNTH, d, { recursive: true });
   return join(d, "epics", "E1");
 }
@@ -31,7 +31,7 @@ describe("tickets", () => {
   it("loadTickets reads the synthetic fixture and returns [] without a file", async () => {
     const t = await loadTickets(join(SYNTH, "epics", "E1"));
     expect(t.map((x) => x.id)).toEqual(["P1", "P2", "P3"]);
-    expect(await loadTickets(await mkdtemp(join(tmpdir(), "tk-")))).toEqual([]);
+    expect(await loadTickets(tempDir("tk-"))).toEqual([]);
   });
 
   it("loadTickets rejects a malformed file and unknown keys", async () => {
@@ -52,7 +52,7 @@ describe("tickets", () => {
   });
 
   it("tickets are always T<n> and an epic type is refused", async () => {
-    const d = await mkdtemp(join(tmpdir(), "tk-"));
+    const d = tempDir("tk-");
     expect(await addTicket(d, story())).toBe("T1");
     expect(await addTicket(d, story())).toBe("T2");
     await expect(addTicket(d, story({ type: "epic" }))).rejects.toThrow(/type must be one of story, spike, bug/);
@@ -110,7 +110,7 @@ describe("tickets", () => {
   });
 
   it.skipIf(!PY)("tickets.toml written by addTicket is accepted by the plugin's python CLI 'tickets-show'", async () => {
-    const root = await mkdtemp(join(tmpdir(), "par-"));
+    const root = tempDir("par-");
     const ref = await initInitiative(root, "par");
     await addTicket(ref.dir, story({ title: 'Story "q"\\', unknown: "why?", description: "line1\nline2 é ✓" }));
     const out = execFileSync("python3", [PY, "tickets-show"], { cwd: root, encoding: "utf8" });

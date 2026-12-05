@@ -4,6 +4,7 @@
 """
 import importlib.util
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -21,6 +22,13 @@ PARENT = "11afcc13-257b-474e-ac82-9c25daaca682"
 CHILD = "22bfcc13-257b-474e-ac82-9c25daaca682"
 
 
+def _tempdir() -> Path:
+    """A new temp dir, deleted once this file's tests have run."""
+    d = Path(tempfile.mkdtemp())
+    unittest.addModuleCleanup(shutil.rmtree, d, ignore_errors=True)
+    return d
+
+
 def write_transcript(d: Path, sid: str, *titles: str) -> None:
     lines = [json.dumps({"type": "user", "message": {"content": "hi"}})]
     lines += [json.dumps({"type": "custom-title", "customTitle": t, "sessionId": sid}) for t in titles]
@@ -29,7 +37,7 @@ def write_transcript(d: Path, sid: str, *titles: str) -> None:
 
 class LastTitleTest(unittest.TestCase):
     def setUp(self):
-        self.dir = Path(tempfile.mkdtemp())
+        self.dir = _tempdir()
 
     def test_last_rename_wins(self):
         write_transcript(self.dir, PARENT, "old", "kb-scribe")
@@ -45,7 +53,7 @@ class LastTitleTest(unittest.TestCase):
 
 class TitleForTest(unittest.TestCase):
     def setUp(self):
-        self.dir = Path(tempfile.mkdtemp())
+        self.dir = _tempdir()
         write_transcript(self.dir, PARENT, "kb-scribe")
         self.child = str(self.dir / f"{CHILD}.jsonl")
 

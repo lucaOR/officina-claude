@@ -1,10 +1,10 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { addFinding, closeFinding, loadFindings } from "../../src/store/findings.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
-const make = () => mkdtemp(join(tmpdir(), "findings-"));
+const make = () => tempDir("findings-");
 
 describe("findings store kinds", () => {
   it("a no-finish-line finding reloads with its kind", async () => {

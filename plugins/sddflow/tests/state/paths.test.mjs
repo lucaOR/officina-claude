@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { GUARDED_NAMES, projectOf, slotKey, stateBase, stateDir } from "../../src/state/paths.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
-const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), "state-paths-")));
+const tmp = () => realpathSync(tempDir("state-paths-"));
 
 describe("state paths", () => {
   it("projectOf prefers CLAUDE_PROJECT_DIR and falls back to the working folder", () => {

@@ -1,11 +1,11 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { logWork } from "../../src/actions/signoff.mjs";
 import { watchInitiative } from "../../src/store/watch.mjs";
 import { addItem, rewriteItems } from "../../src/store/imports.mjs";
 import { addTicket } from "../../src/store/tickets.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const row = { kind: "criterion", text: "Export works", status: "open", date: "2026-02-03", source: "n.yaml", commit: "abc1234" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -17,7 +17,7 @@ async function until(fn, ms = 4000) {
   }
 }
 async function ready() {
-  const d = await mkdtemp(join(tmpdir(), "watch-"));
+  const d = tempDir("watch-");
   await writeFile(join(d, ".memlog.md"), "");
   await addItem(d, row);
   return d;

@@ -1,14 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { appendMemlog } from "../../src/store/memlog.mjs";
 import { activeRequirementIds, proposeSpec, readRequirements, writeSpec } from "../../src/store/requirements.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const PY = process.env.SDDFLOW_PY;
 async function make() {
-  const d = await mkdtemp(join(tmpdir(), "req-"));
+  const d = tempDir("req-");
   await writeFile(join(d, ".memlog.md"), "");
   return d;
 }

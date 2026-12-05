@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXIT, buildResult, exitCodeFor, evidenceDir, ndjson } from '../result.mjs';
 import { __setConfigForTest } from '../config.mjs';
 import { Ko, Blocked, Inconclusive, fail, blocked, inconclusive } from '../scenario.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 // Where a probe's evidence lands depends on the project's runsDir, so the
 // expectation is derived from the same function the wrapper uses.
@@ -56,7 +56,7 @@ test('fail/blocked/inconclusive throw the matching throwable class carrying the 
 });
 
 function runProbe(body) {
-  const dir = mkdtempSync(join(tmpdir(), 'scn-probe-'));
+  const dir = tempDir('scn-probe-');
   const file = join(dir, 'probe.mjs');
   writeFileSync(file, body);
   // spawnSync (unlike execFileSync) never throws on a non-zero exit code —

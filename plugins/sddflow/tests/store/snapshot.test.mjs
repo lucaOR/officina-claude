@@ -1,5 +1,4 @@
-import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { addItem } from "../../src/store/imports.mjs";
@@ -9,12 +8,13 @@ import { writeBrief } from "../../src/store/brief.mjs";
 import { briefDigest } from "../../src/core/readiness.mjs";
 import { mutateModel } from "../../src/store/model.mjs";
 import { projectDashboard } from "../../src/core/dashboard.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const FIXTURE = process.env.SDDFLOW_FIXTURE;
 const base = { kind: "criterion", text: "Export works", status: "open", date: "2026-02-03", source: "n.yaml", commit: "abc1234" };
 
 async function make() {
-  const d = await mkdtemp(join(tmpdir(), "snap-"));
+  const d = tempDir("snap-");
   await writeFile(join(d, ".memlog.md"), "");
   return d;
 }
@@ -22,7 +22,7 @@ const listing = async (d) => (await import("node:fs/promises")).readdir(d);
 
 describe("snapshot title", () => {
   it("carries the heading as title, and the slug when there is none", async () => {
-    const root = await mkdtemp(join(tmpdir(), "snap-title-"));
+    const root = tempDir("snap-title-");
     const named = await initInitiative(root, "named", [], "Our name");
     const plain = await initInitiative(root, "plain");
     expect((await loadSnapshot(named.dir)).title).toBe("Our name");
@@ -176,7 +176,7 @@ describe("snapshot store", () => {
   });
 
   it.skip("snapshot of demo: total 83, confirmed 4, contradicted 4, unverified 75, every Criterion draft (skipped: old-format fixture; yaml import is off until phase 2)", async () => {
-    const d = await mkdtemp(join(tmpdir(), "ms-"));
+    const d = tempDir("ms-");
     await cp(FIXTURE, d, { recursive: true });
     const s = await loadSnapshot(d);
     const dash = projectDashboard(s, "2026-11-30T10:00:00Z");
@@ -189,7 +189,7 @@ describe("snapshot store", () => {
   });
 
   it("a point item is a Criterion: it gets a code, a state in the view and a place in the gates", async () => {
-    const d = await mkdtemp(join(tmpdir(), "pt-"));
+    const d = tempDir("pt-");
     await writeFile(join(d, ".memlog.md"), "");
     await addItem(d, base);
     await addItem(d, { ...base, kind: "point", text: "A point" });

@@ -1,13 +1,13 @@
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { slotKey } from "../../src/state/paths.mjs";
 import { SlotBusyError, acquireSlot, releaseSlot, slotHolder, touchSlot } from "../../src/state/slot.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const TIMEOUT_ENV = { SDDFLOW_RUN_TIMEOUT_MS: "1000" };
 const setup = () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "state-slot-")));
+  const root = realpathSync(tempDir("state-slot-"));
   const s = join(root, "state");
   mkdirSync(s, { recursive: true });
   return { s, init: join(root, "initiative-a"), other: join(root, "initiative-b") };

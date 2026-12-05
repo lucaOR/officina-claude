@@ -1,5 +1,4 @@
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "../helpers/expect.mjs";
 import { roleContext } from "../../src/roles/context.mjs";
@@ -11,6 +10,7 @@ import { addItem } from "../../src/store/imports.mjs";
 import { initInitiative } from "../../src/store/initiative.mjs";
 import { loadModel, mutateModel } from "../../src/store/model.mjs";
 import { loadSnapshot } from "../../src/store/snapshot.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const base = { kind: "criterion", text: "", status: "open", date: "2026-12-04", source: "n.yaml", commit: "abc1234" };
 let init;
@@ -23,7 +23,7 @@ const confirmInitiative = async () => {
 };
 
 beforeEach(async () => {
-  const root = await mkdtemp(join(tmpdir(), "agent-levels-"));
+  const root = tempDir("agent-levels-");
   init = (await initInitiative(root, "x", [], "Big one")).dir;
   await addItem(init, { ...base, text: "Users are imported" });
   await addItem(init, { ...base, text: "Users sign in" });

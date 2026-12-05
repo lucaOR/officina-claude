@@ -1,14 +1,14 @@
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { expireStale } from "../../src/state/expire.mjs";
 import { readRun, writeRun } from "../../src/state/records.mjs";
 import { acquireSlot, slotHolder } from "../../src/state/slot.mjs";
+import { tempDir } from "../helpers/tmp.mjs";
 
 const T = 60_000;
 const setup = () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "state-exp-")));
+  const root = realpathSync(tempDir("state-exp-"));
   const s = join(root, "state");
   mkdirSync(join(s, "runs"), { recursive: true });
   return { s, init: join(root, "initiative-a") };

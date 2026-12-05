@@ -4,6 +4,7 @@
 """
 import gzip
 import json
+import shutil
 import sys
 import tempfile
 import unittest
@@ -13,6 +14,13 @@ sys.path.insert(0, str(Path(__file__).parent))
 import transcript as tr  # noqa: E402
 
 PARENT = "11afcc13-257b-474e-ac82-9c25daaca682"
+
+
+def _tempdir() -> Path:
+    """A new temp dir, deleted once this file's tests have run."""
+    d = Path(tempfile.mkdtemp())
+    unittest.addModuleCleanup(shutil.rmtree, d, ignore_errors=True)
+    return d
 
 
 def user(content, **kw):
@@ -212,7 +220,7 @@ class MetaTest(unittest.TestCase):
 
 class ReadEntriesTest(unittest.TestCase):
     def test_malformed_lines_are_skipped_and_gzip_is_read(self):
-        d = Path(tempfile.mkdtemp())
+        d = _tempdir()
         body = '{"type": "user"}\nnot json\n\n{"type": "assistant"}\n'
         (d / "a.jsonl").write_text(body, encoding="utf-8")
         with gzip.open(d / "a.jsonl.gz", "wt", encoding="utf-8") as fh:
