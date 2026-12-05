@@ -121,6 +121,15 @@ Agents have no tool for any of these; they exist only on the page:
   unknown on a ticket that has none, and is blocked until the initiative is confirmed. The Verify agent also sets or clears
   an unknown as a result of a verdict.
 - rule on or defer a contradicted Criterion, and close a check or a legacy finding
+- remove a Criterion you added (`removeCriterion`)
+- delete an initiative
+- delete an epic
+- delete a ticket
+
+A delete stops the matching agent runs and removes their queued jobs, though an agent may finish its current step. The deleted folder,
+or the ticket's data, moves to `<state>/archive/initiatives/`, `epics/` or `tickets/`, where the state folder is `$SDDFLOW_STATE_DIR` or
+`~/.local/state/sddflow/<hash>`. To recover, move it back by hand to `.claude/sddflow/initiative-<slug>/` or `epics/E<n>/`, while no page
+action or agent run is in progress. A deleted epic or ticket id is never issued again.
 
 Agent runs are not written into the initiative folder. Each run's record and each queued job live in the project's state folder
 (`$SDDFLOW_STATE_DIR`, else `$XDG_STATE_HOME/sddflow/<project hash>`, else `~/.local/state/sddflow/<project hash>`).
