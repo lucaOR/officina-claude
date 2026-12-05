@@ -14,6 +14,8 @@ import { LAUNCH_OPTIONS, CONTEXT_OPTIONS } from './login.mjs';
 // anywhere.
 import { REPO } from './paths.mjs';
 import { evidenceDir } from './result.mjs';
+import { hook } from './ext.mjs';
+import { timed } from './timing.mjs';
 
 // Caps on what the diagnostics keep. A KO row's page can emit thousands of console lines (a
 // polling list refresh does), and the file is read by a person deciding why a row failed, so the
@@ -61,7 +63,11 @@ export function recordDiagnostics(page) {
 // function against a fake browser. The option keys are `launchOptions`/`contextOptions`,
 // deliberately not `context`: the returned `context` is the BrowserContext, and one name for two
 // things reads as a bug even when it is not.
-export async function openBrowser(ctx, {
+export function openBrowser(ctx, opts = {}) {
+  return timed('openBrowser', () => launchBrowser(ctx, opts));
+}
+
+async function launchBrowser(ctx, {
   launchOptions = {},
   contextOptions = {},
   playwright = () => import('playwright'),
@@ -69,7 +75,9 @@ export async function openBrowser(ctx, {
   const { chromium } = await playwright();
   const browser = await chromium.launch({ ...LAUNCH_OPTIONS, ...launchOptions });
   const browserContext = await browser.newContext({ ...CONTEXT_OPTIONS, ...contextOptions });
+  await hook('browser.prepareContext', async () => {})(browserContext);
   const page = await browserContext.newPage();
+  timeLoadStates(page);
 
   // ctx.page/ctx.browser are the fields scenario.mjs declares and the evidence hook reads;
   // registering the close as a ctx cleanup (rather than leaving it to a try/finally in the
@@ -81,6 +89,18 @@ export async function openBrowser(ctx, {
   ctx.cleanups.push(() => browser.close());
 
   return { browser, context: browserContext, page };
+}
+
+// Compiled scripts wait on page load states inline, most of them as
+// `waitForLoadState('networkidle', ...).catch(() => {})`, so a wait that runs
+// out its whole timeout costs the row that time and leaves no trace. Timing the
+// page's own method files each wait as a `loadState:<state>` span (timing.mjs)
+// without a script having to change. The wait itself is untouched: same
+// arguments, same result, same rejection.
+function timeLoadStates(page) {
+  if (typeof page.waitForLoadState !== 'function') return;
+  const wait = page.waitForLoadState.bind(page);
+  page.waitForLoadState = (state, opts) => timed(`loadState:${state ?? 'load'}`, () => wait(state, opts));
 }
 
 // Matches scenario()'s captureEvidence(ctx, dir) signature, so a compiled script wires it in as

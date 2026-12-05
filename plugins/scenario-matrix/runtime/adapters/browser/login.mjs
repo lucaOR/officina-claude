@@ -6,6 +6,7 @@
 // `login.transformRecipe`, so nothing about one product's login flow lives here.
 import { Blocked, Inconclusive } from './errors.mjs';
 import { hook, hookValue, tenantOf } from './ext.mjs';
+import { timed } from './timing.mjs';
 
 export const TIMEOUTS = Object.freeze({ nav: 30000, networkIdle: 10000, marker: 15000 });
 
@@ -118,7 +119,13 @@ export const assertMarker = (reg, page, name, opts = {}) => assertMarkerFor(reg,
 
 const braced = arg => String(arg).replace(/[{}]/g, '');
 
-export async function login(reg, page, recipe, params = {}) {
+// Timed as one `login` span (timing.mjs): a login is a fixed cost most browser
+// rows pay before their own steps begin.
+export function login(reg, page, recipe, params = {}) {
+  return timed('login', () => runLogin(reg, page, recipe, params));
+}
+
+async function runLogin(reg, page, recipe, params) {
   const tenant = tenantOf(params);
   const ops = projectOps();
   const steps = expandRecipe(reg, recipe, { tenant, stopAt: params.stop_at ?? null });

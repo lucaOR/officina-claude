@@ -13,6 +13,7 @@ import { compiledFrom } from './hash.mjs';
 import { defaultBaseline } from './reset.mjs';
 import { Blocked } from './errors.mjs';
 import { hook } from './ext.mjs';
+import { phaseTotals } from './timing.mjs';
 import { config, fill, repoPath } from './config.mjs';
 import { REPO, SCENARIOS, SCRIPTS, isMain } from './paths.mjs';
 
@@ -462,6 +463,10 @@ export async function main(argv = process.argv, deps = {}) {
       timing.rowsMs = Math.round(tRowsEnd - tRowsStart);
       timing.overheadMs = timing.wallMs - timing.rowsMs;
     }
+    // Where the rows' own time went, summed per phase over every row that
+    // reported one (see timing.mjs). Rows from scripts that report no phases
+    // add nothing, so a mixed run's totals undercount rather than guess.
+    timing.phases = phaseTotals(results);
 
     // `interrupted` names the signal that stopped the run, and `refused` the
     // reason a bring-up was refused. Without them, a stopped or refused run's

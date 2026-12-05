@@ -8,6 +8,7 @@ import { loadRegistry } from './registry.mjs';
 import { markLogSlice, captureLogs } from './observe.mjs';
 import { Ko, Blocked, Inconclusive } from './errors.mjs';
 import { hook, contributions } from './ext.mjs';
+import { timed, takeTimings } from './timing.mjs';
 
 // Re-exported so scenario.mjs stays the one place a script (or a test) has to
 // know about for the outcome classes; errors.mjs's header documents which
@@ -139,36 +140,53 @@ export async function scenario(id, fn, deps = {}) {
   let cleanupMark = 0;
   let reg = null;
 
+  // The screenshot first, then every service's log slice beside it without a
+  // compiled script having to ask for it, then whatever each adapter adds.
+  // Each has its own safe(): a capture that fails must never cost the
+  // screenshot, another capture or the verdict. The log captures need the
+  // registry, which a gate failure never loaded.
+  const captureAll = async () => {
+    evidence = await safe(() => captureEvidence(ctx, evidenceDir(epic, id, today())));
+    if (!reg) return;
+    const dir = evidenceDir(epic, id, today());
+    await safe(() => captureServerLogs(reg, dir));
+    for (const { fn: capture } of contributions('evidence')) await safe(() => capture(reg, dir));
+  };
+
+  // Each phase below runs inside timed() (timing.mjs), and the result line
+  // carries the tally as `phases`, so a slow row says where its `ms` went.
   try {
-    // Inside the try, not before it: a throwing onCtx must be classified
-    // like every other unexpected throw (KO by default), not crash the
-    // process uncaught the way calling it ahead of the pipeline would.
-    onCtx(ctx);
-    reg = registry(epic);
-    await checkStale(compiledFrom, reg, id);
-    await checkRequires(reg, id, ctx);
+    await timed('gate', async () => {
+      // Inside the try, not before it: a throwing onCtx must be classified
+      // like every other unexpected throw (KO by default), not crash the
+      // process uncaught the way calling it ahead of the pipeline would.
+      onCtx(ctx);
+      reg = registry(epic);
+      await checkStale(compiledFrom, reg, id);
+      await checkRequires(reg, id, ctx);
 
-    // Retries are opt-in per row (`retries: N` in the yaml; every row that
-    // omits it keeps today's single-attempt behaviour exactly). Read once
-    // here, from the same row the gate above already loaded — not re-read on
-    // every attempt below. A malformed value is INCONCLUSIVE, not KO: per
-    // errors.mjs, that class means "the scenario author asked for something
-    // the library cannot honour" — the row itself is broken, so the product
-    // was never reached and never misbehaved.
-    const retriesRaw = reg.row(id).retries ?? 0;
-    const retries = Number(retriesRaw);
-    if (!Number.isInteger(retries) || retries < 0) {
-      throw new Inconclusive(`row ${id} declares retries: ${JSON.stringify(retriesRaw)}, `
-        + 'expected a non-negative integer');
-    }
-    maxAttempts = 1 + retries;
+      // Retries are opt-in per row (`retries: N` in the yaml; every row that
+      // omits it keeps today's single-attempt behaviour exactly). Read once
+      // here, from the same row the gate above already loaded — not re-read on
+      // every attempt below. A malformed value is INCONCLUSIVE, not KO: per
+      // errors.mjs, that class means "the scenario author asked for something
+      // the library cannot honour" — the row itself is broken, so the product
+      // was never reached and never misbehaved.
+      const retriesRaw = reg.row(id).retries ?? 0;
+      const retries = Number(retriesRaw);
+      if (!Number.isInteger(retries) || retries < 0) {
+        throw new Inconclusive(`row ${id} declares retries: ${JSON.stringify(retriesRaw)}, `
+          + 'expected a non-negative integer');
+      }
+      maxAttempts = 1 + retries;
 
-    const delayRaw = reg.row(id).retry_delay_ms ?? 0;
-    retryDelayMs = Number(delayRaw);
-    if (!Number.isFinite(retryDelayMs) || retryDelayMs < 0) {
-      throw new Inconclusive(`row ${id} declares retry_delay_ms: ${JSON.stringify(delayRaw)}, `
-        + 'expected a non-negative number');
-    }
+      const delayRaw = reg.row(id).retry_delay_ms ?? 0;
+      retryDelayMs = Number(delayRaw);
+      if (!Number.isFinite(retryDelayMs) || retryDelayMs < 0) {
+        throw new Inconclusive(`row ${id} declares retry_delay_ms: ${JSON.stringify(delayRaw)}, `
+          + 'expected a non-negative number');
+      }
+    });
   } catch (err) {
     result = err instanceof Stale ? 'STALE' : err instanceof Skipped ? 'SKIPPED' : classify(err);
     // `throw 'boom'` is legal JS and `err.message` on it is undefined, which
@@ -203,9 +221,11 @@ export async function scenario(id, fn, deps = {}) {
       // reset() itself can make a service log. Each adapter's beforeAttempt
       // then runs ahead of reset, so a throw from either is classified alike.
       markLogSlice();
-      for (const { fn: before } of contributions('beforeAttempt')) await before(ctx);
-      await reset(ctx);
-      await fn(ctx);
+      await timed('beforeAttempt', async () => {
+        for (const { fn: before } of contributions('beforeAttempt')) await before(ctx);
+      });
+      await timed('reset', () => reset(ctx));
+      await timed('body', () => fn(ctx));
       result = 'OK';
       why = undefined;
     } catch (err) {
@@ -230,29 +250,18 @@ export async function scenario(id, fn, deps = {}) {
     // directory. INCONCLUSIVE, STALE, and SKIPPED get none: none of the three
     // reached the environment in a state worth photographing.
     const failing = result === 'KO' || result === 'BLOCKED';
-    evidence = failing
-      ? await safe(() => captureEvidence(ctx, evidenceDir(epic, id, today())))
-      : null;
-    // Every service's log slice beside the script's own evidence, without a
-    // compiled script having to ask for it, then whatever each adapter adds.
-    // Same failing-only rule and the same overwrite-per-attempt semantics as
-    // the screenshot above. Each has its own safe(): a capture that fails must
-    // never cost the screenshot, another capture or the verdict.
-    if (failing && reg) {
-      const dir = evidenceDir(epic, id, today());
-      await safe(() => captureServerLogs(reg, dir));
-      for (const { fn: capture } of contributions('evidence')) await safe(() => capture(reg, dir));
-    }
+    evidence = null;
+    if (failing) await timed('evidence', () => captureAll());
 
     // This attempt's own cleanups — restoring whatever it faulted or opened
     // (a queue worker, a browser) BEFORE the next attempt gets a turn, rather
     // than leaving them stranded until the whole scenario ends, which would
     // make attempt 2 start from attempt 1's leftover state instead of a
     // clean one.
-    cleanupMark = await drainCleanupsFrom(ctx, cleanupMark);
+    cleanupMark = await timed('cleanup', () => drainCleanupsFrom(ctx, cleanupMark));
 
     if ((result !== 'KO' && result !== 'BLOCKED') || attempt === maxAttempts) break;
-    if (retryDelayMs) await new Promise(r => setTimeout(r, retryDelayMs * attempt));
+    if (retryDelayMs) await timed('retryDelay', () => new Promise(r => setTimeout(r, retryDelayMs * attempt)));
   }
 
   // Drains whatever the loop above didn't: an onCtx-registered cleanup when
@@ -262,9 +271,15 @@ export async function scenario(id, fn, deps = {}) {
   // (OK, KO, BLOCKED, INCONCLUSIVE, STALE, SKIPPED), after evidence capture
   // and before the result line is emitted, so nothing a cleanup prints can
   // land after the NDJSON line the batch driver parses as the last line of
-  // stdout.
-  await drainCleanupsFrom(ctx, cleanupMark);
+  // stdout. Timed only when something is left to drain, so a row the gate
+  // stopped reports the gate alone rather than an empty cleanup span.
+  if (ctx.cleanups.length > cleanupMark) await timed('cleanup', () => drainCleanupsFrom(ctx, cleanupMark));
 
-  emit(buildResult({ id, result, why, evidence, ms: Math.round(performance.now() - started), attempts: attempt }));
+  emit(buildResult({
+    id, result, why, evidence,
+    ms: Math.round(performance.now() - started),
+    attempts: attempt,
+    phases: takeTimings(),
+  }));
   process.exit(exitCodeFor(result));
 }

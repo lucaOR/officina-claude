@@ -10,12 +10,15 @@ import { openBrowser, screenshot, snap, SNAP_SETTLE_CAP_MS, recordDiagnostics } 
 import { LAUNCH_OPTIONS, CONTEXT_OPTIONS } from '../login.mjs';
 import { REPO } from '../paths.mjs';
 import { tempDir } from './support/tmp.mjs';
+import { takeTimings } from '../timing.mjs';
+import { __setForTest } from '../ext.mjs';
 
 function fakePlaywright() {
-  const calls = { launch: null, newContext: null, closed: 0, pages: 0 };
+  const calls = { launch: null, newContext: null, closed: 0, pages: 0, routes: [] };
   const page = { screenshot: async () => {} };
   const context = {
     newPage: async () => { calls.pages++; return page; },
+    route: async (matcher, handler) => { calls.routes.push({ matcher, handler }); },
   };
   const browser = {
     newContext: async opts => { calls.newContext = opts; return context; },
@@ -197,4 +200,53 @@ test('snap still shoots when the settle evaluate fails', async () => {
   const path = await snap(ctx, 'x', { mkdir: () => {}, rm: () => {} });
   assert.ok(path, 'a failed settle must not cost the picture');
   assert.deepEqual(shots, [path]);
+});
+
+// --- Phase timings ----------------------------------------------------------
+
+test('openBrowser reports the launch as an openBrowser span', async () => {
+  takeTimings();
+  await openBrowser(newCtx(), { playwright: fakePlaywright().playwright });
+  assert.deepEqual(Object.keys(takeTimings()), ['openBrowser']);
+});
+
+test('each load-state wait on the page is timed under its state, even one that times out and is swallowed', async () => {
+  const fake = fakePlaywright();
+  const waited = [];
+  fake.page.waitForLoadState = async (state, opts) => {
+    waited.push([state, opts]);
+    await new Promise(r => setTimeout(r, 10));
+    if (state === 'networkidle') throw new Error('Timeout 10000ms exceeded');
+  };
+  const { page } = await openBrowser(newCtx(), { playwright: fake.playwright });
+  takeTimings();
+  await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+  await page.waitForLoadState();
+  assert.deepEqual(waited, [['networkidle', { timeout: 10000 }], [undefined, undefined]], 'the real wait still runs, with its own arguments');
+  const t = takeTimings();
+  assert.deepEqual(Object.keys(t).sort(), ['loadState:load', 'loadState:networkidle']);
+  assert.ok(t['loadState:networkidle'] >= 5, `networkidle ${t['loadState:networkidle']}ms should cover the 10ms wait`);
+});
+
+// --- prepareContext hook ---------------------------------------------------
+
+test('openBrowser hands the browser context to the browser.prepareContext hook before it opens the page', async (t) => {
+  const fake = fakePlaywright();
+  const seen = [];
+  t.after(__setForTest({ hooks: { browser: { prepareContext: async browserContext => {
+    await new Promise(resolve => setTimeout(resolve, 5));
+    seen.push({ same: browserContext === fake.context, pagesOpened: fake.calls.pages });
+  } } } }));
+  await openBrowser(newCtx(), { playwright: fake.playwright });
+  assert.deepEqual(seen, [{ same: true, pagesOpened: 0 }], 'the hook ran once, was awaited, and got the context before newPage');
+  assert.equal(fake.calls.pages, 1);
+});
+
+test('without a browser.prepareContext hook, openBrowser opens the page untouched', async (t) => {
+  t.after(__setForTest({ hooks: {} }));
+  const fake = fakePlaywright();
+  const ctx = newCtx();
+  await openBrowser(ctx, { playwright: fake.playwright });
+  assert.equal(ctx.page, fake.page);
+  assert.deepEqual(fake.calls.routes, []);
 });

@@ -65,6 +65,12 @@
 //   transformRecipe(lines, { name, tenant, reg }) { return lines; },
 // };
 
+// browser.prepareContext(browserContext) -> Promise<void>
+// Awaited by browser.mjs (browser adapter) once per openBrowser, after the BrowserContext is created and
+// before its page opens: a route or init script installed here covers the page's first request.
+// Absent: the context is used as created.
+// export const browser = { async prepareContext(browserContext) {} };
+
 // http.extendClient(client, { reg, tenant, opts }) -> void
 // Called by http.mjs on every client it builds, to add project members; opts are the options the client
 // was built with. Absent: the client is left as built.

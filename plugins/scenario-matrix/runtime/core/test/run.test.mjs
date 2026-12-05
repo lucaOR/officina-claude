@@ -252,6 +252,23 @@ test('main() drives lock, bring-up, per-row execution and teardown through the c
   assert.ok(tm.bringUpMs <= tm.overheadMs + 1, 'bringUpMs may exceed overheadMs by at most 1ms of independent rounding');
 });
 
+test('results.json sums each phase over the rows that reported one', async (t) => {
+  const epic = '__run-phases__';
+  const a = { id: 'PH-01', behaviour: 'phased a' };
+  const b = { id: 'PH-02', behaviour: 'phased b' };
+  const dir = join(SCRIPTS_ROOT, epic);
+  mkdirSync(dir, { recursive: true });
+  const script = (row, phases) => writeFileSync(join(dir, `${row.id}.mjs`),
+    `// scenario: ${row.id} compiled_from: ${compiledFrom(row)}\n`
+    + `console.log(JSON.stringify({ id: '${row.id}', result: 'OK', ms: 1, phases: ${JSON.stringify(phases)} }));\n`);
+  script(a, { reset: 900, body: 100, 'body/login': 60 });
+  script(b, { reset: 1100, body: 300 });
+  const r = await drive(t, 'phases', { rowDefs: [a, b] });
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.written.results[0].phases, { reset: 900, body: 100, 'body/login': 60 }, 'each row keeps its own phases');
+  assert.deepEqual(r.written.timing.phases, { reset: 2000, body: 400, 'body/login': 60 });
+});
+
 test('with no lifecycle commands and no hooks, a run brings up and tears down nothing', async (t) => {
   const epic = '__run-noconfig__';
   writeScript(epic, okRow, 'OK');

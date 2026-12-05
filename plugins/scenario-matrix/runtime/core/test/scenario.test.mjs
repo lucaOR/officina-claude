@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { Ko, Blocked, Inconclusive } from '../errors.mjs';
 import { __setForTest } from '../ext.mjs';
 import { runScenario } from './support/run-scenario.mjs';
+import { timed } from '../timing.mjs';
 
 const withHooks = (t, hooks) => t.after(__setForTest({ hooks }));
 const withAdapters = (t, adapters) => t.after(__setForTest({ hooks: {}, adapters, providers: {} }));
@@ -164,4 +165,63 @@ test('adapter evidence does not run on OK, INCONCLUSIVE, STALE or SKIPPED', asyn
     restore();
   }
   assert.equal(ran, 0);
+});
+
+// --- Phase timings ----------------------------------------------------------
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+test('the result line says where the row spent its time: gate, reset, body and cleanup', async (t) => {
+  withHooks(t, {});
+  const reg = { row: () => ({ id: 'T-01' }) };
+  const out = await runScenario('T-01', async ctx => {
+    ctx.cleanups.push(() => sleep(10));
+    await sleep(30);
+  }, { registry: () => reg, reset: () => sleep(20) });
+  assert.equal(out.result, 'OK');
+  assert.deepEqual(Object.keys(out.phases).sort(), ['beforeAttempt', 'body', 'cleanup', 'gate', 'reset']);
+  assert.ok(out.phases.body >= 25, `body ${out.phases.body}ms should cover the 30ms the body slept`);
+  assert.ok(out.phases.reset >= 15, `reset ${out.phases.reset}ms should cover the 20ms reset`);
+  assert.ok(out.phases.cleanup >= 5, `cleanup ${out.phases.cleanup}ms should cover the 10ms cleanup`);
+  assert.equal('evidence' in out.phases, false, 'an OK row captures no evidence, so it reports no evidence phase');
+});
+
+test('a failing row also reports the time its evidence capture took', async (t) => {
+  withHooks(t, {});
+  const reg = { row: () => ({ id: 'T-02' }) };
+  const out = await runScenario('T-02', () => { throw new Ko('wrong'); }, {
+    registry: () => reg,
+    captureEvidence: async () => { await sleep(15); return null; },
+  });
+  assert.equal(out.result, 'KO');
+  assert.ok(out.phases.evidence >= 10, `evidence ${out.phases.evidence}ms should cover the 15ms capture`);
+});
+
+test('a span the body opens is filed under body', async (t) => {
+  withHooks(t, {});
+  const reg = { row: () => ({ id: 'T-03' }) };
+  const out = await runScenario('T-03', () => timed('sql', () => sleep(5)), { registry: () => reg });
+  assert.equal(typeof out.phases['body/sql'], 'number');
+});
+
+test('a row the gate stops before any attempt reports only the gate', async (t) => {
+  withHooks(t, { requirementGate: () => 'feature is off here' });
+  const reg = { row: () => ({ id: 'T-04', requires: ['feature'] }) };
+  const out = await runScenario('T-04', () => {}, { registry: () => reg });
+  assert.equal(out.result, 'SKIPPED');
+  assert.deepEqual(Object.keys(out.phases), ['gate']);
+});
+
+test('a retried row sums each phase over its attempts and counts the wait between them', async (t) => {
+  withHooks(t, {});
+  const reg = { row: () => ({ id: 'T-05', retries: 1, retry_delay_ms: 20 }) };
+  let n = 0;
+  const out = await runScenario('T-05', async () => {
+    await sleep(15);
+    if (++n === 1) throw new Blocked('flake');
+  }, { registry: () => reg });
+  assert.equal(out.result, 'OK');
+  assert.equal(out.attempts, 2);
+  assert.ok(out.phases.body >= 25, `body ${out.phases.body}ms should cover both 15ms attempts`);
+  assert.ok(out.phases.retryDelay >= 15, `retryDelay ${out.phases.retryDelay}ms should cover the 20ms wait`);
 });

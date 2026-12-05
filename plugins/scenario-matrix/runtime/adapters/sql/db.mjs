@@ -7,6 +7,7 @@ import { Blocked, Ko } from './errors.mjs';
 import { config } from './config.mjs';
 import { adapters, driver } from './ext.mjs';
 import { dockerRun } from './docker.mjs';
+import { timed } from './timing.mjs';
 
 export { dockerRun } from './docker.mjs';
 
@@ -115,11 +116,13 @@ export function parseDbEntry(db, entry) {
 // isolation, but only an injected `run` proves that sql() CALLS it before anything reaches docker.
 // The guard is deliberately evaluated on its own statement, before reg.dbTarget(), so the refusal
 // cannot be reordered behind a registry lookup that might itself throw first and mask it.
+//
+// Each call is one `sql` span (timing.mjs), one() and scalar() included, since both go through here.
 export async function sql(reg, db, text, { run: exec = dockerRun } = {}) {
   assertScnTarget(db);
   const target = reg.dbTarget(db);
   const dialect = driver(`sql.${target.dialect}`);
-  return dialect.parse(await exec(dialect.args(target, text), text));
+  return timed('sql', async () => dialect.parse(await exec(dialect.args(target, text), text)));
 }
 
 export async function one(reg, db, text, opts) {

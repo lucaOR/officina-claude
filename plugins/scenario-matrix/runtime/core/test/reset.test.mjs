@@ -8,6 +8,7 @@ import { Ko, Blocked, Inconclusive } from '../errors.mjs';
 import { __setForTest } from '../ext.mjs';
 import { reset, defaultBaseline } from '../reset.mjs';
 import { tempDir } from './support/tmp.mjs';
+import { takeTimings } from '../timing.mjs';
 
 const noBaseline = async () => {};
 const withConfig = (t, config, hooks = {}) => t.after(__setForTest({ hooks, adapters: {}, providers: {}, config }));
@@ -86,4 +87,23 @@ test('a baseline hook replaces the default', async (t) => {
   const reg = { id: 1 };
   await reset(reg);
   assert.equal(got.reg, reg);
+});
+
+// --- Phase timings ----------------------------------------------------------
+
+test('reset times the baseline and each step under its owner and name', async () => {
+  takeTimings();
+  const steps = [
+    { phase: 'prepare', name: 'perms', owner: 'laravel', run: () => {} },
+    { phase: 'normalize', name: 'logs', owner: 'laravel', run: () => {} },
+  ];
+  await reset({}, { steps, baseline: async () => {} });
+  assert.deepEqual(Object.keys(takeTimings()).sort(), ['baseline', 'laravel:logs', 'laravel:perms']);
+});
+
+test('a step that fails still reports the time it took', async () => {
+  takeTimings();
+  const steps = [{ phase: 'probe', name: 'ping', owner: 'http', run: () => { throw new Blocked('down'); } }];
+  await assert.rejects(reset({}, { steps, baseline: async () => {} }));
+  assert.equal(typeof takeTimings()['http:ping'], 'number');
 });

@@ -9,6 +9,7 @@ import {
 } from '../php.mjs';
 import { Blocked } from '../errors.mjs';
 import { __setForTest } from '../ext.mjs';
+import { takeTimings } from '../timing.mjs';
 
 const T = { container: 'app-web', workdir: '/srv/api', service: 'api' };
 const WRAPPER = ['/opt/svc-env.sh', '{service}'];
@@ -742,4 +743,19 @@ test('every PHP-running exec goes through the configured wrapper', async () => {
       }
     }
   });
+});
+
+// --- Phase timings ----------------------------------------------------------
+
+test('tinker reports a tinker span', async () => {
+  takeTimings();
+  await tinker(fakeRegistry(), 'api', 'echo 1;', { run: async () => '' });
+  assert.deepEqual(Object.keys(takeTimings()), ['tinker']);
+});
+
+test('artisan reports an artisan span, with its write-target probe nested under it', async () => {
+  takeTimings();
+  const run = async () => 'SCN_WRITE_TARGETS=["scn_app"]';
+  await artisan(fakeRegistry(), 'api', ['app:prune'], { run, probe: (reg, svc, body) => tinker(reg, svc, body, { run }) });
+  assert.deepEqual(Object.keys(takeTimings()).sort(), ['artisan', 'artisan/tinker']);
 });

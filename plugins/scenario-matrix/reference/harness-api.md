@@ -108,6 +108,10 @@ Absent, the default returns `reg.host(alias)`, with `https://` added for `'navig
 - `login.ops -> { [op]: { run(step, env): Promise<void>, browserFree?: boolean, consumes?: string[] } }` adds ops to the login recipe engine. A recipe line is looked up here when its first word is not a built-in op, and an op may not redefine a built-in. `browserFree` marks an op that needs no page, and `consumes` lists the parameters that only this op applies: passing one when the op never ran makes the login INCONCLUSIVE. Absent, only the built-in ops exist.
 - `login.transformRecipe(lines, { name, tenant, reg }) -> string[]` rewrites a recipe's lines before they run. Absent, the lines run as written.
 
+### Browser
+
+`browser.prepareContext(browserContext) -> Promise<void>` is awaited once per `openBrowser`, after the BrowserContext is created and before its page opens, so a route or init script it installs covers the page's first request. Absent, the context is used as created.
+
 ### Clients
 
 `http.extendClient(client, { reg, tenant, opts }) -> void` is called on every request client the harness builds, so a project can add its own members to it. `opts` are the options the client was built with. Absent, the client is left as built.

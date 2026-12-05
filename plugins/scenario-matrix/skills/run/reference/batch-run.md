@@ -187,7 +187,7 @@ by hand from its prose.
    - Batch (`run.mjs`, family or whole matrix): read `RUN/results.json` —
      `{epic, date, selection[, interrupted][, refused], timing, results,
      summary}`. Each entry in `results` is `{id, result, ms[, why][,
-     evidence][, attempts]}`; `result` is one of `OK` / `KO` /
+     evidence][, attempts][, phases]}`; `result` is one of `OK` / `KO` /
      `INCONCLUSIVE` / `STALE` / `BLOCKED` / `SKIPPED` (the exit-code
      contract: `0` / `1` / `2` / `3` / `4` / `5`, defined in
      `_lib/result.mjs`). `why` is present whenever there is one to give —
@@ -199,13 +199,19 @@ by hand from its prose.
      script wired a `captureEvidence` hook that captured something (see
      Evidence). `attempts` is present only on a row that retried (its
      `retries` field), so a row that needed two attempts never reads like a
-     clean pass. `ms` is absent on a row that never ran or printed no result
-     line. `summary` totals by the same six keys (lower-cased) plus `total`,
+     clean pass. `phases` maps each timed span to its milliseconds, so a
+     slow row says where its `ms` went: the wrapper's own `gate`,
+     `beforeAttempt`, `reset`, `body`, `evidence`, `cleanup` and
+     `retryDelay`, with a span opened inside another filed under its
+     parent's path (`reset/baseline`, `body/login`). A parent's span
+     includes its children's. `ms` is absent on a row that never ran or
+     printed no result line. `summary` totals by the same six keys (lower-cased) plus `total`,
      with `skipped_ids` and whatever the project's `summaryExtras` hook
      adds. `interrupted` names the signal that stopped the run: the rows
      after the stop never ran and are absent from `results`, so the report
      says which. `timing` splits the wall-clock time into bring-up, rows and
-     overhead.
+     overhead, and `timing.phases` sums each span over every row that
+     reported one.
    - Single fresh id (inline, no runner): the one line of stdout that parses as
      JSON with a `result` key is the whole result — there is no
      `results.json` for this path. Cross-check the Bash call's exit code

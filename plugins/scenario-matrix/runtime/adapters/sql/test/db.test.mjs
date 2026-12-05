@@ -7,6 +7,7 @@ import * as sqlAdapter from '../adapter-sql.mjs';
 import { dockerRun } from '../docker.mjs';
 import { __setForTest } from '../ext.mjs';
 import { Blocked, Ko } from '../errors.mjs';
+import { takeTimings } from '../timing.mjs';
 
 // A stand-in dialect: the tests of this adapter never depend on a real client being installed.
 const fakeDialect = {
@@ -175,4 +176,12 @@ test('scalar() is the first column of the row, or null', async () => {
   const reg = { dbTarget: target };
   assert.equal(await scalar(reg, 'scn_app', 'q', { run: async () => 'n\n7\n' }), '7');
   assert.equal(await scalar(reg, 'scn_app', 'q', { run: async () => 'n\n' }), null);
+});
+
+// --- Phase timings ----------------------------------------------------------
+
+test('each query reports an sql span, including one reached through scalar()', async () => {
+  takeTimings();
+  await scalar({ dbTarget: target }, 'scn_app', 'q', { run: async () => 'n\n7\n' });
+  assert.deepEqual(Object.keys(takeTimings()), ['sql']);
 });

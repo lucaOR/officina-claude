@@ -13,7 +13,7 @@ export function exitCodeFor(result) {
   return EXIT[result];
 }
 
-export function buildResult({ id, result, why, evidence, ms, attempts }) {
+export function buildResult({ id, result, why, evidence, ms, attempts, phases }) {
   const out = { id, result, ms };
   if (why) out.why = why;
   if (evidence) out.evidence = evidence;
@@ -24,6 +24,10 @@ export function buildResult({ id, result, why, evidence, ms, attempts }) {
   // reads byte-for-byte identical to one that passed clean on the first try,
   // which is exactly the signal a retry policy risks hiding.
   if (attempts > 1) out.attempts = attempts;
+  // Where the row's `ms` went (see timing.mjs). Omitted when nothing was
+  // timed, so a line from a script built before phases existed and one from a
+  // run that timed nothing read the same.
+  if (phases && Object.keys(phases).length > 0) out.phases = phases;
   return out;
 }
 

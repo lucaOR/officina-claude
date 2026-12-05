@@ -26,6 +26,13 @@ test('buildResult keeps only contract keys and drops empty evidence', () => {
   assert.deepEqual(Object.keys(r).sort(), ['id', 'ms', 'result', 'why']);
 });
 
+test('buildResult carries the phase timings when there are any, and omits an empty tally', () => {
+  const phases = { gate: 1, reset: 900, body: 2100 };
+  assert.deepEqual(buildResult({ id: 'A-01', result: 'OK', ms: 3001, phases }).phases, phases);
+  assert.equal('phases' in buildResult({ id: 'A-01', result: 'OK', ms: 1, phases: {} }), false);
+  assert.equal('phases' in buildResult({ id: 'A-01', result: 'OK', ms: 1 }), false);
+});
+
 test('buildResult adds attempts only when a retry happened', () => {
   assert.equal('attempts' in buildResult({ id: 'A-01', result: 'OK', ms: 1, attempts: 1 }), false);
   assert.equal(buildResult({ id: 'A-01', result: 'OK', ms: 1, attempts: 2 }).attempts, 2);

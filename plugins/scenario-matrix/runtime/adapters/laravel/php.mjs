@@ -16,6 +16,7 @@ import { Blocked } from './errors.mjs';
 import { adapterConfig, config, fill } from './config.mjs';
 import { hook, tenantOf } from './ext.mjs';
 import { armRecovery, defaultReraiseSignal } from './adapter-docker.mjs';
+import { timed } from './timing.mjs';
 
 // --- the exec layer -----------------------------------------------------------
 
@@ -194,7 +195,15 @@ async function resolveWriteTargets(reg, service, args, tenant, probe, probeOpts)
 // makes those two subjects diverge, and a guard that verifies a different invocation than the one
 // it runs is worse than no guard. The target belongs in `args`, which is both what the CLI takes
 // and the only thing the execution below can see.
-export async function artisan(reg, service, args, {
+//
+// Timed as an `artisan` span (timing.mjs). The write-target probe is a tinker
+// call of its own, so it shows nested as `artisan/tinker`: a second container
+// exec and PHP boot that every guarded artisan call pays.
+export function artisan(reg, service, args, opts = {}) {
+  return timed('artisan', () => runArtisan(reg, service, args, opts));
+}
+
+async function runArtisan(reg, service, args, {
   touchesNoDatabase = false,
   probe = tinker,
   run = dockerRun,
@@ -231,7 +240,13 @@ export async function artisan(reg, service, args, {
 // Blocked, because a refusal means nothing ran and nothing was learned.
 //
 // `run` is the testing seam; real callers pass nothing, or the tenant key's option.
-export async function tinker(reg, service, body, opts = {}) {
+//
+// Timed as a `tinker` span (timing.mjs).
+export function tinker(reg, service, body, opts = {}) {
+  return timed('tinker', () => runTinker(reg, service, body, opts));
+}
+
+async function runTinker(reg, service, body, opts) {
   const { run = dockerRun, ...callOpts } = opts;
   const tenant = tenantOf(opts);
   const target = reg.execTarget(service);

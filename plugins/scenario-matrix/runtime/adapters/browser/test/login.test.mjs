@@ -13,6 +13,7 @@ import { __setForTest } from '../ext.mjs';
 import { loadRegistryFromPath } from '../registry.mjs';
 import { Blocked, Inconclusive } from '../errors.mjs';
 import { tempDir } from './support/tmp.mjs';
+import { takeTimings } from '../timing.mjs';
 
 let restoreExt;
 const install = ({ hooks = {}, config = {} } = {}) => {
@@ -445,4 +446,12 @@ test('only the exact value 1 enables headful', async () => {
   for (const value of ['0', 'false', 'true', 'yes', '']) {
     assert.equal((await launchOptionsWith(value)).headless, true, `SCN_HEADFUL=${value}`);
   }
+});
+
+// --- Phase timings ----------------------------------------------------------
+
+test('login reports its time as a login span', async () => {
+  takeTimings();
+  await login({ ...REG, recipe: () => ['navigate {app}'] }, recordingPage(), 'r');
+  assert.deepEqual(Object.keys(takeTimings()), ['login']);
 });

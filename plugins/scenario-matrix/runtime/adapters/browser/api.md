@@ -24,7 +24,7 @@
 
 | Lever | Signature | Notes |
 | --- | --- | --- |
-| `openBrowser` | `openBrowser(ctx, { launchOptions, contextOptions })` | Returns `{ browser, context, page }` and fills `ctx.page`, `ctx.browser` and `ctx.browserLog`. |
+| `openBrowser` | `openBrowser(ctx, { launchOptions, contextOptions })` | Returns `{ browser, context, page }` and fills `ctx.page`, `ctx.browser` and `ctx.browserLog`. The launch is timed as an `openBrowser` span, and every `page.waitForLoadState` as a `loadState:<state>` span, a swallowed timeout included. |
 | `login` | `login(reg, page, recipe, params)` | Replays a recipe and returns `{ url, tokenResponse: null, client: null, ...state.out }`. `params.stop_at` stops after the named `expect-screen`. |
 | `assertMarker` | `assertMarker(reg, page, name, opts)` | Waits for a marker and throws Blocked when it is not reached. |
 | `screenshot` | `screenshot(ctx, dir)` | The `captureEvidence` hook. Returns the path of `page.png`, or null when there is no page. |
@@ -60,6 +60,7 @@ The `login` key is a mapping of recipe name to a list of lines, plus a `markers`
 | `login.ops` | `{ [op]: { run(step, env), browserFree?, consumes? } }` | A project op. `env` is `{ page, reg, recipe, params, tenant, state }`, and what an op puts in `state.out` is merged into the result of `login()`. An op without `browserFree` is refused when there is no page. A name that equals a built-in op is refused. |
 | `login.transformRecipe` | `(lines, { name, tenant, reg }) -> string[]` | Rewrites a recipe's raw lines, including the lines of a recipe pulled in by `include`. |
 | `resolveHost` | `(alias, { tenant, reg, use, params }) -> string` | `navigate` calls it with `use: 'navigate'` and an extra `params`, and a hook can refuse a navigation it cannot perform by throwing. The default is `reg.host(alias)`, with `https://` added when the value has no scheme. |
+| `browser.prepareContext` | `async (browserContext) -> void` | Awaited once per `openBrowser`, after the BrowserContext is created and before its page opens, so a route or init script it installs covers the page's first request. The default does nothing. |
 
 An op's `consumes` lists the params that only that op applies. When one of them is passed and the recipe never reached the op, `login()` throws Inconclusive, because the flow ran untouched and a fail-closed assert downstream would test nothing.
 

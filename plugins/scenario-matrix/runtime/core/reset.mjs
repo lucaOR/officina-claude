@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { Blocked, Ko, Inconclusive } from './errors.mjs';
 import { hook, contributions } from './ext.mjs';
 import { config, repoPath } from './config.mjs';
+import { timed } from './timing.mjs';
 
 export const PHASES = ['prepare', 'restore', 'probe', 'normalize'];
 
@@ -52,9 +53,14 @@ export async function reset(reg, {
     for (const phase of PHASES) {
       // The baseline is the first thing the restore phase does, even when no
       // adapter contributes a restore step.
-      if (phase === 'restore') await baseline({ reg });
+      // Each is timed on its own (timing.mjs), so a slow reset says which step
+      // cost it. The label joins owner and name with ':' because '/' is the
+      // span path separator.
+      if (phase === 'restore') await timed('baseline', () => baseline({ reg }));
       // Filter keeps adapter order within a phase.
-      for (const s of steps.filter(x => x.phase === phase)) await s.run(reg, ctx);
+      for (const s of steps.filter(x => x.phase === phase)) {
+        await timed(`${s.owner}:${s.name}`, () => s.run(reg, ctx));
+      }
     }
   } catch (err) {
     // Already-typed throws pass through untouched, so a Ko a step raises
