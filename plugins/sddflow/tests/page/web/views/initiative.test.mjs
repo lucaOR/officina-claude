@@ -4,7 +4,7 @@ import { parseRoute } from "../../../../src/page/web/router.mjs";
 import { renderInitiative } from "../../../../src/page/web/views/initiative.mjs";
 import { snapshot } from "../../../fixtures/model.mjs";
 import { expectAcceptedByActions } from "./controls.mjs";
-import { HOSTILE, richSnapshot, targetsOf, viewData, xssSnapshot } from "../fixtures.mjs";
+import { HOSTILE, jobOf, richSnapshot, targetsOf, viewData, xssSnapshot } from "../fixtures.mjs";
 
 const route = { slug: "demo", view: "initiative" };
 const BRIEF = { description: "Export the **data**", references: [], notes: [] };
@@ -97,5 +97,19 @@ describe("renderInitiative", () => {
     const seen = expectAcceptedByActions(renderInitiative(viewData({ route, snapshot: draft(2) })).html, "demo");
     expect(seen).toEqual(expect.arrayContaining(["confirmInitiative", "closeFinding"]));
     expect(seen.filter((a) => a === "closeFinding")).toHaveLength(2);
+  });
+});
+
+describe("renderInitiative delete button", () => {
+  it("offers Delete initiative right after the title, asking with the counts", () => {
+    const d = viewData({ route, snapshot: richSnapshot(), jobs: [jobOf({ id: "j1", action: "runClustering", status: "queued" }), jobOf({ id: "j2", action: "runChecks", epic: "E1", status: "running" })] });
+    const out = renderInitiative(d).html;
+    expect(out).toMatch(/<h2>[^<]*<\/h2>\s*<p class="head-acts">/);
+    expect(out).toContain('data-signoff="deleteInitiative"');
+    expect(out).toContain('data-confirm="Delete initiative Demo initiative? Its 2 epics and 2 tickets move to the archive. 1 queued job is removed and 1 running agent is stopped (it may finish its current step)."');
+    expect(out).toContain('class="danger sm"');
+  });
+  it("posts an action the server accepts", () => {
+    expect(expectAcceptedByActions(renderInitiative(viewData({ route, snapshot: richSnapshot() })).html, "demo")).toContain("deleteInitiative");
   });
 });

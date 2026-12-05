@@ -1,10 +1,10 @@
+import { TICKET_ACTIONS } from "../core/ticket-actions.mjs";
 import { slotKey } from "./paths.mjs";
 import { listJobs, removeJob, writeOutcome } from "./queue.mjs";
 import { listRuns, updateRun } from "./records.mjs";
 import { releaseSlot } from "./slot.mjs";
 
-/** The job actions that work on one ticket: their run's `focus` and their job's `input.ticket` name it. */
-export const TICKET_ACTIONS = new Set(["linkCriteria", "recheckTicket"]);
+export { TICKET_ACTIONS };
 
 /**
  * Stops the running runs and removes the jobs that belong to a thing the owner deletes, using only the state folder, so

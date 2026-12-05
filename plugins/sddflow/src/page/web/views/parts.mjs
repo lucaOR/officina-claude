@@ -1,4 +1,5 @@
 import { html } from "../html.mjs";
+import { deleteQuestion, workCounts } from "../logic/delete.mjs";
 import { hrefFor, parseRoute } from "../router.mjs";
 
 /** What every view draws from: where the page is, the snapshot it shows (the epic's, on an epic route), the queue, the clock and the dismissed proposals. */
@@ -38,6 +39,13 @@ export function marker(i) {
 export function signoff(text, action, o = {}) {
   const cls = o.cls ?? "primary";
   return html`<button type="button" class="${cls}" data-signoff="${action}" data-args="${JSON.stringify(o.args ?? {})}" ${o.confirm === undefined ? "" : html`data-confirm="${o.confirm}"`} ${o.label === undefined ? "" : html`aria-label="${o.label}"`} ${o.describedBy === undefined ? "" : html`aria-describedby="${o.describedBy}"`}>${text}</button>`;
+}
+
+/** A Delete button for a ticket, which asks first. An imported point is not a ticket the owner can delete here, so it gets none. */
+export function deleteTicketButton(d, id, name) {
+  if (d.snapshot.items.some((i) => i.id === id)) return html``;
+  const counts = workCounts(d.jobs, { initiative: d.route.slug, epic: d.route.epic, ticket: id });
+  return signoff("Delete", "deleteTicket", { args: { ticket: id }, confirm: deleteQuestion("ticket", { name, ...counts }), cls: "danger sm", label: `Delete ${name}` });
 }
 
 const BUSY = new Set(["queued", "claimed", "running"]);

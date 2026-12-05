@@ -1,5 +1,5 @@
 import { describe, expect, it } from "../../../helpers/expect.mjs";
-import { epicSnapshot, snapshot, ticket } from "../../../fixtures/model.mjs";
+import { criterion, epicSnapshot, snapshot, ticket } from "../../../fixtures/model.mjs";
 import { parseRoute } from "../../../../src/page/web/router.mjs";
 import { columnOf, renderTickets } from "../../../../src/page/web/views/tickets.mjs";
 import { builtRequests, confirmedRequests, expectAccepted, expectAcceptedByActions, fieldsOutsideScope } from "./controls.mjs";
@@ -134,7 +134,8 @@ describe("renderTickets", () => {
     const seen = expectAcceptedByActions(out, "demo", "E1");
     for (const a of ["mark", "setUnknown", "acceptEstimate", "startTask", "endTask", "logWork", "linkCriteria", "verify"]) expect(seen, a).toContain(a);
     const yes = confirmedRequests(out, "demo", "E1");
-    expect(yes.map((b) => (b.request.body).status).sort()).toEqual(["done", "done", "dropped", "dropped"]);
+    expect(yes.filter((b) => b.action === "mark").map((b) => (b.request.body).status).sort()).toEqual(["done", "done", "dropped", "dropped"]);
+    expect(yes.filter((b) => b.action === "deleteTicket")).toHaveLength(4);
     expectAccepted(yes);
   });
 
@@ -154,5 +155,26 @@ describe("renderTickets", () => {
     expect(out).not.toContain("<script");
     expect(out).not.toMatch(/\sstyle=/);
     for (const t of targetsOf(renderTickets(data()).html)) expect(parseRoute(t).view, t).not.toBe("notfound");
+  });
+});
+
+describe("renderTickets delete buttons", () => {
+  it("puts Delete ticket on every card in every column, asking with the ticket's name", () => {
+    const out = renderTickets(data({ jobs: [jobOf({ id: "j1", action: "recheckTicket", epic: "E1", status: "running", input: { ticket: "T2" } })] })).html;
+    for (const [id, tail] of [["T1", ""], ["T2", " 1 running agent is stopped (it may finish its current step)."], ["T3", ""], ["T4", ""]]) {
+      expect(card(out, `E1.${id}`)).toContain(`data-confirm="Delete ticket E1.${id}? A copy goes to the archive and every link to it is removed.${tail}"`);
+    }
+    expect(out.match(/data-signoff="deleteTicket"/g)).toHaveLength(4);
+    expect(card(out, "E1.T2")).toContain('data-args="{&quot;ticket&quot;:&quot;T2&quot;}"');
+  });
+  it("posts an action the server accepts", () => {
+    expect(expectAcceptedByActions(renderTickets(data()).html, "demo", "E1")).toContain("deleteTicket");
+  });
+  it("renders no Delete ticket for an imported point", () => {
+    const s = epicSnapshot({ items: [criterion("T5", "An imported point")], tickets: [ticket("T5"), ticket("T6")], statuses: { T5: "draft", T6: "draft" } });
+    const out = renderTickets(data({ snapshot: s })).html;
+    expect(card(out, "E1.T6")).toContain('data-signoff="deleteTicket"');
+    expect(card(out, "E1.T5")).not.toContain("deleteTicket");
+    expect(out.match(/data-signoff="deleteTicket"/g)).toHaveLength(1);
   });
 });

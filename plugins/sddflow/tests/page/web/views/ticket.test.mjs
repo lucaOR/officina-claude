@@ -1,5 +1,5 @@
 import { describe, expect, it } from "../../../helpers/expect.mjs";
-import { epicSnapshot, ticket } from "../../../fixtures/model.mjs";
+import { criterion, epicSnapshot, ticket } from "../../../fixtures/model.mjs";
 import { parseRoute } from "../../../../src/page/web/router.mjs";
 import { renderTicket } from "../../../../src/page/web/views/ticket.mjs";
 import { builtRequests, expectAcceptedByActions } from "./controls.mjs";
@@ -104,5 +104,21 @@ describe("renderTicket", () => {
     const out = renderTicket(viewData({ route: { slug: "demo", view: "ticket", epic: "E1", ticket: "T1" }, snapshot: s })).html;
     expect(out).not.toContain("<img");
     expect(out).not.toContain("javascript:");
+  });
+});
+
+describe("renderTicket delete button", () => {
+  it("offers Delete ticket beside the other controls, asking with the ticket's name and its work", () => {
+    const out = renderTicket(data("T2", { jobs: [jobOf({ id: "j1", action: "linkCriteria", epic: "E1", status: "queued", input: { ticket: "T2" } })] })).html;
+    expect(out).toContain('data-signoff="deleteTicket"');
+    expect(out).toContain('data-confirm="Delete ticket E1.T2? A copy goes to the archive and every link to it is removed. 1 queued job is removed."');
+    expect(out).toContain('data-args="{&quot;ticket&quot;:&quot;T2&quot;}"');
+    expect(out.indexOf('data-signoff="deleteTicket"')).toBeLessThan(out.indexOf("ticket-description"));
+  });
+  it("renders no Delete ticket for an imported point", () => {
+    const s = epicSnapshot({ items: [criterion("T5", "An imported point")], tickets: [ticket("T5")], statuses: { T5: "draft" } });
+    const out = renderTicket(data("T5", { snapshot: s })).html;
+    expect(out).toContain("T5");
+    expect(out).not.toContain("deleteTicket");
   });
 });

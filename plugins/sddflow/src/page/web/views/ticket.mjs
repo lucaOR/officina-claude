@@ -2,7 +2,7 @@ import { html } from "../html.mjs";
 import { renderMarkdown } from "../markdown.mjs";
 import { checksNaming, codeOf, confirmState, criteriaOf, criterionHref, epicOf, labeller } from "../logic/helpers.mjs";
 import { renderChecks } from "./checks.mjs";
-import { gateLine, jobFor, link, linkTo, queueButton, ring, signoff } from "./parts.mjs";
+import { deleteTicketButton, gateLine, jobFor, link, linkTo, queueButton, ring, signoff } from "./parts.mjs";
 
 const isRows = (v) =>
   Array.isArray(v) && v.every((r) => typeof r === "object" && r !== null && typeof (r).criterion === "string" && typeof (r).code === "string");
@@ -66,7 +66,8 @@ export function renderTicket(d) {
   <h2>${ring(status, 28)} ${name} ${t.title}</h2>
   <p><span class="badge">${status}</span> ${paused ? html`<span class="badge" data-tone="warn">paused</span> ` : ""}${confirmTicketButton(s, id, name)}
     ${noLinks ? html`<span class="link-criteria"><span class="badge" data-tone="warn">No Criteria linked</span> ${queueButton(d, "linkCriteria", "Link Criteria", { ...(epic !== undefined && { epic }), args: { ticket: id }, ticket: id })}</span>` : ""}
-    ${queueButton(d, "recheckTicket", "Check links", { ...(epic !== undefined && { epic }), args: { ticket: id }, ticket: id })}</p>
+    ${queueButton(d, "recheckTicket", "Check links", { ...(epic !== undefined && { epic }), args: { ticket: id }, ticket: id })}
+    ${deleteTicketButton(d, id, name)}</p>
   ${recheck(d, id, epic)}
   ${paused ? html`<p>A Criterion this ticket serves changed. It takes no verdict until that Criterion is confirmed again.</p>` : ""}
   ${t.description === "" ? "" : html`<div class="ticket-description">${renderMarkdown(t.description)}</div>`}

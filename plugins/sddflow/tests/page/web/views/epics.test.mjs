@@ -2,9 +2,10 @@ import { describe, expect, it } from "../../../helpers/expect.mjs";
 import { epicCriterion, epicSummary, snapshot } from "../../../fixtures/model.mjs";
 import { parseRoute } from "../../../../src/page/web/router.mjs";
 import { renderEpicTabs, withEpicTabs } from "../../../../src/page/web/views/epic-tabs.mjs";
+import { expectAcceptedByActions } from "./controls.mjs";
 import { renderEpics } from "../../../../src/page/web/views/epics.mjs";
 import { renderCriteria } from "../../../../src/page/web/views/criteria.mjs";
-import { epicViewData, targetsOf, viewData, xssSnapshot } from "../fixtures.mjs";
+import { epicViewData, jobOf, targetsOf, viewData, xssSnapshot } from "../fixtures.mjs";
 
 const route = { slug: "demo", view: "epics" };
 
@@ -79,5 +80,18 @@ describe("renderEpicTabs", () => {
     expect(wrapped(epicViewData("epic")).html.startsWith('<h2 class="epic-head">')).toBe(true);
     const plain = viewData({ route: { slug: "demo", view: "criteria" } });
     expect(wrapped(plain).html).toBe(renderCriteria(plain).html);
+  });
+});
+
+describe("renderEpicTabs delete button", () => {
+  it("offers Delete epic between the epic head and the tabs, asking with the ticket count and the epic's work", () => {
+    const jobs = [jobOf({ id: "j1", action: "runChecks", epic: "E1", status: "queued" }), jobOf({ id: "j2", action: "runChecks", epic: "E2", status: "running" })];
+    const out = renderEpicTabs(epicViewData("tickets", { jobs })).html;
+    expect(out).toMatch(/<\/h2>\s*<p class="head-acts">[\s\S]*data-signoff="deleteEpic"[\s\S]*<nav /);
+    expect(out).toContain('data-confirm="Delete epic E1 · Import? It and its 4 tickets move to the archive. 1 queued job is removed."');
+    expect(out).toContain('class="danger sm"');
+  });
+  it("posts an action the server accepts", () => {
+    expect(expectAcceptedByActions(renderEpicTabs(epicViewData("tickets")).html, "demo", "E1")).toContain("deleteEpic");
   });
 });

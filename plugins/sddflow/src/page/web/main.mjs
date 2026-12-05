@@ -1,6 +1,7 @@
 import { ApiError, getJson, postJson } from "./api.mjs";
 import { html } from "./html.mjs";
 import { confirmPrompt, confirmQuestion } from "./logic/confirm.mjs";
+import { routeAfterDelete, routeWhenGone } from "./logic/delete.mjs";
 import { dismiss, loadDismissed } from "./logic/dismissed.mjs";
 import { clearsAfterPost, holdsTyping, snapshotFate, statusAfterPagePoll } from "./logic/guards.mjs";
 import { afterEdgeClick, afterNodeClick, emptyGraph } from "./logic/graph-state.mjs";
@@ -124,6 +125,11 @@ export function start(doc) {
     if (active !== null && scope.contains(active)) active.blur();
   };
 
+  /** Moves the page to a route by its hash; the hashchange handler draws it. */
+  const go = (next) => {
+    if (doc.defaultView !== null) doc.defaultView.location.hash = hrefFor(next);
+  };
+
   /** Loads the initiative's snapshot, and the epic's when the route names one. A slow answer for a route the page has left is dropped. */
   const loadSnapshot = async () => {
     const { slug, epic } = s.route;
@@ -133,6 +139,9 @@ export function start(doc) {
     const fate = snapshotFate(s.route, { slug, epic });
     if (fate === "drop") return;
     const sameEpic = fate === "both";
+    const gone = (r) => r.status === "rejected" && r.reason instanceof ApiError && r.reason.status === 404;
+    const next = gone(initiative) ? routeWhenGone(s.route, "initiative") : sameEpic && gone(inEpic) ? routeWhenGone(s.route, "epic") : null;
+    if (next !== null) return go(next);
     const failure = initiative.status === "rejected" ? initiative.reason : sameEpic && inEpic.status === "rejected" ? inEpic.reason : null;
     s.snapshot = initiative.status === "fulfilled" ? initiative.value : null;
     if (sameEpic) s.epicSnapshot = inEpic.status === "fulfilled" ? inEpic.value : null;
@@ -144,6 +153,8 @@ export function start(doc) {
   const loadInitiatives = async () => {
     try {
       s.initiatives = await getJson("/api/initiatives");
+      const next = s.route.slug !== null && !s.initiatives.some((r) => r.slug === s.route.slug) ? routeWhenGone(s.route, "initiative") : null;
+      if (next !== null) go(next);
     } catch (e) {
       say(messageOf(e));
     }
@@ -292,7 +303,9 @@ export function start(doc) {
       .then(() => {
         say("");
         clearTyped(scope);
-        return Promise.all([loadSnapshot(), pollJobs().then(() => undefined)]);
+        const next = routeAfterDelete(el.dataset.signoff, JSON.parse(el.dataset.args ?? "{}"), s.route);
+        if (next !== null) go(next); // the hash change reloads the page's data, so no snapshot reload here
+        return Promise.all([next === null ? loadSnapshot() : undefined, el.dataset.signoff === "deleteInitiative" ? loadInitiatives() : undefined, pollJobs().then(() => undefined)]);
       })
       .catch((err) => say(messageOf(err)))
       .finally(() => {

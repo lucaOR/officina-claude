@@ -2,7 +2,7 @@ import { calibration, currentEstimate, elapsedHours, loggedHours, overrun } from
 import { ticketsCiting } from "../../../core/links.mjs";
 import { html } from "../html.mjs";
 import { isInitiativeConfirmed, labeller, ticketHref } from "../logic/helpers.mjs";
-import { gateLine, link, linkTo, marker, plural, queueButton, ring, signoff } from "./parts.mjs";
+import { deleteTicketButton, gateLine, link, linkTo, marker, plural, queueButton, ring, signoff } from "./parts.mjs";
 
 /** The three columns of the board, left to right. */
 export const COLUMNS = [
@@ -87,6 +87,7 @@ function card(d, t, column) {
     ${t.unknown === "" ? "" : html`<p>Unknown: ${t.unknown} ${signoff("Clear unknown", "setUnknown", { args: { id, unknown: "" }, cls: "secondary sm", label: `Clear unknown on ${name}` })}</p>`}
     ${time(d, t, name)}
     ${moves(s, id, name, column, paused)}
+    ${deleteTicketButton(d, id, name)}
   </li>`;
 }
 

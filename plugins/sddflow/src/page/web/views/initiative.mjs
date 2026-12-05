@@ -3,6 +3,7 @@ import { html } from "../html.mjs";
 import { confirmLabel, criteriaOf, refLabel } from "../logic/helpers.mjs";
 import { gateStatuses, nextStep } from "../logic/readiness-gates.mjs";
 import { renderMarkdown, safeHref } from "../markdown.mjs";
+import { deleteQuestion, workCounts } from "../logic/delete.mjs";
 import { gateLine, link, plural, signoff, terminalHint } from "./parts.mjs";
 
 const STATE = {
@@ -106,6 +107,7 @@ export function renderInitiative(d) {
   return html`${gateLine(html`${step.lead}<b>${step.bold}</b>`, "next")}
 <div class="initiative">
   <h2>${s.title}</h2>
+  <p class="head-acts">${signoff("Delete initiative", "deleteInitiative", { cls: "danger sm", label: `Delete initiative ${s.title}`, confirm: deleteQuestion("initiative", { name: s.title, epics: s.epics.length, tickets: s.tickets.length + s.epics.reduce((n, e) => n + e.tickets.length, 0), ...workCounts(d.jobs, { initiative: d.route.slug }) }) })}</p>
   <p class="meta">${STATE[r.state]} · ${plural(count, "Criterion", "Criteria")}${s.briefEditedAt ? ` · Last edit ${s.briefEditedAt.slice(0, 10)}` : ""}</p>
   ${readiness(s)}${downstream(d)}${briefBlock(s.brief, r.changed)}
 </div>`;

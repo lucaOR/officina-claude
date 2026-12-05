@@ -1,6 +1,8 @@
 import { html } from "../html.mjs";
 import { phasePath } from "../logic/helpers.mjs";
+import { deleteQuestion, workCounts } from "../logic/delete.mjs";
 import { hrefFor } from "../router.mjs";
+import { signoff } from "./parts.mjs";
 
 const LABEL = { criteria: "Criteria", tickets: "Tickets", board: "Board", requirements: "Requirements", lanes: "Lanes" };
 const TABS = ["criteria", "tickets", "board", "requirements", "lanes"];
@@ -27,7 +29,10 @@ export function renderEpicTabs(d) {
     criteria: hrefFor({ slug, view: "epic", epic }), tickets: hrefFor({ slug, view: "tickets", epic }), board: phasePath(slug, d.snapshot.view.gates, epic),
     requirements: hrefFor({ slug, view: "requirements", epic }), lanes: hrefFor({ slug, view: "lanes", epic }),
   };
-  return html`<h2 class="epic-head">${title === undefined ? epic : `${epic} · ${title}`}</h2>
+  const name = title === undefined ? epic : `${epic} · ${title}`;
+  const ask = deleteQuestion("epic", { name, tickets: d.snapshot.tickets.length, ...workCounts(d.jobs, { initiative: slug, epic }) });
+  return html`<h2 class="epic-head">${name}</h2>
+<p class="head-acts">${signoff("Delete epic", "deleteEpic", { confirm: ask, cls: "danger sm", label: `Delete epic ${name}` })}</p>
 <nav aria-label="Epic" class="epic-tabs views">${TABS.map((t) => html`<a class="nav-link" href="${href[t]}" aria-current="${t === here ? "page" : "false"}">${LABEL[t]}</a>`)}</nav>`;
 }
 
