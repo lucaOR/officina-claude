@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite, withInitiativeLock } from "./fsx.mjs";
 import { checkTitle } from "./initiative.mjs";
+import { readMemlog } from "./memlog.mjs";
 import { EPIC_ID, epicDir } from "./scope.mjs";
 import { parseToml } from "./toml.mjs";
 
@@ -56,11 +57,23 @@ export async function listEpics(initDir) {
   return out;
 }
 
-/** Under the initiative lock: next code above every E<n> folder, exclusive mkdir, epic.toml, empty .memlog.md. */
+const DELETED_EPIC = /^deleted epic (E[1-9][0-9]*)\b/;
+
+/** The memlog note that retires a deleted epic's id so createEpic never issues it again. */
+export function deletedEpicText(id, title) {
+  return `deleted epic ${id} (${title}) by the owner`;
+}
+
+/** Under the initiative lock: next code above every E<n> folder and every deleted epic the memlog names, exclusive mkdir, epic.toml, empty .memlog.md. */
 export async function createEpic(initDir, title) {
   const t = epicTitle(title);
   return withInitiativeLock(initDir, async () => {
-    const highest = Math.max(0, ...(await epicFolders(initDir)).map(numberOf));
+    const used = (await epicFolders(initDir)).map(numberOf);
+    for (const e of await readMemlog(initDir)) {
+      const m = e.type === "note" ? DELETED_EPIC.exec(e.text) : null;
+      if (m) used.push(numberOf(m[1]));
+    }
+    const highest = Math.max(0, ...used);
     const id = `E${highest + 1}`;
     await mkdir(epicsDir(initDir), { recursive: true });
     await mkdir(epicDir(initDir, id));

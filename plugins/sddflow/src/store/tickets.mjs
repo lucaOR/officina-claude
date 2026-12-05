@@ -1,6 +1,7 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite, withInitiativeLock } from "./fsx.mjs";
+import { readMemlog } from "./memlog.mjs";
 import { dumpTables, parseToml, } from "./toml.mjs";
 
 const TYPES = ["story", "spike", "bug"];
@@ -105,12 +106,23 @@ function validate(entry, existing) {
   if (t.unknown.includes("\n")) throw new Error("unknown must be a single line");
 }
 
-/** Next free id: T<n>, one above the highest in use. */
-function nextId(existing) {
+const DELETED_TICKET = /^deleted ticket (T[1-9][0-9]*)\b/;
+
+/** The memlog note that retires a deleted ticket's id so addTicket never issues it again. */
+export function deletedTicketText(id, title) {
+  return `deleted ticket ${id} (${title}) by the owner`;
+}
+
+/** Next free id: T<n>, one above the highest in use or named by a deleted-ticket note in the memlog. */
+async function nextId(initDir, existing) {
   let max = 0;
   for (const t of existing) {
     const m = /^T([1-9][0-9]*)$/.exec(t.id);
     if (m) max = Math.max(max, Number(m[1]));
+  }
+  for (const e of await readMemlog(initDir)) {
+    const m = e.type === "note" ? DELETED_TICKET.exec(e.text) : null;
+    if (m) max = Math.max(max, Number(m[1].slice(1)));
   }
   return `T${max + 1}`;
 }
@@ -119,7 +131,7 @@ export function addTicket(initDir, t) {
   return withInitiativeLock(initDir, async () => {
     const current = await loadTickets(initDir);
     validate(t, current);
-    const id = nextId(current);
+    const id = await nextId(initDir, current);
     if (!ID.test(id)) throw new Error("id");
     await save(initDir, [...current, { ...t, id }]);
     return id;
