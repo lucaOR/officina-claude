@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { addItem } from "../../src/store/imports.mjs";
 import { loadModel, mutateModel } from "../../src/store/model.mjs";
-import { loadTickets } from "../../src/store/tickets.mjs";
+import { appendMemlog } from "../../src/store/memlog.mjs";
+import { deletedTicketText, loadTickets } from "../../src/store/tickets.mjs";
 import { addTicketWithLinks } from "../../src/store/ticketWithLinks.mjs";
 import { tempDir } from "../helpers/tmp.mjs";
 
@@ -64,5 +65,13 @@ describe("addTicketWithLinks", () => {
     const d = await make(true);
     await mutateModel(d, (m) => { m.codes.C28 = "C4"; });
     await expect(addTicketWithLinks(d, ticket, ["C28"])).rejects.toThrow("unknown Criterion C4");
+  });
+
+  it("skips the id of a deleted top ticket instead of failing on an id mismatch", async () => {
+    const d = await make(true);
+    await appendMemlog(d, { type: "note", source: "page", date: "2026-12-05", supersedes: null, text: deletedTicketText("T1", "gone") });
+    const id = await addTicketWithLinks(d, ticket, ["C1"]);
+    expect(id).toBe("T2");
+    expect((await loadModel(d)).links).toEqual([{ ticket: "T2", criterion: "C1" }]);
   });
 });

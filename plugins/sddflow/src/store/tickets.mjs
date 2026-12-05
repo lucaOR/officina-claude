@@ -114,7 +114,7 @@ export function deletedTicketText(id, title) {
 }
 
 /** Next free id: T<n>, one above the highest in use or named by a deleted-ticket note in the memlog. */
-async function nextId(initDir, existing) {
+export async function nextTicketId(initDir, existing) {
   let max = 0;
   for (const t of existing) {
     const m = /^T([1-9][0-9]*)$/.exec(t.id);
@@ -131,7 +131,7 @@ export function addTicket(initDir, t) {
   return withInitiativeLock(initDir, async () => {
     const current = await loadTickets(initDir);
     validate(t, current);
-    const id = await nextId(initDir, current);
+    const id = await nextTicketId(initDir, current);
     if (!ID.test(id)) throw new Error("id");
     await save(initDir, [...current, { ...t, id }]);
     return id;
