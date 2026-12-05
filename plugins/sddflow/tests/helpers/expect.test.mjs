@@ -7,7 +7,6 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, formatTitle } from "./expect.mjs";
 
 const helperUrl = new URL("./expect.mjs", import.meta.url).href;
@@ -58,7 +57,7 @@ group("asymmetric matchers apply at any depth", () => {
   expect(true).toEqual(expect.any(Boolean));
   expect(() => 1).toEqual(expect.any(Function));
   expect({}).toEqual(expect.any(Object));
-  bad(() => expect(null).toEqual(expect.any(Object.constructor === Function ? Array : Object)));
+  bad(() => expect(null).toEqual(expect.any(Array)));
   expect([1, 2, 3]).toEqual(expect.arrayContaining([3, 1]));
   bad(() => expect([1, 2]).toEqual(expect.arrayContaining([3])));
   bad(() => expect("12").toEqual(expect.arrayContaining(["1"])));
@@ -357,8 +356,7 @@ function runFixture(source) {
 const names = (source) => runFixture(source).cases.map((c) => c.name);
 
 group("it.each spreads an array row and names the test with %s", () => {
-  const r = runFixture(`const seen = [];
-    it.each([[1, 2]])("%s plus %s", (a, b) => { expect(a + b).toBe(3); });`);
+  const r = runFixture(`it.each([[1, 2]])("%s plus %s", (a, b) => { expect(a + b).toBe(3); });`);
   assert.deepEqual(r.cases.map((c) => c.name), ["1 plus 2"]);
   assert.equal(r.status, 0);
 });
@@ -516,9 +514,12 @@ group("formatTitle covers the other vitest forms", () => {
   assert.equal(t("%o", ["x".repeat(60)], 0), `'${"x".repeat(38)}…'`);
 });
 
-// A failing expect must still be detectable when the helper's own file is imported twice.
-group("the helper imports without side effects", async () => {
-  const mod = await import(fileURLToPath(new URL("./expect.mjs", import.meta.url)));
-  assert.equal(typeof mod.expect, "function");
-  for (const n of ["describe", "it", "test", "beforeEach", "afterEach", "beforeAll", "afterAll", "expect"]) assert.ok(n in mod, n);
+// A fresh process that only imports the helper must register nothing and print nothing.
+group("the helper imports without side effects", () => {
+  const url = new URL("./expect.mjs", import.meta.url).href;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", `import * as m from ${JSON.stringify(url)}; console.log(Object.keys(m).sort().join(","));`], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, "");
+  const exported = r.stdout.trim().split(",");
+  for (const n of ["describe", "it", "test", "beforeEach", "afterEach", "beforeAll", "afterAll", "expect"]) assert.ok(exported.includes(n), n);
 });

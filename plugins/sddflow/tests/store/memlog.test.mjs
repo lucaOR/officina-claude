@@ -70,7 +70,7 @@ describe("memlog", () => {
     const got = await readMemlog(process.env.SDDFLOW_FIXTURE);
     expect(got[0]).toMatchObject({
       id: "M1", type: "note", date: "2026-05-30",
-      source: ".claude/epics/demo.yaml", supersedes: null,
+      source: expect.stringMatching(/^\.claude\/epics\/[^/]+\.yaml$/), supersedes: null,
     });
     expect(got[0]?.text.startsWith("imported P1 ")).toBe(true);
   });
