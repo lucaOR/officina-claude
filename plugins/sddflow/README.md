@@ -126,13 +126,17 @@ Agents have no tool for any of these; they exist only on the page:
 - delete an epic
 - delete a ticket
 
-A delete stops the matching agent runs and removes their queued jobs, though an agent may finish its current step. The deleted folder,
-or the ticket's data, moves to `<state>/archive/initiatives/`, `epics/` or `tickets/`, where the state folder is `$SDDFLOW_STATE_DIR` or
-`~/.local/state/sddflow/<hash>`. To recover, move it back by hand to `.claude/sddflow/initiative-<slug>/` or `epics/E<n>/`, while no page
-action or agent run is in progress. A deleted epic or ticket id is never issued again.
+A delete stops the matching agent runs and removes their queued jobs, though an agent may finish its current step. What was deleted
+goes into the project's state folder under `archive/` (it is never hard-deleted), and the state folder is
+`$SDDFLOW_STATE_DIR/<project hash>`, else `$XDG_STATE_HOME/sddflow/<project hash>`, else `~/.local/state/sddflow/<project hash>`.
+An initiative goes to `archive/initiatives/<slug>-<stamp>` and an epic to `archive/epics/<slug>-E<n>-<stamp>`. To recover one,
+move it back by hand while no page action or agent run is in progress, and rename it so the stamp is gone: an initiative to
+`.claude/sddflow/initiative-<slug>/`, and an epic to `epics/E<n>/` inside its initiative folder. A deleted ticket is not a folder: its
+entry in `archive/tickets/` is a `ticket.json` copy of the row and of what referred to it, and you re-enter that data by hand. A
+deleted epic or ticket id is never issued again.
 
 Agent runs are not written into the initiative folder. Each run's record and each queued job live in the project's state folder
-(`$SDDFLOW_STATE_DIR`, else `$XDG_STATE_HOME/sddflow/<project hash>`, else `~/.local/state/sddflow/<project hash>`).
+(`$SDDFLOW_STATE_DIR/<project hash>`, else `$XDG_STATE_HOME/sddflow/<project hash>`, else `~/.local/state/sddflow/<project hash>`).
 
 ## As a Claude Code plugin
 
