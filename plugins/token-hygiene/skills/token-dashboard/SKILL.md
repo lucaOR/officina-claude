@@ -1,7 +1,8 @@
 ---
 effort: medium
 name: token-dashboard
-description: Use when the user invokes /token-hygiene:token-dashboard, or asks to build, refresh, or open the token-consumption dashboard, or asks how token usage / burn rate / cap consumption is trending, which days or activities burn the most tokens, or whether a token-saving change (caveman mode, knowledge digest, subagent compression) actually moved the numbers.
+description: "Build, refresh or open the token-consumption dashboard: burn rate, cap use, the costliest days and activities, and whether a token-saving change moved the numbers."
+disable-model-invocation: true
 ---
 
 # Token dashboard
