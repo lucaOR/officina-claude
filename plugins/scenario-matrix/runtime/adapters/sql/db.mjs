@@ -6,7 +6,7 @@
 import { Blocked, Ko } from './errors.mjs';
 import { config } from './config.mjs';
 import { adapters, driver } from './ext.mjs';
-import { dockerRun } from './docker.mjs';
+import { dockerExecPooled } from './docker.mjs';
 import { timed } from './timing.mjs';
 
 export { dockerRun } from './docker.mjs';
@@ -118,7 +118,10 @@ export function parseDbEntry(db, entry) {
 // cannot be reordered behind a registry lookup that might itself throw first and mask it.
 //
 // Each call is one `sql` span (timing.mjs), one() and scalar() included, since both go through here.
-export async function sql(reg, db, text, { run: exec = dockerRun } = {}) {
+//
+// The default runner is dockerExecPooled: each query still starts its own client, so no session
+// state crosses from one query to the next, but it skips the cost of a whole `docker exec`.
+export async function sql(reg, db, text, { run: exec = dockerExecPooled } = {}) {
   assertScnTarget(db);
   const target = reg.dbTarget(db);
   const dialect = driver(`sql.${target.dialect}`);

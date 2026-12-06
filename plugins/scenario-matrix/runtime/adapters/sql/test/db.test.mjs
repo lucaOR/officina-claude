@@ -4,7 +4,11 @@ import { parseRows, assertScnTarget, parseDbEntry, sql, one, scalar } from '../d
 import * as dbModule from '../db.mjs';
 import * as dockerAdapter from '../adapter-docker.mjs';
 import * as sqlAdapter from '../adapter-sql.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { dockerRun } from '../docker.mjs';
+import { tempDir } from './support/tmp.mjs';
+import { installFakeDocker } from './support/fake-docker.mjs';
 import { __setForTest } from '../ext.mjs';
 import { Blocked, Ko } from '../errors.mjs';
 import { takeTimings } from '../timing.mjs';
@@ -184,4 +188,22 @@ test('each query reports an sql span, including one reached through scalar()', a
   takeTimings();
   await scalar({ dbTarget: target }, 'scn_app', 'q', { run: async () => 'n\n7\n' });
   assert.deepEqual(Object.keys(takeTimings()), ['sql']);
+});
+
+// --- The default runner -------------------------------------------------------
+
+test('sql() runs through the pooled runner by default, so consecutive queries share one docker exec', async (t) => {
+  restoreExt();
+  const catDialect = { clients: /^cat$/, args: target => ['exec', '-i', target.container, 'cat'], parse: parseRows };
+  restoreExt = __setForTest({
+    adapters: { docker: dockerAdapter, sql: sqlAdapter, cat: { name: 'cat', drivers: { 'sql.cat': catDialect } } },
+    providers: {}, hooks: {}, config: {},
+  });
+  const dir = tempDir('scn-pool-log-');
+  const log = join(dir, 'calls');
+  installFakeDocker(t, `echo "$*" >> '${log}'\nshift 3\nexec "$@"`);
+  const reg = { dbTarget: db => ({ db, container: 'app_db', client: ['cat'], dialect: 'cat' }) };
+  assert.deepEqual(await sql(reg, 'scn_app', 'id\n1'), [{ id: '1' }]);
+  assert.deepEqual(await sql(reg, 'scn_app', 'id\n2'), [{ id: '2' }]);
+  assert.deepEqual(readFileSync(log, 'utf8').split('\n').filter(Boolean), ['exec -i app_db sh']);
 });

@@ -8,7 +8,7 @@ import { Blocked, Inconclusive } from './errors.mjs';
 import { adapterConfig } from './config.mjs';
 import { contributions } from './ext.mjs';
 import { logs, logSliceStart, markLogSlice } from './observe.mjs';
-import { dockerRun, registeredReady } from './docker.mjs';
+import { closePooledShells, dockerRun, registeredReady } from './docker.mjs';
 import { dbFault as dbFaultLever } from './fault.mjs';
 
 export const name = 'docker';
@@ -193,6 +193,9 @@ async function dbFault(reg, container, {
   requireOptIn('dbFault');
   refuseShared('dbFault', container);
   requireKnown('dbFault', reg, container);
+  // A pooled shell spawned before the pause would hang on its next call; one spawned during it
+  // fails fast with the daemon's "is paused", as a plain docker exec does.
+  closePooledShells(container);
   // Armed after the pause is issued but before anything else can throw: a scenario that dies
   // between here and restore() must not leave the container paused forever.
   await run(['pause', container]);
@@ -268,6 +271,9 @@ async function stopFault(ctx, reg, container, {
   };
 
   ctx.cleanups.push(restore);
+  // The stop ends every pooled shell into the container; closing them first means no call is
+  // handed a shell whose exit has not been seen yet.
+  closePooledShells(container);
   await run(['stop', container]);
   return { restore };
 }

@@ -25,7 +25,7 @@ function fakeDocker(t, shown) {
   const dir = mkdtempSync(join(tmpdir(), 'scn-reset-mysql-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const log = join(dir, 'calls.log');
-  installFakeDocker(t, `in=$(cat)\nprintf 'CALL %s | %s\\n' "$*" "$in" >> ${JSON.stringify(log)}\ncase "$in" in *"SHOW TABLES"*) printf '${shown}';; esac`);
+  installFakeDocker(t, `in=$(cat)\nprintf 'CALL %s | %s\\n' "$*" "$in" >> ${JSON.stringify(log)}\ncase "$in" in *"SHOW TABLES"*) printf '${shown}';; esac`, { shellClients: ['mysql'] });
   return log;
 }
 

@@ -80,7 +80,7 @@ test('the adapter declares exactly the drivers adapter.json lists', () => {
 
 test('sql() runs docker exec with psql arguments and parses the rows', async (t) => {
   const log = tmpLog(t, 'scn-dialect-postgres-');
-  installFakeDocker(t, `printf '%s\\n' "$*" >> ${JSON.stringify(log)}\nprintf 'n\\n7\\n'`);
+  installFakeDocker(t, `printf '%s\\n' "$*" >> ${JSON.stringify(log)}\nprintf 'n\\n7\\n'`, { shellClients: ['psql'] });
   assert.deepEqual(await sql(reg, 'scn_app', 'SELECT 7 AS n'), [{ n: '7' }]);
   assert.equal(await scalar(reg, 'scn_app', 'SELECT 7 AS n'), '7');
   const call = readFileSync(log, 'utf8').split('\n')[0];
@@ -113,7 +113,7 @@ const CHECK = "SELECT to_regclass('scn_reset_probe') AS t";
 
 function resetDocker(t, shown) {
   const log = tmpLog(t, 'scn-reset-postgres-');
-  installFakeDocker(t, `last=""; for a in "$@"; do last="$a"; done\nprintf 'CALL %s\\n' "$last" >> ${JSON.stringify(log)}\ncase "$last" in *to_regclass*) printf '${shown}';; esac`);
+  installFakeDocker(t, `last=""; for a in "$@"; do last="$a"; done\nprintf 'CALL %s\\n' "$last" >> ${JSON.stringify(log)}\ncase "$last" in *to_regclass*) printf '${shown}';; esac`, { shellClients: ['psql'] });
   return log;
 }
 

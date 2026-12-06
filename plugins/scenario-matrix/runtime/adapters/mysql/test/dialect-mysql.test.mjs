@@ -1,7 +1,7 @@
 // The sql.mysql dialect driver, exercised through the real sql adapter and a fake docker on PATH.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as dockerAdapter from '../adapter-docker.mjs';
@@ -11,6 +11,7 @@ import { parseDbEntry, sql, scalar } from '../db.mjs';
 import { __setForTest } from '../ext.mjs';
 import { Blocked } from '../errors.mjs';
 import { installFakeDocker } from './support/fake-docker.mjs';
+import { tempDir } from './support/tmp.mjs';
 
 const dialect = mysqlAdapter.drivers['sql.mysql'];
 const ADAPTERS = { docker: dockerAdapter, sql: sqlAdapter, mysql: mysqlAdapter };
@@ -58,13 +59,23 @@ function fakeLog(t) {
   return join(dir, 'calls.log');
 }
 
-test('sql() runs docker exec with the SQL on stdin and parses the rows', async (t) => {
+// sql() goes through the pooled runner: one `docker exec -i <container> sh` per container, and inside
+// it the client argv the dialect built, with the SQL as its stdin. The fake docker runs that shell
+// locally, with a fake `mysql` first on its PATH.
+test('sql() runs the mysql client in the db container with the SQL on stdin and parses the rows', async (t) => {
   const log = fakeLog(t);
-  installFakeDocker(t, `in=$(cat)\nprintf '%s|%s\\n' "$*" "$in" >> ${JSON.stringify(log)}\nprintf 'n\\n7\\n'`);
+  const bin = tempDir('scn-dialect-mysql-bin-');
+  writeFileSync(join(bin, 'mysql'), `#!/bin/sh\nin=$(cat)\nprintf 'mysql %s|%s\\n' "$*" "$in" >> ${JSON.stringify(log)}\nprintf 'n\\n7\\n'\n`);
+  chmodSync(join(bin, 'mysql'), 0o755);
+  installFakeDocker(t, `printf 'docker %s\\n' "$*" >> ${JSON.stringify(log)}\nshift 3\nPATH=${JSON.stringify(bin)}:$PATH exec "$@"`);
   const reg = { dbTarget: db => parseDbEntry(db, 'app_db mysql -uroot') };
   assert.deepEqual(await sql(reg, 'scn_app', 'SELECT 7 AS n'), [{ n: '7' }]);
   assert.equal(await scalar(reg, 'scn_app', 'SELECT 7 AS n'), '7');
-  assert.equal(readFileSync(log, 'utf8').split('\n')[0], 'exec -i app_db mysql -uroot scn_app|SELECT 7 AS n');
+  assert.deepEqual(readFileSync(log, 'utf8').split('\n').filter(Boolean), [
+    'docker exec -i app_db sh',
+    'mysql -uroot scn_app|SELECT 7 AS n',
+    'mysql -uroot scn_app|SELECT 7 AS n',
+  ]);
 });
 
 test('the registry contributes dbTarget and the db containers through the sql adapter', () => {

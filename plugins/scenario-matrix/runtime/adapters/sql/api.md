@@ -4,7 +4,7 @@ This adapter is internal: detection never proposes it, and it arrives through th
 
 1. How is it stood up for real?
 
-   The databases run inside containers that the project's own compose file or `lifecycle.up` command starts. The adapter starts nothing. It reaches a database with `docker exec -i <container> <client...> <database>` and pipes the SQL over stdin, so the `docker` CLI must be on `PATH` and the container running. A container that is stopped, removed or unreachable fails as Blocked, never as a product failure.
+   The databases run inside containers that the project's own compose file or `lifecycle.up` command starts. The adapter starts nothing. It reaches a database with `docker exec -i <container> <client...> <database>` and pipes the SQL over stdin, so the `docker` CLI must be on `PATH` and the container running. The call goes through the docker adapter's `dockerExecPooled`, which reuses one shell per container: each statement still starts its own client process, so no session state (an open transaction, a session variable, a temporary table) carries from one statement to the next. A container that is stopped, removed or unreachable fails as Blocked, never as a product failure.
 
 2. How do you know it is ready, without waiting a fixed time?
 

@@ -30,7 +30,7 @@ test('the positive probe needs a configured selftest database, the guard probe n
 test('the positive probe runs once the database is configured', (t) => {
   const cfg = { adapters: { mysql: { selftest: { db: 'scn_app' } } } };
   assert.equal(probes(cfg)[0].missing, undefined);
-  installFakeDocker(t, "cat >/dev/null; printf '1\\n1\\n'");
+  installFakeDocker(t, "cat >/dev/null; printf '1\\n1\\n'", { shellClients: ['mysql'] });
   return probes(cfg)[0].run(reg, cfg).then(ok => assert.equal(ok, true));
 });
 

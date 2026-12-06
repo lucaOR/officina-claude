@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { dbFault, stopFault } from '../fault.mjs';
 import { collectProbes } from '../selftest.mjs';
 import * as dockerAdapter from '../adapter-docker.mjs';
-import { addReadyProbe, registeredReady, __resetReadyProbesForTest } from '../docker.mjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tempDir } from './support/tmp.mjs';
+import { addReadyProbe, registeredReady, __resetReadyProbesForTest, dockerExecPooled, __resetExecPoolForTest } from '../docker.mjs';
+import { installFakeDocker } from './support/fake-docker.mjs';
 import { __setForTest } from '../ext.mjs';
 import { Blocked } from '../errors.mjs';
 
@@ -24,6 +28,7 @@ beforeEach(() => {
 afterEach(() => {
   restoreExt();
   __resetReadyProbesForTest();
+  __resetExecPoolForTest();
   if (savedFaultFlag === undefined) delete process.env[FAULT_FLAG];
   else process.env[FAULT_FLAG] = savedFaultFlag;
 });
@@ -405,4 +410,36 @@ test('the dbFault probes fail when the refusal they check for is gone', async ()
   });
   assert.equal(await probe({}, OPT_IN_PROBE).run(REG, {}), false);
   assert.equal(await probe({}, PERIMETER_PROBE).run(REG, {}), false);
+});
+
+// --- the faults close the container's pooled shells ---------------------------
+
+// A pooled shell spawned before a pause would hang on its next call, so each lever closes the
+// container's shells first: the next call then spawns a new `docker exec`, which the daemon refuses
+// fast while the container is paused or stopped.
+function shellSpawns(t) {
+  const dir = tempDir('scn-pool-log-');
+  const log = join(dir, 'calls');
+  installFakeDocker(t, `echo "$*" >> '${log}'\nshift 3\nexec "$@"`);
+  return () => readFileSync(log, 'utf8').split('\n').filter(l => l.endsWith(' sh')).length;
+}
+
+test('dbFault() closes the pooled shells of the container it pauses', async (t) => {
+  process.env[FAULT_FLAG] = '1';
+  const spawns = shellSpawns(t);
+  await dockerExecPooled(['exec', '-i', 'app-queue', 'cat'], 'a\n');
+  const { restore } = await dbFault(REG, 'app-queue', { run: async () => '', unpauseSync() {} });
+  await restore();
+  await dockerExecPooled(['exec', '-i', 'app-queue', 'cat'], 'b\n');
+  assert.equal(spawns(), 2);
+});
+
+test('stopFault() closes the pooled shells of the container it stops', async (t) => {
+  process.env[FAULT_FLAG] = '1';
+  const spawns = shellSpawns(t);
+  await dockerExecPooled(['exec', '-i', 'app-cache', 'cat'], 'a\n');
+  const { restore } = await stopFault({ cleanups: [] }, REG, 'app-cache', { run: async () => '', startSync() {}, readyProbe: async () => true });
+  await restore();
+  await dockerExecPooled(['exec', '-i', 'app-cache', 'cat'], 'b\n');
+  assert.equal(spawns(), 2);
 });
