@@ -194,6 +194,59 @@ test('type fills the matching field from the params', async () => {
   assert.deepEqual(page.calls[0].slice(2), ['alice']);
 });
 
+// A page on which each selector in `shown` is visible and every other one is absent. An absent
+// locator's wait and click both fail the way Playwright's do once their timeout runs out, so a
+// recorded click on one stands for a click timeout waited out in full (30 s by default). A
+// selector in `late` is on the page but reports itself visible only after the others have.
+function labelPage(shown, late = []) {
+  const calls = [];
+  const loc = sel => ({
+    first: () => loc(sel),
+    count: async () => (shown.includes(sel) ? 1 : 0),
+    waitFor: async () => {
+      if (!shown.includes(sel)) throw new Error(`locator.waitFor: Timeout 30000ms exceeded (${sel})`);
+      if (late.includes(sel)) await new Promise(resolve => setImmediate(resolve));
+    },
+    click: async () => {
+      calls.push(['click', sel]);
+      if (!shown.includes(sel)) throw new Error(`locator.click: Timeout 30000ms exceeded (${sel})`);
+    },
+  });
+  return {
+    calls,
+    url: () => 'https://app.example.test/home',
+    getByRole: (role, { name }) => loc(`${role}:${name}`),
+    locator: sel => loc(sel),
+  };
+}
+
+const clickRecipe = { ...REG, recipe: () => ['click "Continua con Microsoft"'] };
+
+test('click goes straight to the text when the page has no button with that name', async () => {
+  const page = labelPage([':text("Continua con Microsoft")']);
+  await login(clickRecipe, page, 'r', {});
+  assert.deepEqual(page.calls, [['click', ':text("Continua con Microsoft")']]);
+});
+
+test('click prefers the button when the label is both a button and text', async () => {
+  const page = labelPage(['button:Continua con Microsoft', ':text("Continua con Microsoft")']);
+  await login(clickRecipe, page, 'r', {});
+  assert.deepEqual(page.calls, [['click', 'button:Continua con Microsoft']]);
+});
+
+test('click still prefers a button that is on the page when the text shows first', async () => {
+  const page = labelPage(['button:Continua con Microsoft', ':text("Continua con Microsoft")'],
+    ['button:Continua con Microsoft']);
+  await login(clickRecipe, page, 'r', {});
+  assert.deepEqual(page.calls, [['click', 'button:Continua con Microsoft']]);
+});
+
+test('click fails on the text wait, without clicking, when the page shows neither', async () => {
+  const page = labelPage([]);
+  await assert.rejects(() => login(clickRecipe, page, 'r', {}), /Timeout .*:text\("Continua con Microsoft"\)/);
+  assert.deepEqual(page.calls, []);
+});
+
 test('a missing login parameter is Inconclusive', async () => {
   await assert.rejects(
     () => login({ ...REG, recipe: () => ['type {id} into email'] }, recordingPage(), 'r', {}),

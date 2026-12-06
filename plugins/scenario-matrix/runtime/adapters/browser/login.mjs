@@ -119,6 +119,21 @@ export const assertMarker = (reg, page, name, opts = {}) => assertMarkerFor(reg,
 
 const braced = arg => String(arg).replace(/[{}]/g, '');
 
+// `click "<label>"` prefers a button with that accessible name and falls back to any element
+// showing the text. The two are watched at once, because trying the button first waited out its
+// whole click timeout (30 s by default) on every label that is a link or plain text before the
+// text was even looked for. When the text shows first, a button that is on the page by then
+// still wins over it, so an earlier heading with the same words is not clicked instead. A page
+// that shows neither fails on the text's wait, without clicking anything.
+async function clickLabel(page, label) {
+  const button = page.getByRole('button', { name: label }).first();
+  const text = page.locator(`:text("${label}")`).first();
+  const shown = await Promise.any([button, text].map(loc => loc.waitFor({ state: 'visible' }).then(() => loc)))
+    .catch(err => { throw err.errors[1]; });
+  const target = shown !== button && (await button.count()) > 0 ? button : shown;
+  await target.click();
+}
+
 // Timed as one `login` span (timing.mjs): a login is a fixed cost most browser
 // rows pay before their own steps begin.
 export function login(reg, page, recipe, params = {}) {
@@ -149,8 +164,7 @@ async function runLogin(reg, page, recipe, params) {
       await page.locator(`input[name="${step.field}"], input[type="${step.field}"], #${step.field}`)
         .first().fill(String(params[key]));
     } else if (step.op === 'click') {
-      await page.getByRole('button', { name: step.arg }).first().click()
-        .catch(() => page.locator(`:text("${step.arg}")`).first().click());
+      await clickLabel(page, step.arg);
     } else if (step.op === 'expect-screen') {
       await assertMarkerFor(reg, page, step.arg, tenant);
     } else if (ops[step.op]) {
