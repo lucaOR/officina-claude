@@ -63,7 +63,7 @@ describe("plain-Node folders", () => {
     const root = mkdtempSync(resolve(tmpdir(), "plain-node-"));
     try {
       for (const folder of PLAIN_NODE_FOLDERS.filter((f) => f !== "src/core")) mkdirSync(resolve(root, folder), { recursive: true });
-      expect(() => listModules(root)).toThrow(/src\/core/);
+      expect(() => listModules(root)).toThrow(/src[\\/]core/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -14,8 +14,8 @@ describe("state paths", () => {
 
   it("SDDFLOW_STATE_DIR wins over XDG_STATE_HOME, which wins over the home default", () => {
     expect(stateBase({ SDDFLOW_STATE_DIR: "/s", XDG_STATE_HOME: "/x" })).toBe("/s");
-    expect(stateBase({ XDG_STATE_HOME: "/x" })).toBe("/x/sddflow");
-    expect(stateBase({})).toMatch(/\.local\/state\/sddflow$/);
+    expect(stateBase({ XDG_STATE_HOME: "/x" })).toBe(join("/x", "sddflow"));
+    expect(stateBase({})).toMatch(/\.local[\\/]state[\\/]sddflow$/);
   });
 
   it("two spellings of one folder give one state dir", () => {
@@ -33,7 +33,7 @@ describe("state paths", () => {
     const a = stateDir(join(root, "a"), env);
     const b = stateDir(join(root, "b"), env);
     expect(a).not.toBe(b);
-    expect(a).toMatch(/\/state\/[0-9a-f]{16}$/);
+    expect(a).toMatch(/[\\/]state[\\/][0-9a-f]{16}$/);
   });
 
   it("slotKey is 16 hex, shared by an epic dir and its initiative dir", () => {

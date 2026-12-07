@@ -77,6 +77,9 @@ export async function acquireSlot(state, initDir, job, holds, nowMs) {
     throw e;
   }
   const M = await readText(moved);
+  // Two reclaimers can both "win" the rename on Windows, where a rename follows the file to whichever name moved it
+  // last. The one whose moved file is gone lost, so the slot is busy for it.
+  if (M === null) throw new SlotBusyError(null);
   if (M === H) {
     await unlink(moved).catch(() => {});
     if (await create(state, path, holder)) return;

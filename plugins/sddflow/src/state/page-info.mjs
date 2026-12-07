@@ -21,8 +21,17 @@ export async function readPageInfo(state) {
   return o;
 }
 
-/** The command line of a process: from /proc where there is one, else from ps. Null when it cannot be read. */
+/** The command line of a process: CIM on Windows, /proc where there is one, else ps. Null when it cannot be read. */
 async function commandLine(pid) {
+  if (process.platform === "win32") {
+    // Windows has no /proc and no ps: ask CIM through PowerShell. The pid is an integer the caller checked.
+    try {
+      const out = (await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`], { windowsHide: true })).stdout;
+      return out.trim() || null;
+    } catch {
+      return null;
+    }
+  }
   try {
     return (await readFile(`/proc/${pid}/cmdline`, "utf8")).replaceAll("\0", " ");
   } catch {
@@ -44,5 +53,6 @@ export async function pageAlive(state) {
   } catch (e) {
     if ((e).code !== "EPERM") return false;
   }
-  return ((await commandLine(info.pid)) ?? "").includes(SERVER_PATH);
+  // Windows spells the path with backslashes.
+  return ((await commandLine(info.pid)) ?? "").replaceAll("\\", "/").includes(SERVER_PATH);
 }

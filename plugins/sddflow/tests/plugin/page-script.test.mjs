@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "../helpers/expect.mjs";
 import { PageSandbox, repo } from "../helpers/page-process.mjs";
 
@@ -30,7 +31,8 @@ describe("page.mjs", () => {
     expect(two.code).toBe(0);
     expect(two.out).toEqual({ url: one.out.url, reused: true });
     expect(page("status").out).toEqual({ running: true, url: one.out.url });
-    expect(statSync(join(box.state, "page.log")).mode & 0o777).toBe(0o600);
+    // Windows has no POSIX file modes.
+    if (process.platform !== "win32") expect(statSync(join(box.state, "page.log")).mode & 0o777).toBe(0o600);
   });
 
   it("two concurrent starts give one server, and the lock file is gone afterwards", async () => {
@@ -110,7 +112,7 @@ describe("importing the entry points", () => {
     const handles = () => (process).getActiveResourcesInfo().filter((n) => n === "TCPServerWrap").length;
     const before = handles();
     const server = (await import("../../src/page/server.mjs"));
-    const launcher = (await import(/* @vite-ignore */ script));
+    const launcher = (await import(/* @vite-ignore */ pathToFileURL(script).href));
     expect(typeof server.main).toBe("function");
     expect(typeof launcher.main).toBe("function");
     expect(handles()).toBe(before);

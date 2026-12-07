@@ -107,6 +107,22 @@ describe("queue", () => {
     expect(await claimNext(s, "w", Date.now())).toBeNull();
   });
 
+  it("keeps enqueue order for jobs enqueued in the same millisecond", async () => {
+    const s = setup();
+    const realNow = Date.now;
+    const frozen = realNow();
+    Date.now = () => frozen;
+    let ids;
+    try {
+      ids = [];
+      for (let i = 0; i < 20; i++) ids.push((await enqueue(s, req)).id);
+    } finally {
+      Date.now = realNow;
+    }
+    expect((await listJobs(s)).map((j) => j.id)).toEqual(ids);
+    for (const id of ids) expect((await claimNext(s, "w", realNow()))?.id).toBe(id);
+  });
+
   it("derives queued, claimed, running, done", async () => {
     const s = setup();
     const j = await enqueue(s, req);

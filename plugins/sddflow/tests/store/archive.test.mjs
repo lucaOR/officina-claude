@@ -41,7 +41,8 @@ describe("archive", () => {
     expect(readFileSync(join(dest, "epics", "E1", "epic.toml"), "utf8")).toBe('title = "E"\n');
     expect(existsSync(join(dest, ".sddflow.lock"))).toBe(false);
   });
-  it.skipIf(process.getuid?.() === 0)("removes the partial copy when the EXDEV copy fails part way", async () => {
+  // An unreadable file (mode 000) needs POSIX modes: Windows has none, and root reads it anyway.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("removes the partial copy when the EXDEV copy fails part way", async () => {
     const exdev = async () => { throw Object.assign(new Error("cross-device"), { code: "EXDEV" }); };
     writeFileSync(join(src, "z-unreadable.txt"), "z");
     chmodSync(join(src, "z-unreadable.txt"), 0o000);

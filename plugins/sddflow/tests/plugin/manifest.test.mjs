@@ -53,9 +53,9 @@ describe("plugin manifest", () => {
     }
   });
 
-  it("package.json, plugin.json and the marketplace agree on 0.3.0", () => {
-    expect(pkg.version).toBe("0.3.0");
-    expect(manifest.version).toBe("0.3.0");
-    expect(marketplace.plugins.find((p) => p.name === "sddflow")?.version).toBe("0.3.0");
+  it("package.json, plugin.json and the marketplace agree on 0.3.1", () => {
+    expect(pkg.version).toBe("0.3.1");
+    expect(manifest.version).toBe("0.3.1");
+    expect(marketplace.plugins.find((p) => p.name === "sddflow")?.version).toBe("0.3.1");
   });
 });
