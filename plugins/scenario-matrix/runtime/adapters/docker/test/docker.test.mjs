@@ -188,7 +188,8 @@ test('a shell silent past the ready timeout is closed with nothing of the call w
 test('a shell that dies during a call rejects that call untyped, and the next call gets a new shell', async (t) => {
   const calls = pooledDocker(t);
   await assert.rejects(() => dockerExecPooled(['exec', '-i', 'db', 'sh', '-c', 'kill -9 $PPID; sleep 1']),
-    e => !(e instanceof Blocked) && /exited SIGKILL/.test(e.message));
+    // Windows has no signals: a killed process there reports an exit code, not the signal name.
+    e => !(e instanceof Blocked) && (process.platform === 'win32' ? /exited \d+/ : /exited SIGKILL/).test(e.message));
   assert.equal(await dockerExecPooled(['exec', '-i', 'db', 'cat'], 'after\n'), 'after\n');
   assert.deepEqual(calls(), ['exec -i db sh', 'exec -i db sh']);
 });

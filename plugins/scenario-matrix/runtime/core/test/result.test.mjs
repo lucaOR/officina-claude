@@ -7,6 +7,10 @@ import { EXIT, buildResult, exitCodeFor, evidenceDir, ndjson } from '../result.m
 import { __setConfigForTest } from '../config.mjs';
 import { Ko, Blocked, Inconclusive, fail, blocked, inconclusive } from '../scenario.mjs';
 import { tempDir } from './support/tmp.mjs';
+import { pathToFileURL } from 'node:url';
+
+// A probe file imports the wrapper by URL: a bare C:\ path is not a valid import specifier on Windows.
+const SCENARIO_URL = pathToFileURL(join(import.meta.dirname, '..', 'scenario.mjs')).href;
 
 // Where a probe's evidence lands depends on the project's runsDir, so the
 // expectation is derived from the same function the wrapper uses.
@@ -75,7 +79,7 @@ function runProbe(body) {
 
 test('a Ko throw exits 1, captures evidence, and prints one JSON line', () => {
   const { code, out } = runProbe(`
-    import { scenario, fail } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario, fail } from '${SCENARIO_URL}';
     await scenario('X-01', async () => fail('diverged'), {
       epic: 'probe',
       registry: () => ({ row: () => ({}) }),
@@ -91,7 +95,7 @@ test('a Ko throw exits 1, captures evidence, and prints one JSON line', () => {
 
 test('an Inconclusive throw exits 2 and captures no evidence', () => {
   const { code, out } = runProbe(`
-    import { scenario, inconclusive } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario, inconclusive } from '${SCENARIO_URL}';
     await scenario('X-02', async () => inconclusive('subjective UX'), {
       epic: 'probe', registry: () => ({ row: () => ({}) }),
       captureEvidence: async () => 'should-not-be-called',
@@ -110,7 +114,7 @@ test('an Inconclusive throw exits 2 and captures no evidence', () => {
 // directory, at the one moment a screenshot answers the question.
 test('a Blocked throw exits 4 and still captures evidence', () => {
   const { code, out } = runProbe(`
-    import { scenario, blocked } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario, blocked } from '${SCENARIO_URL}';
     await scenario('X-03', async () => blocked('env unreachable'), {
       epic: 'probe', registry: () => ({ row: () => ({}) }),
       captureEvidence: async (_c, dir) => dir,
@@ -129,7 +133,7 @@ test('a Blocked throw exits 4 and still captures evidence', () => {
 // that was never driven is noise in the run directory.
 test('STALE captures no evidence', () => {
   const { code, out } = runProbe(`
-    import { scenario } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario } from '${SCENARIO_URL}';
     await scenario('X-15', async () => {}, {
       epic: 'probe',
       compiledFrom: 'deadbeefdead',
@@ -145,7 +149,7 @@ test('STALE captures no evidence', () => {
 
 test('a plain unexpected Error (not one of the three throwables) still exits 1 as KO, never a silent pass', () => {
   const { code, out } = runProbe(`
-    import { scenario } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario } from '${SCENARIO_URL}';
     await scenario('X-04', async () => { throw new Error('boom'); }, {
       epic: 'probe',
       registry: () => ({ row: () => ({}) }),
@@ -162,7 +166,7 @@ test('a plain unexpected Error (not one of the three throwables) still exits 1 a
 
 test('a passing fn exits 0 with a clean OK result (no why, no evidence)', () => {
   const { code, out } = runProbe(`
-    import { scenario } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario } from '${SCENARIO_URL}';
     await scenario('X-05', async () => {}, {
       epic: 'probe',
       registry: () => ({ row: () => ({}) }),
@@ -177,7 +181,7 @@ test('a passing fn exits 0 with a clean OK result (no why, no evidence)', () => 
 
 test('cleanups run on the OK path, in reverse registration order, and the result line is still last', () => {
   const { code, out } = runProbe(`
-    import { scenario } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario } from '${SCENARIO_URL}';
     await scenario('X-06', async ctx => {
       ctx.cleanups.push(async () => console.log('cleanup:A'));
       ctx.cleanups.push(async () => console.log('cleanup:B'));
@@ -196,7 +200,7 @@ test('cleanups run on the OK path, in reverse registration order, and the result
 
 test('on the KO path, captureEvidence runs before cleanups, cleanups still run, and the result line is still last', () => {
   const { code, out } = runProbe(`
-    import { scenario, fail } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario, fail } from '${SCENARIO_URL}';
     await scenario('X-07', async ctx => {
       ctx.cleanups.push(async () => console.log('cleanup-ran'));
       fail('diverged');
@@ -218,7 +222,7 @@ test('on the KO path, captureEvidence runs before cleanups, cleanups still run, 
 
 test('a throwing cleanup does not stop the remaining cleanups and does not change the exit code', () => {
   const { code, out } = runProbe(`
-    import { scenario } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario } from '${SCENARIO_URL}';
     await scenario('X-08', async ctx => {
       ctx.cleanups.push(async () => console.log('first-registered-ran'));
       ctx.cleanups.push(async () => { throw new Error('cleanup blew up'); });
@@ -238,7 +242,7 @@ test('a throwing cleanup does not stop the remaining cleanups and does not chang
 
 test('cleanups also run on BLOCKED and INCONCLUSIVE exits', () => {
   const blockedRun = runProbe(`
-    import { scenario, blocked } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario, blocked } from '${SCENARIO_URL}';
     await scenario('X-09', async ctx => {
       ctx.cleanups.push(async () => console.log('cleanup-ran'));
       blocked('env down');
@@ -250,7 +254,7 @@ test('cleanups also run on BLOCKED and INCONCLUSIVE exits', () => {
   assert.equal(JSON.parse(blockedLines[blockedLines.length - 1]).result, 'BLOCKED');
 
   const inconclusiveRun = runProbe(`
-    import { scenario, inconclusive } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario, inconclusive } from '${SCENARIO_URL}';
     await scenario('X-10', async ctx => {
       ctx.cleanups.push(async () => console.log('cleanup-ran'));
       inconclusive('subjective UX');
@@ -264,7 +268,7 @@ test('cleanups also run on BLOCKED and INCONCLUSIVE exits', () => {
 
 test('a plain synchronous cleanup returning undefined does not crash the wrapper and the result line is still emitted', () => {
   const { code, out, err } = runProbe(`
-    import { scenario } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario } from '${SCENARIO_URL}';
     await scenario('X-11', async ctx => {
       ctx.cleanups.push(() => console.log('sync-cleanup-ran'));
     }, {
@@ -282,7 +286,7 @@ test('a plain synchronous cleanup returning undefined does not crash the wrapper
 
 test('a synchronous cleanup that throws does not stop the remaining cleanups and does not change the exit code', () => {
   const { code, out, err } = runProbe(`
-    import { scenario } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario } from '${SCENARIO_URL}';
     await scenario('X-12', async ctx => {
       ctx.cleanups.push(() => console.log('first-registered-ran'));
       ctx.cleanups.push(() => { throw new Error('sync cleanup blew up'); });
@@ -303,7 +307,7 @@ test('a synchronous cleanup that throws does not stop the remaining cleanups and
 
 test('a mix of synchronous and async cleanups in one scenario all run, in reverse registration order', () => {
   const { code, out, err } = runProbe(`
-    import { scenario } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario } from '${SCENARIO_URL}';
     await scenario('X-13', async ctx => {
       ctx.cleanups.push(() => console.log('sync-1'));
       ctx.cleanups.push(async () => console.log('async-1'));
@@ -324,7 +328,7 @@ test('a mix of synchronous and async cleanups in one scenario all run, in revers
 
 test('a non-async captureEvidence on the KO path does not crash the wrapper and the result line is still emitted', () => {
   const { code, out, err } = runProbe(`
-    import { scenario, fail } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario, fail } from '${SCENARIO_URL}';
     await scenario('X-14', async () => fail('diverged'), {
       epic: 'probe',
       registry: () => ({ row: () => ({}) }),
@@ -343,7 +347,7 @@ test('a non-async captureEvidence on the KO path does not crash the wrapper and 
 // undefined `why`, and the run then reports a KO with no explanation at all.
 test('a non-Error throw still carries a why, rather than a KO with no explanation', () => {
   const { code, out } = runProbe(`
-    import { scenario } from '${import.meta.dirname}/../scenario.mjs';
+    import { scenario } from '${SCENARIO_URL}';
     await scenario('X-16', async () => { throw 'boom'; }, {
       epic: 'probe',
       registry: () => ({ row: () => ({}) }),

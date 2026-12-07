@@ -2,18 +2,34 @@
 // for one test, and PATH is restored when the test ends.
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { __resetExecPoolForTest } from '../../docker.mjs';
+import { shellPath, writeStandIn } from './stand-in.mjs';
 
 // The exec pool is reset too: a pooled shell is a child of the stand-in it was spawned through, so
 // one left in the pool would serve the next test with this test's docker.
-function withPath(t, path, dir) {
-  const saved = process.env.PATH;
-  process.env.PATH = path;
+//
+// A test may install a second stand-in after the first. Each install builds PATH and NODE_OPTIONS
+// from the values the process had before the first one, so the second replaces the first rather
+// than stacking on it (the first one's --require would otherwise still win on Windows), and the
+// last install to be undone puts the originals back whatever order the hooks run in.
+let installs = 0;
+let original = null;
+
+function withPath(t, path, dir, nodeOptions) {
+  if (installs++ === 0) original = { PATH: process.env.PATH, NODE_OPTIONS: process.env.NODE_OPTIONS };
+  process.env.PATH = path(original.PATH);
+  const options = [original.NODE_OPTIONS, nodeOptions].filter(Boolean).join(' ');
+  if (options) process.env.NODE_OPTIONS = options;
+  else delete process.env.NODE_OPTIONS;
   t.after(() => {
     __resetExecPoolForTest();
-    process.env.PATH = saved;
-    rmSync(dir, { recursive: true, force: true });
+    if (--installs === 0) {
+      process.env.PATH = original.PATH;
+      if (original.NODE_OPTIONS === undefined) delete process.env.NODE_OPTIONS;
+      else process.env.NODE_OPTIONS = original.NODE_OPTIONS;
+    }
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 }
 
@@ -37,15 +53,14 @@ export function installFakeDocker(t, body, { shellClients = [] } = {}) {
       chmodSync(join(shims, client), 0o755);
     }
     serveShell = `if [ "$#" -eq 4 ] && [ "$1" = exec ] && [ "$2" = -i ] && [ "$4" = sh ]; then\n`
-      + `  SCN_FAKE_CONTAINER=$3; export SCN_FAKE_CONTAINER\n  PATH='${shims}':$PATH; export PATH\n  exec sh\nfi\n`;
+      + `  SCN_FAKE_CONTAINER=$3; export SCN_FAKE_CONTAINER\n  PATH='${shellPath(shims)}':$PATH; export PATH\n  exec sh\nfi\n`;
   }
-  writeFileSync(join(dir, 'docker'), `#!/bin/sh\n${serveShell}${body}\n`);
-  chmodSync(join(dir, 'docker'), 0o755);
-  withPath(t, `${dir}:${process.env.PATH}`, dir);
+  const nodeOptions = writeStandIn(dir, `#!/bin/sh\n${serveShell}${body}\n`);
+  withPath(t, saved => `${dir}${delimiter}${saved}`, dir, nodeOptions);
 }
 
 // PATH holds nothing, so spawning `docker` fails with ENOENT.
 export function removeDockerFromPath(t) {
   const dir = mkdtempSync(join(tmpdir(), 'scn-no-docker-'));
-  withPath(t, dir, dir);
+  withPath(t, () => dir, dir);
 }

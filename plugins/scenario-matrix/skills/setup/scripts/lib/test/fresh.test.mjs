@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadCatalog, resolveAdapters } from '../catalog.mjs';
 import { missingNpm, plan } from '../plan.mjs';
@@ -12,6 +12,7 @@ import { readManifest } from '../manifest.mjs';
 import { install } from '../install.mjs';
 import { verify } from '../verify.mjs';
 import { tempDir } from '../../../../../runtime/core/test/support/tmp.mjs';
+import { writeStandIn } from '../../../../../runtime/adapters/docker/test/support/stand-in.mjs';
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '..');
 const FIXTURE = join(PLUGIN, 'test', 'fixtures', 'repos', 'laravel-mysql');
@@ -34,9 +35,12 @@ const quiet = () => { const lines = []; return { lines, out: line => lines.push(
 function runInstalledTests(lib) {
   const shim = tempDir('scn-no-real-docker-');
   const log = join(shim, 'calls.log');
-  writeFileSync(join(shim, 'docker'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexit 1\n`);
-  chmodSync(join(shim, 'docker'), 0o755);
-  const env = { ...process.env, PATH: `${shim}:${process.env.PATH}` };
+  const nodeOptions = writeStandIn(shim, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log.replace(/\\/g, '/')}'\nexit 1\n`);
+  const env = {
+    ...process.env,
+    PATH: `${shim}${delimiter}${process.env.PATH}`,
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, nodeOptions].filter(Boolean).join(' '),
+  };
   delete env.SCN_DOCKER_TESTS;
   // Under `node --test` this process carries NODE_TEST_CONTEXT, and a child `node --test` that
   // inherits it skips every file and exits 0, so the run would prove nothing.
@@ -74,7 +78,7 @@ test('fresh setup writes core, chosen adapters, generated files and a manifest w
 test('index.mjs exports exactly the core names plus the chosen adapters\' names', async () => {
   const repo = freshRepo();
   setup(repo);
-  symlinkSync(join(PLUGIN, 'node_modules'), join(repo, 'node_modules'), 'dir');
+  symlinkSync(join(PLUGIN, 'node_modules'), join(repo, 'node_modules'), 'junction');
   const catalog = loadCatalog(PLUGIN);
   const expected = new Set(Object.values(catalog.core.exports).flat());
   for (const a of resolveAdapters(catalog, PROPOSED)) for (const names of Object.values(a.exports ?? {})) names.forEach(n => expected.add(n));
@@ -156,7 +160,7 @@ test('a fresh plan leaves the adopt fields empty and merges system packages per 
 test('the installed lib passes its own tests', () => {
   const repo = freshRepo();
   setup(repo);
-  symlinkSync(join(PLUGIN, 'node_modules'), join(repo, 'node_modules'), 'dir');
+  symlinkSync(join(PLUGIN, 'node_modules'), join(repo, 'node_modules'), 'junction');
   const r = runInstalledTests(libOf(repo));
   assert.equal(r.status, 0, r.stdout.slice(-3000) + r.stderr.slice(-1000));
   assert.equal(r.realDocker, '', 'the installed tests stay offline');
@@ -201,7 +205,7 @@ test('verify runs selftest only with --live', () => {
 test('verify fails when index.mjs cannot be imported, as a kept lever naming a dropped export would', () => {
   const repo = freshRepo();
   setup(repo);
-  symlinkSync(join(PLUGIN, 'node_modules'), join(repo, 'node_modules'), 'dir');
+  symlinkSync(join(PLUGIN, 'node_modules'), join(repo, 'node_modules'), 'junction');
   // Only the import check really runs; the other checks are faked as passing.
   const run = (command, args, { cwd }) => (args[0] === '--input-type=module' ? spawnSync(command, args, { cwd, encoding: 'utf8' }) : { status: 0 });
   const { lines, out } = quiet();
@@ -223,7 +227,7 @@ test('fresh setup on node-postgres passes its own tests', () => {
   const repo = tempDir('scn-fresh-pg-');
   cpSync(join(PLUGIN, 'test', 'fixtures', 'repos', 'node-postgres'), repo, { recursive: true });
   apply(repo, plan(repo, { adapters: ['docker', 'postgres', 'http'], mode: 'fresh' }));
-  symlinkSync(join(PLUGIN, 'node_modules'), join(repo, 'node_modules'), 'dir');
+  symlinkSync(join(PLUGIN, 'node_modules'), join(repo, 'node_modules'), 'junction');
   const lib = libOf(repo);
   assert.ok(readManifest(lib).adapters.includes('sql'), 'sql arrives through requires');
   const r = runInstalledTests(lib);
