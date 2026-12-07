@@ -8,7 +8,7 @@ import { Ko, Blocked, Inconclusive } from '../errors.mjs';
 import { takeTimings } from '../timing.mjs';
 import {
   Actor, Ability, Interaction, Task, Question, Cast, TakeNotes, notes,
-  Ensure, equals, includes, matches, isTrue, arrange, Stage,
+  Ensure, equals, includes, matches, isTrue, arrange, Stage, leverContext, drainCleanups,
 } from '../screenplay.mjs';
 
 class FakeAbility extends Ability {
@@ -286,4 +286,31 @@ test('Stage skips a core ability the actor already has', () => {
   const admin = stage.actorCalled('admin');
   assert.equal(TakeNotes.as(admin), own);
   assert.equal(admin.abilities().length, 1);
+});
+
+// --- the private context an ability hands to levers that take one ------------
+
+test('leverContext holds the epic, the id and an empty list of cleanups', () => {
+  const ctx = leverContext({ epic: 'E1', id: 'R-01' });
+  assert.deepEqual(ctx, { epic: 'E1', id: 'R-01', cleanups: [] });
+});
+
+test('drainCleanups runs the cleanups in reverse, and a throw does not stop the rest', async () => {
+  const ran = [];
+  const ctx = leverContext({ epic: 'E1', id: 'R-01' });
+  ctx.cleanups.push(() => ran.push('first'), () => { throw new Error('boom'); }, async () => ran.push('third'));
+  const mark = await drainCleanups(ctx);
+  assert.deepEqual(ran, ['third', 'first']);
+  assert.equal(mark, 3);
+  assert.equal(ctx.cleanups.length, 3, 'the record of what was registered is kept');
+});
+
+test('drainCleanups from a mark runs only what was registered after it', async () => {
+  const ran = [];
+  const ctx = leverContext({ epic: 'E1', id: 'R-01' });
+  ctx.cleanups.push(() => ran.push('a'));
+  const mark = await drainCleanups(ctx);
+  ctx.cleanups.push(() => ran.push('b'));
+  assert.equal(await drainCleanups(ctx, mark), 2);
+  assert.deepEqual(ran, ['a', 'b']);
 });

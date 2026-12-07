@@ -3,12 +3,17 @@
 // adapter requires this one and provides the `sql.<dialect>` driver that `db.mjs` dispatches to.
 import { Blocked } from './errors.mjs';
 import { adapterConfig } from './config.mjs';
-import { dbPrefix, parseDbEntry } from './db.mjs';
+import { dbPrefix, parseDbEntry, QueryADatabase } from './db.mjs';
 
 export const name = 'sql';
 
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const escapeRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// --- environment ---
+
+// Every actor in an attempt gets the database ability, one instance per scope.
+export const environment = (scope, { reg, row }) => QueryADatabase.using({ reg, row, scope });
 
 // --- registry: db ---
 
@@ -125,13 +130,13 @@ const ambientDb = {
     const prefixes = adapterConfig('sql').ambientDbPrefixes ?? ['local'];
     if (prefixes.length === 0) return [];
     const re = new RegExp(`\\b(?:${prefixes.map(escapeRe).join('|')})_[a-z0-9_]+`);
-    const msg = `ambient database name — a scenario reaches ${dbPrefix()}* databases only, through sql()/one()/scalar()`;
+    const msg = `ambient database name — a scenario reaches ${dbPrefix()}* databases only, through Rows, OneRow, Value, Execute and FreezeSchema`;
     return source.split('\n').flatMap((line, i) => (re.test(line) ? [`${i + 1}: ${msg}`] : []));
   },
 };
 
 // Heuristic, not a position check: it compares the TOTAL count of prefixed string literals in the
-// source against the count that appear as a sql()/one()/scalar()/schemaFreeze() target argument, and
+// source against the count that appear as the target argument of a database builder or lever, and
 // flags a positive difference. It catches a stray 'scn_...' literal built into something that is not
 // a target, but it works on raw source text with no awareness of comments, so treat a hit as "go
 // look", not as a precise diagnosis.
@@ -141,9 +146,12 @@ const prefixLiteral = {
     const prefix = dbPrefix();
     const literal = escapeRe(prefix);
     const literals = [...source.matchAll(new RegExp(`['"]${literal}[a-z]+['"]`, 'g'))];
-    const targets = [...source.matchAll(new RegExp(`\\b(?:sql|one|scalar|schemaFreeze)\\([^,]+,\\s*['"]${literal}[a-z]+['"]`, 'g'))];
+    const quoted = `['"]${literal}[a-z]+['"]`;
+    // A compiled script cannot call the raw levers (the raw-lever rule refuses them), so the target
+    // is the first argument of a builder.
+    const targets = [...source.matchAll(new RegExp(`\\b(?:Rows\\.from|OneRow\\.from|Value\\.from|Execute\\.statement|FreezeSchema\\.named)\\(\\s*${quoted}`, 'g'))];
     return literals.length > targets.length
-      ? [`${literals.length - targets.length} ${prefix} literal(s) outside a sql() target argument`]
+      ? [`${literals.length - targets.length} ${prefix} literal(s) outside a database target argument`]
       : [];
   },
 };

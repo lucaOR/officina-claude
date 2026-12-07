@@ -6,7 +6,8 @@ import { Ko, Blocked, Inconclusive } from '../errors.mjs';
 import { dockerFailure } from '../docker.mjs';
 import * as dockerAdapter from '../adapter-docker.mjs';
 import { logs, noLog, markLogSlice } from '../observe.mjs';
-import { dbFault, stopFault } from '../fault.mjs';
+import { stopFault } from '../fault.mjs';
+import { dbFault } from '../adapter-docker.mjs';
 import { __setForTest } from '../ext.mjs';
 
 const FLAG = 'SCN_ALLOW_CONTAINER_FAULT';

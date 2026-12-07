@@ -7,7 +7,7 @@
     "fault.mjs": ["race"],
     "scenario.mjs": ["scenario", "fail", "blocked", "inconclusive", "Ko", "Blocked", "Inconclusive"],
     "reset.mjs": ["reset"],
-    "screenplay.mjs": ["Actor", "Ability", "Interaction", "Task", "Question", "Cast", "TakeNotes", "notes", "Ensure", "equals", "includes", "matches", "isTrue"]
+    "screenplay.mjs": ["Actor", "Ability", "leverContext", "drainCleanups", "Interaction", "Task", "Question", "Cast", "TakeNotes", "notes", "Ensure", "equals", "includes", "matches", "isTrue"]
   },
   "tests": ["matrix.test.mjs", "result.test.mjs", "config.test.mjs", "ext.test.mjs", "registry.test.mjs", "registry-loader.test.mjs", "hash.test.mjs", "observe.test.mjs", "fault.test.mjs", "classification.test.mjs", "scenario.test.mjs", "reset.test.mjs", "run.test.mjs", "lint.test.mjs", "selftest.test.mjs", "check.test.mjs", "query.test.mjs", "cli-guard.test.mjs", "timing.test.mjs", "screenplay.test.mjs", "screenplay-overhead.test.mjs"],
   "npm": { "yaml": "2.9.1" }

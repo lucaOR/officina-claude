@@ -11,9 +11,7 @@
     { "kind": "registryKey", "key": "db" }
   ],
   "files": ["rehearse-sql.mjs", "adapter-mysql.mjs"],
-  "exports": {
-    "fault.mjs": ["schemaFreeze"]
-  },
+  "exports": {},
   "drivers": ["sql.mysql", "schemaFreeze"],
   "rawLevers": [],
   "npm": {},

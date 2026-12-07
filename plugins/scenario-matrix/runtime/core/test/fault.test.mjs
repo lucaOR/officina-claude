@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFault, stubFault, dbFault, stopFault, schemaFreeze, race } from '../fault.mjs';
+import { routeFault, stubFault, stopFault, race } from '../fault.mjs';
 import { __setForTest } from '../ext.mjs';
 import { Blocked } from '../errors.mjs';
 
@@ -24,7 +24,7 @@ test('race reports a non-Error rejection as its string form', async () => {
   assert.deepEqual(out, [{ ok: false, error: 'plain' }]);
 });
 
-const FACADES = { routeFault, stubFault, dbFault, stopFault, schemaFreeze };
+const FACADES = { routeFault, stubFault, stopFault };
 
 test('each fault facade forwards every argument unchanged to its driver and returns the result', async (t) => {
   const calls = [];
@@ -44,8 +44,8 @@ test('each fault facade forwards every argument unchanged to its driver and retu
 });
 
 test('a fault facade with no driver throws Blocked naming the adapter to add', async (t) => {
-  t.after(__setForTest({ adapters: {}, providers: { stubFault: ['stubby'], dbFault: ['boxer', 'other'] } }));
+  t.after(__setForTest({ adapters: {}, providers: { stubFault: ['stubby'], stopFault: ['boxer', 'other'] } }));
   await assert.rejects(async () => stubFault({}, 'x'), err => err instanceof Blocked && /stubFault needs the stubby adapter/.test(err.message));
-  await assert.rejects(async () => dbFault({}, 'c'), err => err instanceof Blocked && /needs the boxer adapter \(or other\)/.test(err.message));
+  await assert.rejects(async () => stopFault({}, 'c'), err => err instanceof Blocked && /needs the boxer adapter \(or other\)/.test(err.message));
   await assert.rejects(async () => routeFault({}, () => true), err => err instanceof Blocked && /no catalog adapter provides routeFault/.test(err.message));
 });

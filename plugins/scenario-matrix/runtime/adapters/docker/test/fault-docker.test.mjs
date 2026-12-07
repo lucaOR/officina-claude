@@ -1,6 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { dbFault, stopFault } from '../fault.mjs';
+import { stopFault } from '../fault.mjs';
+import { dbFault } from '../adapter-docker.mjs';
 import { collectProbes } from '../selftest.mjs';
 import * as dockerAdapter from '../adapter-docker.mjs';
 import { readFileSync } from 'node:fs';
@@ -9,6 +10,8 @@ import { tempDir } from './support/tmp.mjs';
 import { addReadyProbe, registeredReady, __resetReadyProbesForTest, dockerExecPooled, __resetExecPoolForTest } from '../docker.mjs';
 import { installFakeDocker } from './support/fake-docker.mjs';
 import { __setForTest } from '../ext.mjs';
+import { Actor } from '../screenplay.mjs';
+import { QueryADatabase, PauseDatabase } from '../db.mjs';
 import { Blocked } from '../errors.mjs';
 
 const { knownContainers } = dockerAdapter;
@@ -442,4 +445,26 @@ test('stopFault() closes the pooled shells of the container it stops', async (t)
   await restore();
   await dockerExecPooled(['exec', '-i', 'app-cache', 'cat'], 'b\n');
   assert.equal(spawns(), 2);
+});
+
+// --- PauseDatabase: the interaction that drives the lever ---
+
+test('PauseDatabase pauses the container through the actor and unpauses it when the actor is dismissed', async () => {
+  process.env[FAULT_FLAG] = '1';
+  const calls = [];
+  const run = async (args) => { calls.push(args.join(' ')); return ''; };
+  const ability = QueryADatabase.using({ reg: REG, row: { id: 'R-01' }, scope: null });
+  const ann = new Actor('Ann').whoCan(ability);
+  await ann.attemptsTo(PauseDatabase.container('app-queue', { run, unpauseSync() {} }));
+  assert.deepEqual(calls, ['pause app-queue']);
+  await ann.dismiss();
+  assert.deepEqual(calls, ['pause app-queue', 'unpause app-queue']);
+});
+
+test('PauseDatabase keeps the lever\'s gates: no opt-in is Blocked and nothing is registered to undo', async () => {
+  delete process.env[FAULT_FLAG];
+  const ability = QueryADatabase.using({ reg: REG, row: { id: 'R-01' }, scope: null });
+  await assert.rejects(() => new Actor('Ann').whoCan(ability).attemptsTo(PauseDatabase.container('app-queue', { run: never('pause') })),
+    err => err instanceof Blocked && /SCN_ALLOW_CONTAINER_FAULT/.test(err.message));
+  assert.deepEqual(ability.cleanups, []);
 });

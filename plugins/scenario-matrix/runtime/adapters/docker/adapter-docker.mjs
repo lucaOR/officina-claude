@@ -6,10 +6,9 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Blocked, Inconclusive } from './errors.mjs';
 import { adapterConfig } from './config.mjs';
-import { contributions } from './ext.mjs';
+import { contributions, driver } from './ext.mjs';
 import { logs, logSliceStart, markLogSlice } from './observe.mjs';
 import { closePooledShells, dockerRun, registeredReady } from './docker.mjs';
-import { dbFault as dbFaultLever } from './fault.mjs';
 
 export const name = 'docker';
 
@@ -185,7 +184,7 @@ export function armRecovery(recoverSync, reraiseSignal) {
 // stack: the opt-in env var, the shared-container list, and the registry perimeter. The env var
 // alone is not a perimeter, because once it is exported for a legitimate scenario ANY container
 // name goes through. The registry check bounds the blast radius to containers the epic declares.
-async function dbFault(reg, container, {
+export async function dbFault(reg, container, {
   run = dockerRun,
   unpauseSync = defaultUnpauseSync,
   reraiseSignal = defaultReraiseSignal,
@@ -312,7 +311,7 @@ async function withFaultFlag(value, fn) {
 // because pausing a real container would freeze someone's stack.
 const refusalProbe = (flag, pattern) => reg => withFaultFlag(flag, async () => {
   try {
-    await dbFaultLever(reg, PROBE_CONTAINER);
+    await driver('dbFault')(reg, PROBE_CONTAINER);
     return false;
   } catch (e) {
     return pattern.test(e.message);

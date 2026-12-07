@@ -14,7 +14,7 @@
 
 4. How do you force it to fail and undo that?
 
-   It has no fault of its own. Pausing or stopping the mail container is the docker adapter's `dbFault` and `stopFault`, and a row that does so names the container in `fault_containers`.
+   It has no fault of its own. Pausing or stopping the mail container is the docker adapter's `dbFault` driver (`PauseDatabase.container`) and `stopFault`, and a row that does so names the container in `fault_containers`.
 
 5. What does it do that the others don't?
 

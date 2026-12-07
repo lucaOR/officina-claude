@@ -8,7 +8,7 @@ import { loadRegistry } from './registry.mjs';
 import { markLogSlice, captureLogs, ReadLogs } from './observe.mjs';
 import { Ko, Blocked, Inconclusive } from './errors.mjs';
 import { hook, hookValue, contributions } from './ext.mjs';
-import { Stage, Cast, TakeNotes, arrange } from './screenplay.mjs';
+import { Stage, Cast, TakeNotes, arrange, drainCleanups } from './screenplay.mjs';
 import { timed, takeTimings } from './timing.mjs';
 
 // Re-exported so scenario.mjs stays the one place a script (or a test) has to
@@ -90,25 +90,6 @@ async function safe(fn) {
   } catch {
     return null;
   }
-}
-
-// Runs the cleanups pushed onto ctx.cleanups since index `from`, in reverse
-// registration order, and returns the new high-water mark. Slicing by mark
-// like this — rather than mutating ctx.cleanups, and rather than always
-// running the whole array — is what lets a retry (the loop in scenario()
-// below) restore each attempt's own state (what that attempt faulted or
-// opened) BEFORE the next attempt starts, while
-// every cleanup still runs exactly once: a later drain only sees what was
-// registered after the mark it was handed. ctx.cleanups itself is never
-// mutated, so a script or test that inspects it after scenario() returns
-// still sees everything that was ever pushed, in registration order — only
-// the running of them is sliced by attempt, not the record of what was
-// registered. Each cleanup runs through safe() individually so one throwing
-// cleanup can never stop the rest from running or change the verdict.
-async function drainCleanupsFrom(ctx, from) {
-  const pending = ctx.cleanups.slice(from).reverse();
-  for (const cleanup of pending) await safe(cleanup);
-  return ctx.cleanups.length;
 }
 
 // A Stage for one attempt. The cast and the scope hooks are read here, so a
@@ -290,7 +271,7 @@ export async function scenario(id, fn, deps = {}) {
     // BEFORE the next attempt gets a turn, rather than leaving them stranded
     // until the whole scenario ends, which would make attempt 2 start from
     // attempt 1's leftover state instead of a clean one.
-    cleanupMark = await timed('cleanup', () => drainCleanupsFrom(ctx, cleanupMark));
+    cleanupMark = await timed('cleanup', () => drainCleanups(ctx, cleanupMark));
 
     // The actors go last: a cleanup may still need an ability an actor holds.
     // Dismissing never throws, but safe() keeps the verdict out of its reach.
@@ -309,7 +290,7 @@ export async function scenario(id, fn, deps = {}) {
   // land after the NDJSON line the batch driver parses as the last line of
   // stdout. Timed only when something is left to drain, so a row the gate
   // stopped reports the gate alone rather than an empty cleanup span.
-  if (ctx.cleanups.length > cleanupMark) await timed('cleanup', () => drainCleanupsFrom(ctx, cleanupMark));
+  if (ctx.cleanups.length > cleanupMark) await timed('cleanup', () => drainCleanups(ctx, cleanupMark));
 
   emit(buildResult({
     id, result, why, evidence,

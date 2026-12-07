@@ -6,10 +6,10 @@
   "detect": [],
   "files": ["db.mjs", "adapter-sql.mjs"],
   "exports": {
-    "db.mjs": ["sql", "one", "scalar"]
+    "db.mjs": ["sql", "one", "scalar", "QueryADatabase", "Rows", "OneRow", "Value", "Execute", "PauseDatabase", "FreezeSchema"]
   },
   "drivers": [],
-  "rawLevers": [],
+  "rawLevers": ["sql", "one", "scalar"],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},

@@ -37,6 +37,27 @@ export class Ability {
   static as(actor) { return actor.abilityTo(this); }
 }
 
+// The private context an ability hands to a lever that takes one: the epic, the row id and a list
+// that the lever pushes its undo functions onto. The ability drains it when it is discarded.
+export function leverContext({ epic, id }) {
+  return { epic, id, cleanups: [] };
+}
+
+// Runs the cleanups pushed onto ctx.cleanups since index `from`, in reverse registration order, and
+// returns the new high-water mark. Slicing by mark, instead of mutating the list or always running
+// all of it, is what lets a retry restore each attempt's own state before the next attempt starts
+// while every cleanup still runs exactly once: a later drain only sees what was registered after the
+// mark it was handed. The list itself is never mutated, so whoever holds it still sees everything
+// that was ever pushed. Each cleanup runs in its own try, so one that throws or rejects neither
+// stops the rest nor changes the outcome.
+export async function drainCleanups(ctx, from = 0) {
+  const pending = ctx.cleanups.slice(from).reverse();
+  for (const cleanup of pending) {
+    try { await cleanup(); } catch { /* a failed cleanup must not stop the others */ }
+  }
+  return ctx.cleanups.length;
+}
+
 export class Actor {
   #abilities = [];
 

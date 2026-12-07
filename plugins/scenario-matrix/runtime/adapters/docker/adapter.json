@@ -12,7 +12,7 @@
   ],
   "files": ["docker.mjs", "adapter-docker.mjs"],
   "exports": {
-    "fault.mjs": ["dbFault", "stopFault"]
+    "fault.mjs": ["stopFault"]
   },
   "drivers": ["logSource.docker", "dbFault", "stopFault"],
   "rawLevers": [],

@@ -7,7 +7,9 @@ import { Blocked, Ko } from './errors.mjs';
 import { adapterConfig } from './config.mjs';
 import { adapters, driver } from './ext.mjs';
 import { dockerExecPooled } from './docker.mjs';
+import { dbFault } from './adapter-docker.mjs';
 import { timed } from './timing.mjs';
+import { Ability, Interaction, Question, leverContext, drainCleanups } from './screenplay.mjs';
 
 export { dockerRun } from './docker.mjs';
 
@@ -152,3 +154,76 @@ export async function scalar(reg, db, text, opts) {
   const row = await one(reg, db, text, opts);
   return row ? Object.values(row)[0] : null;
 }
+
+// --- the Screenplay surface ---------------------------------------------------
+
+// The ability to query and perturb the scenario databases. The Stage builds one per scope per
+// attempt and gives it to every actor with that scope. It holds a private lever context, so a pause
+// or a freeze an actor applies is undone when the ability is discarded, in reverse order, however the
+// script ended.
+export class QueryADatabase extends Ability {
+  static adapter = 'sql';
+
+  static using({ reg, row, scope = null }) { return new QueryADatabase(reg, row, scope); }
+
+  #reg;
+  #ctx;
+
+  constructor(reg, row, scope = null) {
+    super();
+    this.#reg = reg;
+    this.scope = scope;
+    this.#ctx = leverContext({ epic: reg?.epic, id: row?.id });
+  }
+
+  get reg() { return this.#reg; }
+
+  // The context a lever that takes one receives. Its cleanups are what discard() runs.
+  get ctx() { return this.#ctx; }
+
+  get cleanups() { return this.#ctx.cleanups; }
+
+  // Keeps the restore a fault returns, and hands the fault back unchanged.
+  undoOnDiscard(fault) {
+    if (typeof fault?.restore === 'function') this.#ctx.cleanups.push(fault.restore);
+    return fault;
+  }
+
+  async discard() { await drainCleanups(this.#ctx); }
+}
+
+// `opts` goes to the lever, so a test can inject the runner the way the lever's own tests do.
+export const Rows = {
+  from: (db, text, opts) => Question.about(`the rows of ${text} on ${db}`,
+    actor => sql(QueryADatabase.as(actor).reg, db, text, opts)),
+};
+
+export const OneRow = {
+  from: (db, text, opts) => Question.about(`the row of ${text} on ${db}`,
+    actor => one(QueryADatabase.as(actor).reg, db, text, opts)),
+};
+
+export const Value = {
+  from: (db, text, opts) => Question.about(`the value of ${text} on ${db}`,
+    actor => scalar(QueryADatabase.as(actor).reg, db, text, opts)),
+};
+
+export const Execute = {
+  statement: (db, text, opts) => Interaction.where(`execute ${text} on ${db}`, async (actor) => {
+    await sql(QueryADatabase.as(actor).reg, db, text, opts);
+  }),
+};
+
+export const PauseDatabase = {
+  container: (name, opts) => Interaction.where(`pause the ${name} container`, async (actor) => {
+    const db = QueryADatabase.as(actor);
+    db.undoOnDiscard(await dbFault(db.reg, name, opts));
+  }),
+};
+
+export const FreezeSchema = {
+  named: (schema, opts) => Interaction.where(`freeze the ${schema} schema`, async (actor) => {
+    const db = QueryADatabase.as(actor);
+    db.undoOnDiscard(await driver('schemaFreeze')(db.reg, schema, opts));
+  }),
+};

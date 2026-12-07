@@ -14,7 +14,7 @@
 
 4. How do you force it to fail and undo that?
 
-   `dbFault(reg, container)` pauses the container and `stopFault(ctx, reg, container)` stops it. Both return `{ restore }`, and `stopFault` also registers its restore on `ctx.cleanups`, which `scenario()` runs on every exit path. A pause leaves the socket bound, so a client connects and then hangs. A stop removes the container from docker's DNS, so the client fails at once. Both are opt-in: the environment variable `SCN_ALLOW_CONTAINER_FAULT=1` must be set, the container must be named in `infra.env_registry` (`fault_containers`, or a container another adapter's registry names), and it must not be listed in `adapters.docker.sharedContainers`. A recovery is armed on process exit, SIGTERM and SIGINT, so a scenario that dies mid-fault does not leave the container paused or stopped.
+   `PauseDatabase.container(name)`, an interaction a database adapter provides, pauses the container through this adapter's `dbFault` driver, and `stopFault(ctx, reg, container)` stops it. Both return `{ restore }`. `PauseDatabase` registers its restore on the actor's database ability, which undoes it when the attempt ends, and `stopFault` registers its restore on `ctx.cleanups`, which `scenario()` runs on every exit path. A pause leaves the socket bound, so a client connects and then hangs. A stop removes the container from docker's DNS, so the client fails at once. Both are opt-in: the environment variable `SCN_ALLOW_CONTAINER_FAULT=1` must be set, the container must be named in `infra.env_registry` (`fault_containers`, or a container another adapter's registry names), and it must not be listed in `adapters.docker.sharedContainers`. A recovery is armed on process exit, SIGTERM and SIGINT, so a scenario that dies mid-fault does not leave the container paused or stopped.
 
 5. What does it do that the others don't?
 
@@ -40,7 +40,7 @@ infra:
 | --- | --- | --- |
 | `LogLines` | `LogLines.of(service, { grep })` | A question. Lines since the attempt began, merged from stdout and stderr, ANSI colour removed, sorted by timestamp. |
 | `NoLogLine` | `NoLogLine.in(service, pattern)` | An interaction. Ko when a line matches. |
-| `dbFault` | `dbFault(reg, container, opts)` | Pauses. `restore()` unpauses. |
+| `dbFault` | driver `dbFault(reg, container, opts)` | Pauses. `restore()` unpauses. Reached through `PauseDatabase.container`, not exported to scripts. |
 | `stopFault` | `stopFault(ctx, reg, container, opts)` | Stops. `restore()` starts and waits for readiness. |
 
 A log read with no slice start (the lever was called outside `scenario()`) is Inconclusive, never a whole-history read.

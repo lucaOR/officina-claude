@@ -50,6 +50,7 @@ The core models a scenario as actors performing activities, following the names 
 
 - `Actor(name)` has `whoCan(...abilities)`, `abilityTo(AbilityType)`, `attemptsTo(...activities)`, `answer(questionOrValue)`, `abilities()` and `dismiss()`. `whoCan` refuses a second instance of a class the actor already has, and `abilityTo` throws an `Inconclusive` that names the missing ability and its adapter. Before each `attemptsTo` and `answer`, every ability with an `initialise()` that is not yet initialised is initialised, and a `Ko` or untyped throw from it becomes a `Blocked`. `dismiss()` discards each ability at most once across all actors and swallows a throwing `discard()`.
 - `Ability` is the base class of an ability. `Ability.as(actor)` returns the actor's own instance. A subclass may declare `static adapter` (a string), `initialise()`, `isInitialised()`, `discard()` and `evidence(dir) -> Promise<string | null>`.
+- `leverContext({ epic, id })` returns the private context an ability hands to a lever that takes one, `{ epic, id, cleanups: [] }`, and `drainCleanups(ctx, from = 0)` runs the cleanups registered at or after index `from` in reverse order, each in its own try so one that throws does not stop the rest, and resolves to the new length of the list. The list is never emptied, so a later drain with that length as `from` runs only what was added since. An ability that owns such a context drains it in `discard()`.
 - `Interaction.where(description, actor => any)` makes an activity, and `Task.where(description, ...activities)` makes one that runs its activities in order and times them under its description.
 - `Question.about(description, actor => value)` makes a question, which `actor.answer` resolves.
 - `Cast.of({ [name]: (actor, { row, reg, scope }) => actor })` maps actor names to the entries that give an actor its abilities. An entry must return the actor it was given, not a promise.
@@ -71,7 +72,7 @@ The core models a scenario as actors performing activities, following the names 
 
 ## Facade functions
 
-Some names in the project's `index.mjs`, such as `mail`, `mailCount`, `mailMessage`, `stub`, `routeFault`, `stubFault`, `dbFault`, `stopFault` and `schemaFreeze`, are facades. A facade is exported only when an installed adapter drives it. A project that has no adapter for a facade does not see the name in its index at all, and the generated `PROVIDERS` map records which catalog adapters can drive each one.
+Some names in the project's `index.mjs`, such as `mail`, `mailCount`, `mailMessage`, `stub`, `routeFault`, `stubFault` and `stopFault`, are facades. A facade is exported only when an installed adapter drives it. A project that has no adapter for a facade does not see the name in its index at all, and the generated `PROVIDERS` map records which catalog adapters can drive each one.
 
 Calling a fault facade whose driver is missing throws a `Blocked` that names the adapter to add, and the command to add it with. For what a facade does, its arguments and its markers, read the api.md section of the adapter that drives it.
 

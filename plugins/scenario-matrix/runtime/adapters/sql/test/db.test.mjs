@@ -1,6 +1,8 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRows, assertScnTarget, dbPrefix, parseDbEntry, sql, one, scalar } from '../db.mjs';
+import { parseRows, assertScnTarget, dbPrefix, parseDbEntry, sql, one, scalar, QueryADatabase, Rows, OneRow, Value, Execute, PauseDatabase, FreezeSchema } from '../db.mjs';
+import { Actor, Stage, Cast, TakeNotes } from '../screenplay.mjs';
+import { Inconclusive } from '../errors.mjs';
 import * as dbModule from '../db.mjs';
 import * as dockerAdapter from '../adapter-docker.mjs';
 import * as sqlAdapter from '../adapter-sql.mjs';
@@ -223,4 +225,90 @@ test('sql() runs through the pooled runner by default, so consecutive queries sh
   assert.deepEqual(await sql(reg, 'scn_app', 'id\n1'), [{ id: '1' }]);
   assert.deepEqual(await sql(reg, 'scn_app', 'id\n2'), [{ id: '2' }]);
   assert.deepEqual(readFileSync(log, 'utf8').split('\n').filter(Boolean), ['exec -i app_db sh']);
+});
+
+// --- the QueryADatabase ability ---------------------------------------------
+
+const FAULT_FLAG = 'SCN_ALLOW_CONTAINER_FAULT';
+const dbActor = (reg = { epic: 'E1', dbTarget: target }, row = { id: 'R-01' }) => new Actor('Ann').whoCan(QueryADatabase.using({ reg, row, scope: null }));
+
+test('Rows, OneRow and Value answer through the actor with the guard intact', async () => {
+  const reached = [];
+  const run = async (args, stdin) => { reached.push(stdin); return 'id\n7\n'; };
+  const ann = dbActor();
+  assert.deepEqual(await ann.answer(Rows.from('scn_app', 'SELECT id', { run })), [{ id: '7' }]);
+  assert.deepEqual(await ann.answer(OneRow.from('scn_app', 'SELECT id', { run })), { id: '7' });
+  assert.equal(await ann.answer(Value.from('scn_app', 'SELECT id', { run })), '7');
+  await ann.attemptsTo(Execute.statement('scn_app', 'UPDATE t SET a = 1', { run }));
+  assert.equal(reached.length, 4);
+  reached.length = 0;
+  const refused = e => e instanceof Blocked && /refusing non-scn_ target: ambient_app/.test(e.message);
+  await assert.rejects(() => ann.answer(Rows.from('ambient_app', 'SELECT 1', { run })), refused);
+  await assert.rejects(() => ann.answer(OneRow.from('ambient_app', 'SELECT 1', { run })), refused);
+  await assert.rejects(() => ann.answer(Value.from('ambient_app', 'SELECT 1', { run })), refused);
+  await assert.rejects(() => ann.attemptsTo(Execute.statement('ambient_app', 'SELECT 1', { run })), refused);
+  assert.deepEqual(reached, []);
+});
+
+test('OneRow keeps the Ko for more than one row', async () => {
+  await assert.rejects(() => dbActor().answer(OneRow.from('scn_app', 'q', { run: async () => 'id\n1\n2\n' })), e => e instanceof Ko);
+});
+
+test('PauseDatabase and FreezeSchema restore on discard, in reverse order', async () => {
+  process.env[FAULT_FLAG] = '1';
+  const events = [];
+  restoreExt();
+  const freezer = { name: 'freezer', drivers: { schemaFreeze: async (reg, schema, opts) => {
+    events.push(`freeze ${schema} ${opts.tag}`);
+    return { restore: async () => { events.push('thaw'); } };
+  } } };
+  restoreExt = __setForTest({ adapters: { docker: dockerAdapter, sql: sqlAdapter, freezer }, providers: {}, hooks: {}, config: {} });
+  const reg = { epic: 'E1', raw: { fault_containers: { 'app-queue': {} } }, dbTarget: target };
+  const run = async (args) => { events.push(args.join(' ')); return ''; };
+  const ann = dbActor(reg);
+  try {
+    await ann.attemptsTo(PauseDatabase.container('app-queue', { run, unpauseSync() {} }), FreezeSchema.named('scn_app', { tag: 'x' }));
+    assert.deepEqual(events, ['pause app-queue', 'freeze scn_app x']);
+    await ann.dismiss();
+    assert.deepEqual(events, ['pause app-queue', 'freeze scn_app x', 'thaw', 'unpause app-queue']);
+  } finally {
+    delete process.env[FAULT_FLAG];
+  }
+});
+
+test('discard restores through a throwing cleanup and a second dismiss restores nothing twice', async () => {
+  const ability = QueryADatabase.using({ reg: { epic: 'E1' }, row: { id: 'R-01' }, scope: null });
+  const ann = new Actor('Ann').whoCan(ability);
+  const ran = [];
+  ability.cleanups.push(() => ran.push('a'), () => { throw new Error('boom'); });
+  await ann.dismiss();
+  await ann.dismiss();
+  assert.deepEqual(ran, ['a']);
+});
+
+test('FreezeSchema is Blocked when no installed adapter drives it', async () => {
+  await assert.rejects(() => dbActor().attemptsTo(FreezeSchema.named('scn_app')), e => e instanceof Blocked);
+});
+
+test('an actor without QueryADatabase cannot ask Rows', async () => {
+  await assert.rejects(() => new Actor('Bob').answer(Rows.from('scn_app', 'q')),
+    e => e instanceof Inconclusive && /Bob cannot QueryADatabase \(the sql adapter\)/.test(e.message));
+});
+
+test('every actor gets QueryADatabase from the stage when sql is installed', async () => {
+  const reg = { epic: 'E1', dbTarget: target };
+  const stage = new Stage({
+    row: { id: 'R-01' },
+    reg,
+    cast: Cast.of({ Ann: a => a, Bob: a => a }),
+    scopeOf: () => null,
+    environment: [{ fn: sqlAdapter.environment, adapter: 'sql' }],
+    coreAbilities: () => [TakeNotes.usingAnEmptyNotepad()],
+  });
+  const ann = stage.actorCalled('Ann');
+  const bob = stage.actorCalled('Bob');
+  assert.ok(QueryADatabase.as(ann) instanceof QueryADatabase);
+  assert.equal(QueryADatabase.as(ann), QueryADatabase.as(bob), 'one instance per scope');
+  assert.deepEqual(await ann.answer(Value.from('scn_app', 'q', { run: async () => 'n\n3\n' })), '3');
+  await stage.dismiss();
 });

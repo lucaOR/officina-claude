@@ -4,7 +4,7 @@ import { lintScript, CORE_RULES } from '../lint.mjs';
 import * as mysqlAdapter from '../adapter-mysql.mjs';
 
 const HEAD = '#!/usr/bin/env node\n// scenario: B-06 compiled_from: abc123abc123\n';
-const GOOD = `${HEAD}import { scenario, sql } from '../../_lib/index.mjs';\nawait scenario('B-06', async () => { await sql(reg, 'scn_app', 'SELECT 1'); });\n`;
+const GOOD = `${HEAD}import { scenario, Rows } from '../../_lib/index.mjs';\nawait scenario('B-06', async ({ actorCalled }) => { await actorCalled('Ann').answer(Rows.from('scn_app', 'SELECT 1')); });\n`;
 const lint = source => lintScript(source, { id: 'B-06', hash: 'abc123abc123', rules: [...CORE_RULES, ...mysqlAdapter.lint] });
 
 test('the adapter contributes one mysql-cli rule', () => {
