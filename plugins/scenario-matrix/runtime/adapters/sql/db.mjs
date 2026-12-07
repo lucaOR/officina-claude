@@ -172,14 +172,10 @@ export class QueryADatabase extends Ability {
   constructor(reg, row, scope = null) {
     super();
     this.#reg = reg;
-    this.scope = scope;
     this.#ctx = leverContext({ epic: reg?.epic, id: row?.id });
   }
 
   get reg() { return this.#reg; }
-
-  // The context a lever that takes one receives. Its cleanups are what discard() runs.
-  get ctx() { return this.#ctx; }
 
   get cleanups() { return this.#ctx.cleanups; }
 

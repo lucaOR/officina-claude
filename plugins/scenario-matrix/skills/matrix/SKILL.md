@@ -51,7 +51,7 @@ down, the scenario gets `expected: OPEN` rather than a guess.
 | `${CLAUDE_SKILL_DIR}/reference/schema.md` | the matrix schema, field rules, state ops and artifacts | before `build`, `add`, `update` and `compile`, and whenever a field's meaning is in question |
 | `${CLAUDE_SKILL_DIR}/reference/compile.md` | the compile procedure, and the ops with no lever yet | before `compile` |
 | `.claude/scenarios/_lib/harness-api.md` | every name a compiled script may import: the core page, one page per installed adapter (its ability, its activities and raw levers, its registry keys, hooks, the setup rehearsal a database adapter contributes, and its `Verify:` lines), then the project's tasks and questions | before `build` and `compile` |
-| `.claude/scenarios/_lib/project-api.md` | the project's own levers, and what the project declares beyond the schema | before `build` and `compile` |
+| `.claude/scenarios/_lib/project-api.md` | the project's tasks, questions and cast, and what the project declares beyond the schema | before `build` and `compile` |
 | `.claude/scenarios/_lib/scenarios.config.json` | `dbPrefix` (in the database adapter's block under `adapters`), `intent_sources`, and the `check` lists the self-check reads | before `build` |
 
 The schema in this skill documents what the core self-check knows. Everything
