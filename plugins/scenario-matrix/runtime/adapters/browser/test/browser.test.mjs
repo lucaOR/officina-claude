@@ -290,7 +290,7 @@ test('two actors the cast gives BrowseTheWeb to get distinct browser sessions, e
         const session = { page: { screenshot: async () => {} }, closed: 0 };
         sessions.push(session);
         return {
-          newContext: async () => ({ newPage: async () => session.page }),
+          newContext: async () => ({ newPage: async () => session.page, route: async () => {} }),
           close: async () => { session.closed++; },
         };
       },
