@@ -107,7 +107,7 @@ test('a Ko throw exits 1, captures evidence, and prints one JSON line', () => {
 test('an Inconclusive throw exits 2 and captures no evidence', () => {
   const { code, out } = runProbe(`
     import { scenario, inconclusive } from '${SCENARIO_URL}';
-    ${camera("throw new Error('should-not-be-called');")}
+    ${camera("return 'should-not-be-called';")}
     await scenario('X-02', async ctx => { ctx.actorCalled('cam'); inconclusive('subjective UX'); }, {
       epic: 'probe', registry: () => ({ row: () => ({}) }),
     });
@@ -140,12 +140,16 @@ test('a Blocked throw exits 4 and still captures evidence', () => {
 
 // The other two non-OK outcomes deliberately do NOT capture: neither reached
 // the environment in a state worth photographing, and a screenshot of a page
-// that was never driven is noise in the run directory.
+// that was never driven is noise in the run directory. A STALE row stops at the
+// gate, before any actor exists, so no actor's ability can be asked; the probe
+// instead installs an adapter evidence contribution that prints a marker, which
+// would show up in the output if the wrapper attempted any capture.
 test('STALE captures no evidence', () => {
   const { code, out } = runProbe(`
     import { scenario } from '${SCENARIO_URL}';
-    ${camera("throw new Error('should-not-be-called');")}
-    await scenario('X-15', async ctx => { ctx.actorCalled('cam'); }, {
+    import { __setForTest } from '${EXT_URL}';
+    __setForTest({ adapters: { spy: { evidence: () => console.log('evidence-attempted') } }, providers: {} });
+    await scenario('X-15', async () => {}, {
       epic: 'probe',
       compiledFrom: 'deadbeefdead',
       registry: () => ({ row: () => ({ id: 'X-15' }) }),
@@ -155,6 +159,7 @@ test('STALE captures no evidence', () => {
   assert.equal(code, 3);
   assert.equal(last.result, 'STALE');
   assert.equal('evidence' in last, false);
+  assert.equal(out.includes('evidence-attempted'), false);
 });
 
 test('a plain unexpected Error (not one of the three throwables) still exits 1 as KO, never a silent pass', () => {
