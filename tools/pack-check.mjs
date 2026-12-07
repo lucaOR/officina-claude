@@ -23,7 +23,8 @@ export const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 
 // The file paths npm would put in the tarball of the package in `dir`.
 export function pack(dir) {
-  const r = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: dir, encoding: 'utf8' });
+  // On Windows npm is npm.cmd, which Node starts only through a shell.
+  const r = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: dir, encoding: 'utf8', shell: process.platform === 'win32' });
   if (r.status !== 0) throw new Error(`npm pack failed in ${dir}: ${r.stderr.trim()}`);
   // npm may print notices around the JSON; the array starts at a line beginning with "[".
   const start = r.stdout.search(/^\[/m);

@@ -10,10 +10,13 @@ unset KNOWLEDGE_LOCAL_DIR
 run_tmp=$(mktemp -d "${TMPDIR:-/tmp}/officina-test.XXXXXX")
 trap 'rm -rf "$run_tmp"' EXIT
 export TMPDIR=$run_tmp
+# PYTHON picks the interpreter: on Windows `python3` is often the Microsoft Store alias, so CI
+# passes PYTHON=python there.
+py=${PYTHON:-python3}
 fail=0
 while IFS= read -r t; do
   dir=$(dirname "$t"); file=$(basename "$t")
-  if out=$(cd "$dir" && python3 -m unittest "${file%.py}" 2>&1); then
+  if out=$(cd "$dir" && "$py" -m unittest "${file%.py}" 2>&1); then
     printf 'ok    %s  (%s)\n' "$t" "$(grep -oE 'Ran [0-9]+ tests?' <<<"$out")"
   else
     printf 'FAIL  %s\n%s\n' "$t" "$out"; fail=1
