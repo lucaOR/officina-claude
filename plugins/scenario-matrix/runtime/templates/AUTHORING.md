@@ -22,7 +22,7 @@ The two policies pull in opposite directions on purpose. The first says to corre
 
 Authoring reads the product's source and writes one file. Keep it offline on purpose: a script written while watching a run tends to encode what the run printed instead of what the row claims, which is exactly what section 0 forbids.
 
-Read the row first with `node _lib/query.mjs <epic> <id>`. Then start from an existing compiled script with the same `reach`, because each reach has a settled shape that is easier to copy than to rederive. Every script has the same outline: it gets its actor with `actorCalled(row.actor)`, does its preconditions inside `arrange`, and then has the actor attempt the behaviour and `Ensure` the outcome. When the row's `actor` is missing from the cast, the project writes the cast entry first.
+Read the row first with `node _lib/query.mjs <epic> <id>`. Then start from an existing compiled script with the same `reach`, because each reach has a settled shape that is easier to copy than to rederive. Every script has the same outline: it gets its actor by calling `actorCalled` with the row's `actor` as a quoted literal, for example `actorCalled('admin')` (the lint rule refuses a variable there), does its preconditions inside `arrange`, and then has the actor attempt the behaviour and `Ensure` the outcome. When the row's `actor` is missing from the cast, the project writes the cast entry first.
 
 Before writing asserts, re-check the row's own verdict. A row classified as compilable by reading alone can turn out to need a lever that does not exist. Section 6 covers what to do then.
 

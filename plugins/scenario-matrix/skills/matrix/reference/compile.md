@@ -25,7 +25,8 @@ yet).
 ## The shape of a compiled script
 
 A compiled script is a Screenplay. It gets its actor with
-`actorCalled(row.actor)`, wraps every precondition in `arrange`, and then
+`actorCalled` and the row's `actor` as a quoted literal, for example
+`actorCalled('admin')`, wraps every precondition in `arrange`, and then
 lets the actor attempt the behaviour and check the outcome. It imports only
 three kinds of name from `_lib/index.mjs`: the Screenplay names
 (`scenario`, `Ensure`, `equals` and the rest of the core page), the
@@ -134,9 +135,11 @@ The route is one of two:
 3. Read the row plus the code under test; resolve endpoints and selectors.
 4. Write `_scripts/<epic>/<id>.mjs` in the shape above, importing from
    `_lib/index.mjs` and nothing else, with asserts derived from `expected`.
-   Get the actor with `actorCalled(row.actor)`, which is the name the row's
-   `actor` field gives; a row without an `actor` still names the actor that
-   acts in its script, and the cast must list that name. `index.mjs` is the
+   Get the actor with `actorCalled('<actor>')`, writing the name the row's
+   `actor` field gives as a quoted literal, never as a variable such as
+   `row.actor`, because the lint rule looks for the literal. A row without an
+   `actor` has no name to hold the script to, but the actor that acts in its
+   script is still named as a quoted literal, and the cast must list that name. `index.mjs` is the
    single import surface (a host/container rename then stays a one-file
    edit), and `lint.mjs` does enforce that specifier rule: any import under
    `_lib/` whose tail is not `index.mjs` fails the lint. That rule is
