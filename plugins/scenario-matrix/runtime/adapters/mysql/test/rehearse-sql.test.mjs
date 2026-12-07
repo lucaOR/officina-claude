@@ -47,7 +47,7 @@ test('cloneName keeps the prefix', () => {
   assert.equal(cloneName('scn_app'), 'scn_rh_app');
   assert.equal(cloneName('plain'), 'scn_rh_plain', 'a name without the prefix gets the whole clone prefix');
   restoreExt();
-  restoreExt = __setForTest({ config: { dbPrefix: 'qa_' } });
+  restoreExt = __setForTest({ config: { adapters: { sql: { dbPrefix: 'qa_' } } } });
   assert.equal(cloneName('qa_app'), 'qa_rh_app');
 });
 

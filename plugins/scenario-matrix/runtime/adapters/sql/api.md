@@ -45,7 +45,7 @@ steps:
   - mutate: { db: { target: scn_app, sql: "UPDATE account SET disabled = 1 WHERE email = 'a@example.test'" } }
 ```
 
-`target` must start with `dbPrefix`, and the matrix self-check refuses any other. A dialect adapter's setup rehearsal, when it has one, runs these statements against the real schema.
+`target` must start with `dbPrefix`, and the matrix self-check refuses any other. The adapter also owns the `seed` artifact kind: a seed artifact must name a `target` that starts with `dbPrefix`, and a matrix with any db target needs a top-level `infra` block with `provisioning`, `teardown` and `baseline_restore`. A dialect adapter's setup rehearsal, when it has one, runs these statements against the real schema.
 
 ### Levers
 
@@ -64,12 +64,11 @@ A dialect adapter provides `drivers['sql.<dialect>']` as `{ clients: RegExp, arg
 ### Configuration
 
 ```json
-{ "adapters": { "sql": { "ambientDbPrefixes": ["local", "shared"] } } }
+{ "adapters": { "sql": { "dbPrefix": "scn_", "ambientDbPrefixes": ["local", "shared"] } } }
 ```
 
+- `dbPrefix`: the prefix every database a scenario reaches must start with. Default: `scn_`. A blank or non-string value is Blocked when the prefix is read, because an empty prefix matches every name and would turn off every guard. Every adapter that checks a database name reads this same value, so the one setting holds for all of them. A top-level `dbPrefix` left over from 0.2.x is refused at config load, with this key named as its new home.
 - `ambientDbPrefixes`: the words that begin an ambient database name. Default: `["local"]`. An empty list turns the `ambient-db` rule off.
-
-The database prefix itself is the top-level `dbPrefix`.
 
 ### Other contributions
 

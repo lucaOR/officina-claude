@@ -13,7 +13,8 @@
 import { spawnSync } from 'node:child_process';
 import { dockerRun } from './docker.mjs';
 import { Blocked } from './errors.mjs';
-import { adapterConfig, config, fill } from './config.mjs';
+import { adapterConfig, fill } from './config.mjs';
+import { dbPrefix } from './db.mjs';
 import { hook, tenantOf } from './ext.mjs';
 import { armRecovery, defaultReraiseSignal } from './adapter-docker.mjs';
 import { timed } from './timing.mjs';
@@ -81,7 +82,7 @@ export const SCN_GUARD_MARKER = 'refusing non-scn_ database';
 //   - If the framework ever drops beforeExecuting() or ConnectionEstablished, the preamble fails
 //     closed at boot rather than running unguarded: see the class_exists/method_exists refusal.
 function guardPreamble() {
-  const prefix = phpSingleQuoted(config().dbPrefix);
+  const prefix = phpSingleQuoted(dbPrefix());
   return `$__scnGuard = function ($__scnQuery, $__scnBindings, $__scnConnection) {
     $__scnDb = (string) $__scnConnection->getDatabaseName();
     if (strpos($__scnDb, '${prefix}') !== 0) {
@@ -152,7 +153,7 @@ export function parseWriteTargets(out) {
 }
 
 export function assertPrefixedTargets(service, targets) {
-  const prefix = config().dbPrefix;
+  const prefix = dbPrefix();
   const bad = targets.filter(db => !String(db).startsWith(prefix));
   if (bad.length === 0) return targets;
   throw new Blocked(

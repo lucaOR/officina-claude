@@ -23,7 +23,7 @@ function install({ hooks = {}, laravel = {}, config = {} } = {}) {
   restoreExt?.();
   restoreExt = __setForTest({
     adapters: {}, providers: {}, hooks,
-    config: { ...config, adapters: { laravel: { execWrapper: [], workerUser: null, ...laravel } } },
+    config: { ...config, adapters: { ...config.adapters, laravel: { execWrapper: [], workerUser: null, ...laravel } } },
   });
 }
 beforeEach(() => install());
@@ -83,8 +83,13 @@ test('every tinker body is wrapped in the connection guard', () => {
 });
 
 test('the guard asserts the configured prefix, not a fixed one', () => {
-  install({ config: { dbPrefix: "it's_" } });
+  install({ config: { adapters: { sql: { dbPrefix: "it's_" } } } });
   assert.match(tinkerScript('echo 1;'), /strpos\(\$__scnDb, 'it\\'s_'\) !== 0/);
+});
+
+test('the guard preamble uses scn_ when the config has no adapters.sql block', () => {
+  install({ config: { adapters: {} } });
+  assert.match(tinkerScript('echo 1;'), /strpos\(\$__scnDb, 'scn_'\) !== 0/);
 });
 
 test('the guard FAILS CLOSED if the framework has no hook to arm it with', () => {
@@ -164,7 +169,7 @@ test('assertPrefixedTargets passes an all-prefixed list and an empty one', () =>
 });
 
 test('assertPrefixedTargets follows the configured prefix', () => {
-  install({ config: { dbPrefix: 'rehearsal_' } });
+  install({ config: { adapters: { sql: { dbPrefix: 'rehearsal_' } } } });
   assert.deepEqual(assertPrefixedTargets('api', ['rehearsal_a']), ['rehearsal_a']);
   assert.throws(() => assertPrefixedTargets('api', ['scn_a']), err => err instanceof Blocked);
 });

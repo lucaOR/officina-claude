@@ -8,7 +8,6 @@ import { LIB, REPO } from './paths.mjs';
 
 export const DEFAULTS = Object.freeze({
   version: 1,
-  dbPrefix: 'scn_',
   tenantKey: null,
   runsDir: 'docs/scenario-runs',
   compileHint: '/scenario-matrix:matrix {epic} compile {id}',
@@ -23,7 +22,7 @@ export const DEFAULTS = Object.freeze({
   },
   reset: { baseline: null },
   selftest: { defaultEpic: null },
-  check: { artifactKinds: ['seed'], forbiddenArtifactPaths: [], reaches: [] },
+  check: { artifactKinds: [], forbiddenArtifactPaths: [], reaches: [] },
   adapters: {},
 });
 
@@ -44,6 +43,7 @@ function merge(base, over) {
 // removed. A config that sets one is refused, because ignoring it would change behaviour silently.
 const LEFTOVERS = Object.freeze({
   'check.noIdentityRecipes': null,
+  dbPrefix: 'adapters.sql.dbPrefix',
 });
 
 function leftover(cfg, where) {
@@ -56,13 +56,8 @@ function leftover(cfg, where) {
   }
 }
 
-// An empty prefix matches every database name, so it would turn off every prefix guard at once,
-// in the core and in every adapter. It is refused instead.
 function checked(cfg, where) {
   leftover(cfg, where);
-  if (typeof cfg.dbPrefix !== 'string' || cfg.dbPrefix.trim() === '') {
-    throw new Blocked(`${where}: dbPrefix must be a non-empty string, got ${JSON.stringify(cfg.dbPrefix)}; it is what keeps every guard on the scenario databases`);
-  }
   return cfg;
 }
 

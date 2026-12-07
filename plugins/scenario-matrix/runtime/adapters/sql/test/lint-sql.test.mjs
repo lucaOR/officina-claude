@@ -52,7 +52,7 @@ test('the problem names its own line', () => {
 
 test('the message names the configured database prefix', () => {
   restoreExt();
-  install({ dbPrefix: 'qa_', adapters: { sql: { ambientDbPrefixes: ['local'] } } });
+  install({ adapters: { sql: { dbPrefix: 'qa_', ambientDbPrefixes: ['local'] } } });
   assert.match(lint(`${GOOD}\nconst x = 'local_app';\nconsole.log(x);\n`).join(), /reaches qa_\* databases only/);
 });
 
@@ -130,7 +130,7 @@ test('a prefixed literal as the schemaFreeze() target is not flagged', () => {
 
 test('the literal prefix comes from the config', () => {
   restoreExt();
-  install({ dbPrefix: 'qa_' });
+  install({ adapters: { sql: { dbPrefix: 'qa_' } } });
   const good = GOOD.replace('scn_app', 'qa_app');
   assert.deepEqual(lint(good), []);
   assert.match(lint(`${good}\nconst cmd = 'qa_app';\nconsole.log(cmd);\n`).join(), /1 qa_ literal\(s\) outside/);

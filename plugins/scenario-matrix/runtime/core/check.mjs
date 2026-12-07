@@ -78,7 +78,6 @@ export function checkMatrix(data, { path } = {}) {
   const out = [];
   if (!isMap(data)) return ['matrix must be a mapping'];
   const cfg = config();
-  const prefix = cfg.dbPrefix;
   const epic = data.epic;
   if (!(isStr(epic) && epic)) out.push('missing epic');
 
@@ -111,9 +110,6 @@ export function checkMatrix(data, { path } = {}) {
         out.push(`${where}: artifact source not found in store: _artifacts/${epic}/${s}`);
       }
     }
-    if (kind === 'seed' && !(isStr(art.target) && art.target.startsWith(prefix))) {
-      out.push(`${where}: seed artifact target must match ^${prefix} (got ${repr(art.target)})`);
-    }
   }
 
   const infra = isMap(data.infra) ? data.infra : null;
@@ -127,7 +123,6 @@ export function checkMatrix(data, { path } = {}) {
 
   const rowFields = Object.entries(hookValue('check.rowFields', {}));
   const seen = new Set();
-  let sawDbTarget = false;
   for (const s of Array.isArray(data.scenarios) ? data.scenarios : []) {
     if (!isMap(s)) { out.push(`scenario ${repr(s)} must be a map`); continue; }
     const sid = present(s, 'id') ? s.id : '?';
@@ -146,20 +141,10 @@ export function checkMatrix(data, { path } = {}) {
     if (s.expected === 'OPEN' && s.status !== 'open') out.push(`${sid}: expected OPEN must pair with status open`);
 
     for (const op of (s.setup || [])) {
-      const target = orMap(orMap(op).db).target;
-      if (target) {
-        sawDbTarget = true;
-        if (!(isStr(target) && target.startsWith(prefix))) out.push(`${sid}: unsafe db target ${target}`);
-      }
       if (orMap(op).artifact) checkArtifact(`${sid} setup`, op.artifact);
     }
     for (const step of (s.steps || [])) {
       const mutate = orMap(orMap(step).mutate);
-      const target = orMap(mutate.db).target;
-      if (target) {
-        sawDbTarget = true;
-        if (!(isStr(target) && target.startsWith(prefix))) out.push(`${sid}: unsafe mutate target ${target}`);
-      }
       if (mutate.artifact) checkArtifact(`${sid} mutate`, mutate.artifact);
     }
     for (const [field, fn] of rowFields) {
@@ -169,15 +154,6 @@ export function checkMatrix(data, { path } = {}) {
     }
   }
 
-  if (sawDbTarget) {
-    if (!infra) {
-      out.push(`matrix uses ${prefix}* db ops but has no top-level infra block`);
-    } else {
-      for (const k of ['provisioning', 'teardown', 'baseline_restore']) {
-        if (!infra[k] || (typeof infra[k] === 'object' && !Object.keys(infra[k]).length)) out.push(`infra.${k} missing/empty`);
-      }
-    }
-  }
   // What the matrix means for an op is the adapter's to say; each installed adapter reports its own.
   for (const { value } of contributions('check')) out.push(...(value.ops?.(data) ?? []));
   return out;

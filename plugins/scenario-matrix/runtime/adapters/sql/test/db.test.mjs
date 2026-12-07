@@ -1,6 +1,6 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRows, assertScnTarget, parseDbEntry, sql, one, scalar } from '../db.mjs';
+import { parseRows, assertScnTarget, dbPrefix, parseDbEntry, sql, one, scalar } from '../db.mjs';
 import * as dbModule from '../db.mjs';
 import * as dockerAdapter from '../adapter-docker.mjs';
 import * as sqlAdapter from '../adapter-sql.mjs';
@@ -82,9 +82,26 @@ test('assertScnTarget refuses a real dev database', () => {
 
 test('assertScnTarget takes the prefix from the config', () => {
   restoreExt();
-  install({ dbPrefix: 'qa_' });
+  install({ adapters: { sql: { dbPrefix: 'qa_' } } });
   assert.throws(() => assertScnTarget('scn_app'), /refusing non-qa_ target/);
   assert.equal(assertScnTarget('qa_app'), 'qa_app');
+});
+
+test('dbPrefix defaults to scn_ and reads adapters.sql.dbPrefix', () => {
+  assert.equal(dbPrefix(), 'scn_');
+  restoreExt();
+  install({ adapters: { sql: { dbPrefix: 'qa_' } } });
+  assert.equal(dbPrefix(), 'qa_');
+});
+
+test('an empty or non-string adapters.sql.dbPrefix is Blocked when the prefix is read', () => {
+  for (const bad of ['', '   ', null, 7]) {
+    restoreExt();
+    install({ adapters: { sql: { dbPrefix: bad } } });
+    const expected = `adapters.sql.dbPrefix must be a non-empty string, got ${JSON.stringify(bad)}; it is what keeps every guard on the scenario databases`;
+    assert.throws(() => dbPrefix(), err => err instanceof Blocked && err.message === expected, JSON.stringify(bad));
+    assert.throws(() => assertScnTarget('scn_app'), Blocked);
+  }
 });
 
 test('db.mjs re-exports dockerRun from the docker adapter', () => {

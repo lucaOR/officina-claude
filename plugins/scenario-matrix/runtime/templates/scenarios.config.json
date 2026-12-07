@@ -1,6 +1,5 @@
 {
   "version": 1,
-  "dbPrefix": "scn_",
   "tenantKey": null,
   "runsDir": "docs/scenario-runs",
   "compileHint": "/scenario-matrix:matrix {epic} compile {id}",

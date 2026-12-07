@@ -4,12 +4,24 @@
 // The SQL goes over stdin and never through `-e '<sql>'` plus `sh -c`, because that form silently
 // swallows everything after a `--` comment.
 import { Blocked, Ko } from './errors.mjs';
-import { config } from './config.mjs';
+import { adapterConfig } from './config.mjs';
 import { adapters, driver } from './ext.mjs';
 import { dockerExecPooled } from './docker.mjs';
 import { timed } from './timing.mjs';
 
 export { dockerRun } from './docker.mjs';
+
+// An empty prefix matches every database name, so it would turn off every prefix guard at once.
+// It is refused when it is read, and every reader goes through here, so no path can use a blank one.
+export function dbPrefix() {
+  const configured = adapterConfig('sql').dbPrefix;
+  // Only an absent key defaults. A null is a stated value, and it is refused like any other non-string.
+  const value = configured === undefined ? 'scn_' : configured;
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new Blocked(`adapters.sql.dbPrefix must be a non-empty string, got ${JSON.stringify(value)}; it is what keeps every guard on the scenario databases`);
+  }
+  return value;
+}
 
 // Blocked, not a plain Error: this guard REFUSING is the guard succeeding, and an untyped throw is
 // reported as a product KO. What a refusal means is "this scenario asked for a target outside the
@@ -23,7 +35,7 @@ export { dockerRun } from './docker.mjs';
 // case is this adapter's `ambient-db` lint rule, which refuses an ambient database name anywhere
 // in a compiled script.
 export function assertScnTarget(db) {
-  const prefix = config().dbPrefix;
+  const prefix = dbPrefix();
   if (!String(db).startsWith(prefix)) throw new Blocked(`refusing non-${prefix} target: ${db}`);
   return db;
 }

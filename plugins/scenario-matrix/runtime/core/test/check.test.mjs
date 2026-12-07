@@ -31,7 +31,10 @@ function withExt(o, fn) {
   const restore = __setForTest({ hooks: {}, adapters: {}, config: {}, ...o });
   try { return fn(); } finally { restore(); }
 }
-const problems = (data, o = {}, path = FIXTURE) => withExt(o, () => checkMatrix(data, { path }));
+// Artifact kind 'dump' stands in for a kind an adapter would declare, so the structure checks run on their own.
+const problems = (data, o = {}, path = FIXTURE) => withExt(
+  { ...o, config: { ...o.config, check: { artifactKinds: ['dump'], ...o.config?.check } } },
+  () => checkMatrix(data, { path }));
 
 // A scratch directory holding the matrix file's neighbour store, for artifact cases.
 function withStore(files, fn) {
@@ -99,19 +102,13 @@ test('expected OPEN with a status other than open fails', () => {
   assert.deepEqual(problems(d), ['A-02: expected OPEN must pair with status open']);
 });
 
-test('a db target without the prefix fails, with the configured prefix', () => {
+test('the core check accepts any db target when no adapter validates db ops', () => {
   const d = valid();
   d.scenarios[0].setup[0].db.target = 'main';
-  assert.deepEqual(problems(d), ['A-01: unsafe db target main']);
-  d.scenarios[0].setup[0].db.target = 'x_main';
-  assert.deepEqual(problems(d, { config: { dbPrefix: 'x_' } }), []);
-  assert.deepEqual(problems(d), ['A-01: unsafe db target x_main']);
-});
-
-test('a mutate db target without the prefix fails', () => {
-  const d = valid();
-  d.scenarios[0].steps = [{ mutate: { db: { target: 'main' } } }];
-  assert.deepEqual(problems(d), ['A-01: unsafe mutate target main']);
+  d.scenarios[0].steps = [{ mutate: { db: { target: 'other' } } }];
+  assert.deepEqual(problems(d), []);
+  delete d.infra;
+  assert.deepEqual(problems(d), []);
 });
 
 test('an unknown artifact kind fails, and adapters and config add kinds', () => {
@@ -119,13 +116,13 @@ test('an unknown artifact kind fails, and adapters and config add kinds', () => 
   withStore(['g.dat'], path => {
     assert.deepEqual(problems(withArtifact(art), {}, path), ["A-01 setup: unknown artifact kind 'graph'"]);
     assert.deepEqual(problems(withArtifact(art), { adapters: { demo: { artifactKinds: ['graph'] } } }, path), []);
-    assert.deepEqual(problems(withArtifact(art), { config: { check: { artifactKinds: ['seed', 'graph'] } } }, path), []);
+    assert.deepEqual(problems(withArtifact(art), { config: { check: { artifactKinds: ['dump', 'graph'] } } }, path), []);
   });
 });
 
 test('an artifact source outside the store fails', () => {
   withStore([], path => {
-    const run = source => problems(withArtifact({ kind: 'seed', source, target: 'scn_x' }, 'infra'), {}, path);
+    const run = source => problems(withArtifact({ kind: 'dump', source, target: 'scn_x' }, 'infra'), {}, path);
     assert.match(run('/etc/x').join('\n'), /^infra\.artifacts: artifact source must be relative, inside the store: '\/etc\/x'/);
     assert.match(run('../x').join(), /must be relative, inside the store: '\.\.\/x'/);
     assert.deepEqual(run('s.dat'), ['infra.artifacts: artifact source not found in store: _artifacts/neutral/s.dat']);
@@ -133,27 +130,17 @@ test('an artifact source outside the store fails', () => {
 });
 
 test('an artifact without a source fails and skips its path checks', () => {
-  assert.deepEqual(problems(withArtifact({ kind: 'seed', target: 'scn_x' })), ['A-01 setup: artifact missing source']);
+  assert.deepEqual(problems(withArtifact({ kind: 'dump', target: 'scn_x' })), ['A-01 setup: artifact missing source']);
 });
 
 test('an artifact source on a forbidden path fails', () => {
   withStore(['conf/live/s.dat', 'a/conf/live/s.dat', 'confx/s.dat'], path => {
     const o = { config: { check: { forbiddenArtifactPaths: ['conf/live/'] } } };
-    assert.deepEqual(problems(withArtifact({ kind: 'seed', source: 'conf/live/s.dat', target: 'scn_x' }), o, path),
+    assert.deepEqual(problems(withArtifact({ kind: 'dump', source: 'conf/live/s.dat', target: 'scn_x' }), o, path),
       ["A-01 setup: artifact source points at product config: 'conf/live/s.dat'"]);
-    const nested = withArtifact({ kind: 'seed', source: 'a/conf/live/s.dat', target: 'scn_x' });
+    const nested = withArtifact({ kind: 'dump', source: 'a/conf/live/s.dat', target: 'scn_x' });
     assert.match(problems(nested, o, path).join(), /points at product config/);
-    assert.deepEqual(problems(withArtifact({ kind: 'seed', source: 'confx/s.dat', target: 'scn_x' }), o, path), []);
-  });
-});
-
-test('a seed artifact target without the prefix fails', () => {
-  withStore(['s.dat'], path => {
-    assert.deepEqual(problems(withArtifact({ kind: 'seed', source: 's.dat', target: 'main' }), {}, path),
-      ["A-01 setup: seed artifact target must match ^scn_ (got 'main')"]);
-    assert.deepEqual(problems(withArtifact({ kind: 'seed', source: 's.dat' }), {}, path),
-      ['A-01 setup: seed artifact target must match ^scn_ (got None)']);
-    assert.deepEqual(problems(withArtifact({ kind: 'seed', source: 's.dat', target: 'scn_x' }), {}, path), []);
+    assert.deepEqual(problems(withArtifact({ kind: 'dump', source: 'confx/s.dat', target: 'scn_x' }), o, path), []);
   });
 });
 
@@ -161,18 +148,6 @@ test('hosts must be a map of alias to string', () => {
   const d = valid();
   d.infra.env_registry.hosts = { app: 3 };
   assert.deepEqual(problems(d), ['env_registry.hosts must be a map of alias -> string']);
-});
-
-test('prefixed db ops need infra provisioning, teardown and baseline_restore', () => {
-  const d = valid();
-  delete d.infra.provisioning;
-  delete d.infra.teardown;
-  delete d.infra.baseline_restore;
-  assert.deepEqual(problems(d), [
-    'infra.provisioning missing/empty', 'infra.teardown missing/empty', 'infra.baseline_restore missing/empty',
-  ]);
-  delete d.infra;
-  assert.deepEqual(problems(d), ['matrix uses scn_* db ops but has no top-level infra block']);
 });
 
 test('a perimeter that is not lists fails', () => {

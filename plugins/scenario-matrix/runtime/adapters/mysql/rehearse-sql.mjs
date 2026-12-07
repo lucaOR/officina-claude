@@ -30,10 +30,9 @@
 //
 // Usage: rehearse-sql.mjs <matrix.yaml> [--family F] [--mutates]
 // Exit 0 = all green, 1 = at least one scenario failed (details printed), 2 = no db map in the matrix.
-import { config } from './config.mjs';
 import { isMain } from './paths.mjs';
 import { readMatrix } from './matrix.mjs';
-import { assertScnTarget, dockerRun, parseDbEntry } from './db.mjs';
+import { assertScnTarget, dbPrefix, dockerRun, parseDbEntry } from './db.mjs';
 import { companion } from './adapter-mysql.mjs';
 
 // Statements that cause an implicit commit (first keyword or keywords, case-insensitive).
@@ -68,7 +67,7 @@ export function isDdl(statement) {
 
 // The throwaway database a DDL group runs in: the prefix, `rh_`, then the target without its prefix.
 export function cloneName(db) {
-  const prefix = config().dbPrefix;
+  const prefix = dbPrefix();
   return `${prefix}rh_${db.startsWith(prefix) ? db.slice(prefix.length) : db}`;
 }
 
@@ -159,7 +158,7 @@ async function runOnClone(run, target, statements, warn) {
     const dropped = await attempt(run, clientArgs(target), `DROP DATABASE IF EXISTS \`${clone}\`;`);
     if (!dropped.ok) {
       warn(`WARNING: could not drop the throwaway clone ${clone} in ${container} (${dropped.err}); `
-        + `a leftover ${config().dbPrefix}rh_* database is safe to drop by hand`);
+        + `a leftover ${dbPrefix()}rh_* database is safe to drop by hand`);
     }
   }
 }

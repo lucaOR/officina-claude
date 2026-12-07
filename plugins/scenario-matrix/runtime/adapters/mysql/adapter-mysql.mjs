@@ -8,10 +8,10 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { basename } from 'node:path';
 import { Blocked } from './errors.mjs';
-import { adapterConfig, config } from './config.mjs';
+import { adapterConfig } from './config.mjs';
 import { addEnvironmentFailure, addReadyProbe } from './docker.mjs';
 import { armRecovery, defaultReraiseSignal, requireOptIn } from './adapter-docker.mjs';
-import { assertScnTarget, dockerRun, parseDbEntry, parseRows, scalar, sql } from './db.mjs';
+import { assertScnTarget, dbPrefix, dockerRun, parseDbEntry, parseRows, scalar, sql } from './db.mjs';
 
 export const name = 'mysql';
 
@@ -24,7 +24,7 @@ const escapeRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // prefix, i.e. it is the harness's own registry argument and never a name the product chose, so "it
 // isn't there" means the scenario stack was never provisioned. The text is anchored on the prefix so
 // a database the PRODUCT failed to create cannot launder itself out of KO.
-addEnvironmentFailure(new RegExp(`Unknown database '${escapeRe(config().dbPrefix)}`, 'i'));
+addEnvironmentFailure(new RegExp(`Unknown database '${escapeRe(dbPrefix())}`, 'i'));
 
 // --- sql.mysql ---
 
