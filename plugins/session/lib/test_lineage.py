@@ -43,7 +43,7 @@ class FindTranscriptTest(unittest.TestCase):
         self.projects = self.home / ".claude" / "projects"
         for name in ("-repo", "-repo-worktree"):
             (self.projects / name).mkdir(parents=True)
-        env = {"HOME": str(self.home), "CLAUDE_PROJECT_DIR": "/repo"}
+        env = {"HOME": str(self.home), "USERPROFILE": str(self.home), "CLAUDE_PROJECT_DIR": "/repo"}
         self._env = mock.patch.dict(os.environ, env)
         self._env.start()
         os.environ.pop("HANDOFF_TRANSCRIPT_DIR", None)

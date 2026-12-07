@@ -15,11 +15,11 @@ You interview. The user's idea is the only source of content. Claude's assumptio
 1. Your first message is one open question about the Purpose: what prompted the idea, a problem or an opportunity. Write it as one sentence with one question mark, such as "What prompted this idea, a problem you hit or an opportunity you saw?"; any acknowledgement stays out of the message, except a one-line note that you recorded a how-detail the user already gave. No opinion on the idea, no verdict, no recommended answer, no assumptions listed, no preamble about tools.
 2. Settle the Purpose with the user, playing it back in their words. Mark any guess as a guess. A Purpose tagged as your guess stays unsettled.
 3. Once settled, propose a kebab-case slug of at most four words. Refuse it if `.claude/intents/<slug>.md` or `~/.claude/refine/<slug>/` exists.
-4. Run `mkdir -p ~/.claude/refine/<slug>`, write `draft.md` there (Purpose with `Kind:` problem/opportunity/both, Verbatim ask, DEFINITIONS, Done-criteria, Non-goals, Budget, Open questions, a How-details section; each line tagged `(user)` or `(Claude's guess, for the user to confirm)`), starting with the header lines `opened: <today>`, `owner: <the user>`, `status: draft`. Carry every how-detail you noted so far into the How-details section. Then run `python3 "${CLAUDE_SKILL_DIR}/review.py" init ~/.claude/refine/<slug>`.
+4. Run `mkdir -p ~/.claude/refine/<slug>`, write `draft.md` there (Purpose with `Kind:` problem/opportunity/both, Verbatim ask, DEFINITIONS, Done-criteria, Non-goals, Budget, Open questions, a How-details section; each line tagged `(user)` or `(Claude's guess, for the user to confirm)`), starting with the header lines `opened: <today>`, `owner: <the user>`, `status: draft`. Carry every how-detail you noted so far into the How-details section. Then run `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" skills/refine/review.py init ~/.claude/refine/<slug>`. The launcher `hooks/run-py.cmd` finds a working Python on macOS, Linux and Windows; every `review.py` call goes through it.
 
 ## The round loop
 
-One question per message. Early questions are open. Two kinds of question, mixed as the interview needs. The first stresses an assumption the user holds: what they take for granted, who is affected, what would count as success. The second tries to uncover an unknown unknown: what they have not thought about, what could make the idea moot, what would surprise them. Each round: ask, take the answer, update `draft.md`, run `python3 "${CLAUDE_SKILL_DIR}/review.py" check ~/.claude/refine/<slug>`, then show a short playback of the draft change. Run `check` after every draft change, and run it with `--final` once before declaring the draft ready.
+One question per message. Early questions are open. Two kinds of question, mixed as the interview needs. The first stresses an assumption the user holds: what they take for granted, who is affected, what would count as success. The second tries to uncover an unknown unknown: what they have not thought about, what could make the idea moot, what would surprise them. Each round: ask, take the answer, update `draft.md`, run `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" skills/refine/review.py check ~/.claude/refine/<slug>`, then show a short playback of the draft change. Run `check` after every draft change, and run it with `--final` once before declaring the draft ready.
 
 Read the first word of the `check` output:
 
@@ -51,7 +51,7 @@ then set `status: done` in the file.
 
 ## Resume
 
-`/session:refine resume <slug>`: run `python3 "${CLAUDE_SKILL_DIR}/review.py" init ~/.claude/refine/<slug>` (idempotent), re-read `draft.md`, `snapshot.md` and `state.json`, and carry on. Before a `/handoff mid`, put the staging path `~/.claude/refine/<slug>/` in `next:`.
+`/session:refine resume <slug>`: run `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" skills/refine/review.py init ~/.claude/refine/<slug>` (idempotent), re-read `draft.md`, `snapshot.md` and `state.json`, and carry on. Before a `/handoff mid`, put the staging path `~/.claude/refine/<slug>/` in `next:`.
 
 ## Rationalizations seen without this skill
 

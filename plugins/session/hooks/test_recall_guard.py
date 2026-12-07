@@ -11,7 +11,8 @@ from pathlib import Path
 HOOKS = Path(__file__).resolve().parent
 PLUGIN = HOOKS.parent
 GUARD = HOOKS / "recall-guard.py"
-SCRIPT = PLUGIN / "skills" / "recall" / "scripts" / "recall.py"
+LAUNCHER = HOOKS / "run-py.cmd"
+SCRIPT_ARG = "skills/recall/scripts/recall.py"
 
 
 class AgentFileTest(unittest.TestCase):
@@ -36,8 +37,9 @@ def run(cmd=None, agent="session:recall", raw=None, tool_input=None):
     return subprocess.run([sys.executable, str(GUARD)], input=raw, capture_output=True, text=True)
 
 
-def py(sub, args="", path=None):
-    return 'python3 "%s" %s %s' % (path or SCRIPT, sub, args)
+def py(sub, args="", path=None, script=SCRIPT_ARG):
+    # The agent writes the launcher path with forward slashes, also on Windows (C:/Users/...).
+    return 'sh "%s" %s %s %s' % (path or LAUNCHER.as_posix(), script, sub, args)
 
 
 def search(body, opener=HEREDOC, end=D, args="--session abc-123 --project=-home-x --stdin"):
@@ -91,18 +93,30 @@ class GuardTest(unittest.TestCase):
         self.assertDenied(py("show", "abc 1") + " > /tmp/x")
         self.assertDenied(py("show", "abc 1") + " < /tmp/x")
 
-    def test_denies_substitution_in_the_script_path(self):
-        # realpath drops `<x>/..` as text, so the path alone would still match the real script,
+    def test_denies_substitution_in_the_launcher_path(self):
+        # realpath drops `<x>/..` as text, so the path alone would still match the launcher,
         # while bash runs the substitution inside the double quotes.
-        here = str(SCRIPT.parent)
-        self.assertDenied(py("search", "foo", path=here + "/$(id)/../recall.py"))
-        self.assertDenied(py("show", "abc 1", path=here + "/`id`/../recall.py"))
-        self.assertDenied(py("show", "abc 1", path=here + "/${HOME}/../recall.py"))
-        self.assertDenied(py("show", "abc 1", path=here + "/\\x/../recall.py"))
+        here = HOOKS.as_posix()
+        self.assertDenied(py("search", "foo", path=here + "/$(id)/../run-py.cmd"))
+        self.assertDenied(py("show", "abc 1", path=here + "/`id`/../run-py.cmd"))
+        self.assertDenied(py("show", "abc 1", path=here + "/${HOME}/../run-py.cmd"))
+        self.assertDenied(py("show", "abc 1", path=here + "/\\x/../run-py.cmd"))
 
-    def test_denies_other_recall_py(self):
-        self.assertDenied(py("show", "abc 1", path="/tmp/recall.py"))
-        self.assertDenied(py("show", "abc 1", path=str(SCRIPT) + "/../recall.py.evil"))
+    def test_denies_backslash_launcher_path(self):
+        self.assertDenied(py("show", "abc 1", path=str(LAUNCHER).replace("/", "\\")))
+
+    def test_denies_other_launcher(self):
+        self.assertDenied(py("show", "abc 1", path="/tmp/run-py.cmd"))
+        self.assertDenied(py("show", "abc 1", path=LAUNCHER.as_posix() + "/../run-py.cmd.evil"))
+
+    def test_denies_other_script(self):
+        self.assertDenied(py("show", "abc 1", script="skills/recall/scripts/evil.py"))
+        self.assertDenied(py("show", "abc 1", script="skills/recall/scripts/../../../x/recall.py"))
+        self.assertDenied(py("show", "abc 1", script="/tmp/recall.py"))
+
+    def test_denies_bare_python3_form(self):
+        script = (PLUGIN / "skills" / "recall" / "scripts" / "recall.py").as_posix()
+        self.assertDenied('python3 "%s" show abc 1' % script)
 
     def test_denies_other_subcommands(self):
         for sub in ("forget", "rebuild", "ingest", "whoami", "hook"):

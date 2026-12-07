@@ -38,7 +38,7 @@ class CandidatesTest(unittest.TestCase):
         self.repo = _tempdir()
         (self.repo / ".claude").mkdir()
         self._env = mock.patch.dict(os.environ, {
-            "HOME": str(self.home), "CLAUDE_PROJECT_DIR": str(self.repo)})
+            "HOME": str(self.home), "USERPROFILE": str(self.home), "CLAUDE_PROJECT_DIR": str(self.repo)})
         self._env.start()
 
     def tearDown(self):
@@ -93,7 +93,7 @@ class ArchiveGateTest(unittest.TestCase):
         self.repo = _tempdir()
         (self.repo / ".claude").mkdir()
         self._env = mock.patch.dict(os.environ, {
-            "HOME": str(self.home), "CLAUDE_PROJECT_DIR": str(self.repo)})
+            "HOME": str(self.home), "USERPROFILE": str(self.home), "CLAUDE_PROJECT_DIR": str(self.repo)})
         self._env.start()
         os.environ.pop("RECALL_HOME", None)
         self.addCleanup(self._env.stop)

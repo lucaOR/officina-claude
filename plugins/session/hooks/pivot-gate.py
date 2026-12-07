@@ -11,7 +11,7 @@ Three roles, one file:
     On a hit: parse `intent=`, run the intents diff check, then either print `skipped`
     (no intent file) or write a `pending` sidecar and spawn the worker, fully detached.
     Prints nothing on queue.
-  - Worker (`--worker <note>`): runs run_gate.sh unchanged (stateless `claude -p`,
+  - Worker (`--worker <note>`): makes run_gate.sh's call (stateless `claude -p`,
     restricted tools, gate_prompt.md as system prompt, sonnet) against the intent file's
     HEAD blob, under a safety kill, and writes the final form into the sidecar.
   - SessionStart(startup|resume|clear, exhaustive; compact excluded, same writer, no reader):
@@ -33,14 +33,18 @@ the `unavailable` form), PIVOT_GATE_KILL (seconds), PIVOT_GATE_RESPAWN (seconds)
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 HOOK_DIR = Path(__file__).resolve().parent / "pivot-gate"
-RUN_GATE = HOOK_DIR / "run_gate.sh"
+GATE_PROMPT = HOOK_DIR / "gate_prompt.md"
+# The flags run_gate.sh documents, one by one: stateless, no MCP, no tools, no project context.
+GATE_FLAGS = ["--print", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config",
+              "--restricted", "--disallowed-tools",
+              "Read Write Edit Glob Grep Task WebSearch TodoWrite NotebookEdit"]
 HANDOFF_DIR = Path.home() / ".claude" / "handoff"
 SAFETY_KILL = int(os.environ.get("PIVOT_GATE_KILL", str(20 * 60)))       # UNMEASURED
 RESPAWN_AFTER = int(os.environ.get("PIVOT_GATE_RESPAWN", str(25 * 60)))  # UNMEASURED, > kill
@@ -49,7 +53,10 @@ STARTUP_MAX_AGE = 24 * 3600
 FINAL_FORMS = ("pass", "escalate", "skipped", "unavailable", "backfill")
 REPORT_ORDER = {"escalate": 0, "unavailable": 1, "skipped": 2, "pass": 3}
 
-NOTE_RE = re.compile(r"(~|\$HOME|/home/[^/\s\"']+)/\.claude/handoff/([A-Za-z0-9._-]+\.md)(?![\w.])")
+# Any path that ends in .claude/handoff/<name>.md, with either separator: the home folder is
+# /home/<user> on Linux, /Users/<user> on macOS and C:\Users\<user> or /c/Users/<user> on Windows.
+# Only the name is used; notes_from_tool looks it up in HANDOFF_DIR.
+NOTE_RE = re.compile(r"[\\/]\.claude[\\/]handoff[\\/]([A-Za-z0-9._-]+\.md)(?![\w.])")
 HEADER_RE = re.compile(r"^HANDOFF v\d+ .*?\bintent=(\S+)", re.M)
 
 
@@ -97,7 +104,7 @@ def notes_from_tool(data: dict) -> list[Path]:
         return []
     now = time.time()
     out = []
-    for _, name in NOTE_RE.findall(cmd):
+    for name in NOTE_RE.findall(cmd):
         p = HANDOFF_DIR / name
         if not is_note(p) or p in out:
             continue
@@ -176,51 +183,61 @@ def queue(note: Path) -> list[str]:
     return []
 
 
+def popen_detached(argv, **kwargs):
+    """Start `argv` so that it outlives this process: no inherited stdio, its own session.
+    Windows has no setsid; there the child gets its own process group, no console, and leaves
+    the hook's job object when the job allows it, so ending the hook does not end the child."""
+    kwargs.update(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                  close_fds=True)
+    if sys.platform != "win32":
+        return subprocess.Popen(argv, start_new_session=True, **kwargs)
+    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    try:
+        return subprocess.Popen(argv, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB,
+                                **kwargs)
+    except OSError:  # the job forbids breakaway
+        return subprocess.Popen(argv, creationflags=flags, **kwargs)
+
+
 def spawn_worker(note: Path) -> None:
-    """Fully detached: own session, no inherited stdio, survives hook, session and terminal."""
+    """Fully detached: survives hook, session and terminal."""
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root()))
-    subprocess.Popen(
-        [sys.executable, str(Path(__file__).resolve()), "--worker", str(note)],
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        start_new_session=True, close_fds=True, cwd="/", env=env)
+    popen_detached([sys.executable, str(Path(__file__).resolve()), "--worker", str(note)],
+                   cwd=os.path.abspath(os.sep), env=env)
 
 
 # --- the worker: one claude -p call, result into the sidecar ------------------------------
 
 def run_check(intent_text: str, note: Path) -> dict:
-    """Return the gate's verdict dict, or raise RuntimeError with the `unavailable` cause."""
-    with tempfile.TemporaryDirectory(prefix="pivot-gate-") as tmp:
-        intent_file = Path(tmp) / "intent.md"
-        intent_file.write_text(intent_text, encoding="utf-8")
-        out_dir = Path(tmp) / "out"
-        env = dict(os.environ)
-        claude_bin = os.environ.get("PIVOT_GATE_CLAUDE_BIN")
-        if claude_bin:
-            # run_gate.sh calls `claude` by name; a shim dir puts the override first on PATH.
-            # A wrapper script, not a symlink: bash skips a dangling symlink on PATH and
-            # falls through to the real binary, so a missing override would never be seen.
-            shim = Path(tmp) / "bin"
-            shim.mkdir()
-            wrapper = shim / "claude"
-            wrapper.write_text(f'#!/bin/sh\nexec "{claude_bin}" "$@"\n', encoding="utf-8")
-            wrapper.chmod(0o755)
-            env["PATH"] = f"{shim}{os.pathsep}{env.get('PATH', '')}"
-        try:
-            proc = subprocess.run(
-                ["bash", str(RUN_GATE), str(intent_file), str(note), "0", str(out_dir), "sonnet"],
-                capture_output=True, text=True, timeout=SAFETY_KILL, env=env)
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(f"killed after {SAFETY_KILL}s")
-        except FileNotFoundError as e:
-            raise RuntimeError(f"missing CLI: {e}")
-        if proc.returncode != 0:
-            tail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or ["no output"]
-            raise RuntimeError(f"exit {proc.returncode}: {tail[0][:160]}")
-        result_file = out_dir / f"{note.stem}.run0.json"
-        try:
-            raw = json.loads(result_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as e:
-            raise RuntimeError(f"unparseable CLI output: {e}")
+    """Return the gate's verdict dict, or raise RuntimeError with the `unavailable` cause.
+
+    The same stateless call as run_gate.sh, made from Python so that Windows needs no bash.
+    The CLI is found with shutil.which, because an npm install on Windows is claude.cmd,
+    which subprocess cannot find by its bare name."""
+    claude = os.environ.get("PIVOT_GATE_CLAUDE_BIN") or shutil.which("claude")
+    if not claude:
+        raise RuntimeError("missing CLI: claude is not on PATH")
+    try:
+        change = note.read_text(encoding="utf-8")
+    except OSError as e:
+        raise RuntimeError(f"note unreadable: {e}")
+    stdin = "=== INTENT FILE ===\n" + intent_text + "\n=== PROPOSED CHANGE ===\n" + change
+    try:
+        proc = subprocess.run(
+            [claude, *GATE_FLAGS, "--model", "sonnet", "--system-prompt-file", str(GATE_PROMPT)],
+            input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=SAFETY_KILL, cwd=os.path.abspath(os.sep))
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"killed after {SAFETY_KILL}s")
+    except OSError as e:
+        raise RuntimeError(f"missing CLI: {e}")
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout).strip().splitlines()[-1:] or ["no output"]
+        raise RuntimeError(f"exit {proc.returncode}: {tail[0][:160]}")
+    try:
+        raw = json.loads(proc.stdout)
+    except ValueError as e:
+        raise RuntimeError(f"unparseable CLI output: {e}")
     text = raw.get("result", "") if isinstance(raw, dict) else ""
     m = re.search(r"\{.*\}", text, re.S)
     if not m:

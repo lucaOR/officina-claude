@@ -9,11 +9,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/handoff/scripts/sweep.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" skills/handoff/scripts/sweep.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" skills/handoff/scripts/sweep.py; exit $LASTEXITCODE"
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/recall/scripts/recall.py\" hook"
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" skills/recall/scripts/recall.py hook ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" skills/recall/scripts/recall.py hook; exit $LASTEXITCODE"
           }
         ]
       },
@@ -22,7 +22,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/pivot-gate.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/pivot-gate.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/pivot-gate.py; exit $LASTEXITCODE"
           }
         ]
       }
@@ -33,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/recall-guard.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/recall-guard.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/recall-guard.py; exit $LASTEXITCODE"
           }
         ]
       }
@@ -44,7 +44,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/mark-handoff-consumed.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/mark-handoff-consumed.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/mark-handoff-consumed.py; exit $LASTEXITCODE"
           }
         ]
       },
@@ -53,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/pivot-gate.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/pivot-gate.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/pivot-gate.py; exit $LASTEXITCODE"
           }
         ]
       }
@@ -63,7 +63,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/inherit-handoff-title.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/inherit-handoff-title.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/inherit-handoff-title.py; exit $LASTEXITCODE"
           }
         ]
       }
