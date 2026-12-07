@@ -16,7 +16,8 @@ import testkit  # noqa: E402
 
 # `sh` is not on the Windows PATH; Git for Windows ships it next to bash.exe.
 SH = (check._windows_bash() or "sh") if sys.platform == "win32" else "sh"
-PY = "py -3" if sys.platform == "win32" else "python3"  # what the scripts pick under Git Bash
+# What the scripts pick under Git Bash: the py launcher when it is on PATH, else python.
+PY = ("py -3" if shutil.which("py") else "python") if sys.platform == "win32" else "python3"
 INSTALL = HERE / "install-git-hooks.sh"
 MARKER = "knowledge pre-commit gate"
 RULES = """scope: project
