@@ -80,9 +80,11 @@ test('a rawLevers entry the adapter does not export is refused', () => {
   writeFileSync(join(dir, 'runtime', 'core', 'core.json'), '{"files":[],"exports":{},"tests":[]}');
   mkdirSync(join(dir, 'runtime', 'adapters', 'web'), { recursive: true });
   const write = rawLevers => writeFileSync(join(dir, 'runtime', 'adapters', 'web', 'adapter.json'),
-    JSON.stringify({ name: 'web', exports: { 'w.mjs': ['one'] }, drivers: [], rawLevers }));
+    JSON.stringify({ name: 'web', exports: { 'w.mjs': ['one'] }, drivers: ['drv'], rawLevers }));
   write(['one']);
   assert.deepEqual(loadCatalog(dir).adapters.get('web').rawLevers, ['one']);
   write(['two']);
   assert.throws(() => loadCatalog(dir), /web: rawLevers names two, which it does not export/);
+  write(['drv']);
+  assert.throws(() => loadCatalog(dir), /web: rawLevers names drv, which it does not export/);
 });
