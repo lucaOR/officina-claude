@@ -2,11 +2,12 @@
 
 This page holds the matrix schema, its field rules, the state ops and the
 artifact store. It documents what the core self-check (`check.mjs`) knows.
-A row field, op, login op field, `env` hint, artifact kind or `env_registry`
-key beyond it is declared by the project or by an installed adapter, and is
-documented in `.claude/scenarios/_lib/project-api.md` and
+A row field, op, `env` hint, artifact kind or `env_registry` key beyond it is
+declared by the project or by an installed adapter, and is documented in
+`.claude/scenarios/_lib/project-api.md` and
 `.claude/scenarios/_lib/harness-api.md`. `scn_` stands for the database
-prefix, `dbPrefix` in `_lib/scenarios.config.json` (default `scn_`).
+prefix, `dbPrefix` in the database adapter's block under `adapters` in
+`_lib/scenarios.config.json` (default `scn_`).
 
 ## Schema
 
@@ -42,10 +43,8 @@ infra:                            # required whenever any scenario uses a scn_* 
     both, or a DB-restore script that itself calls the log-clear)."
   env_registry:                     # optional; the stable environment facts every row reuses
     hosts:   {app: app.example.test}                       # {alias: host}
-    login:                                                 # {recipe: [step lines]} plus markers
-      default: ["navigate {app}", "type {id} into email", "click \"Sign in\"", "expect-screen home"]
-      markers: {home: "url:^https://app.example.test/home"}   # {marker: literal assertion}
-    # every other key is declared by an installed adapter or the project (see Field rules)
+    # every other key is declared by an installed adapter or the project (see Field rules),
+    # for example the browser adapter's `flows` and `screens`
   artifacts:                        # optional; run-level file fixtures (see Artifacts)
     - {kind: <run-level kind>, source: <kind-dir>/<file>}
 scenarios:
@@ -54,12 +53,11 @@ scenarios:
     reach: browser                 # a name from the project's check.reaches
     actor: admin                   # optional; a name in the project's cast
     priority: P1                   # P1|P2|P3
-    env: {app: web, authed_as: "scn-admin@example.test"}
+    env: {app: web}
     setup:                         # before-state, ordered, typed ops
       - db: {target: scn_app, <statement>: "INSERT INTO ..."}   # see State ops
       - artifact: {kind: seed, source: seeds/big-tenant.dump, target: scn_app}
     steps:                         # actions + mid-scenario mutations, ordered
-      - login: {recipe: default, id: "scn-admin@example.test"}   # replay a login recipe (see State ops)
       - action: "log in as admin, click IMPORT on the external-source row"
       - mutate: {db: {target: scn_accounts, <statement>: "UPDATE account SET disabled=1 WHERE email='x'"}}
       - action: "click re-sync"
@@ -100,24 +98,29 @@ means `run.mjs --plan` lists the scenario as `uncompiled`.
   `_lib/index.mjs` — so this is a statement about which levers the script
   needs, not about who or what drives it. The levers themselves are listed in
   `_lib/harness-api.md`, never here:
-  - `browser` — drives the UI, so the script opens a real browser and
-    replays a login recipe through the browser levers. Not a browser MCP
+  - `browser` — drives the UI, so the row's actor has the browser ability and
+    the script performs the flows and clicks through it. Not a browser MCP
     server: the script runs headless and unattended under the batch driver.
   - `wiring` — cross-service HTTP call chain, reached from the script with
     the request and stub levers and asserted with the database and log
     levers; a pivot into the app through its in-app exec lever where the leg
     is auth-walled.
-  - `auth` — single sign-on / OAuth / other login path (the login lever plus
-    a marker assertion).
+  - `auth` — single sign-on / OAuth / other login path (the project's sign-in
+    task plus a check of the screen or response it ends on).
   - `be-only` — backend assertion only, no UI: the in-app exec, command and
     database levers.
   - `ops` — scheduler / queue / infra behaviour: the command and log levers,
     queue observation.
-- A `login:` op's `recipe` MUST name a key in `env_registry.login`. This is the
-  anti-loop contract: the recipe carries the literal steps, so
-  `/scenario-matrix:run --plan` treats a resolvable `login:` op as NOT a gap
-  (it closes the `auth_reality`/`exact_cmd` classes for that scenario). An
-  unresolvable `recipe` fails the self-check.
+- The `login:` op and `env_registry.login` were removed in 0.3.0. A flow is no
+  longer a row op: the compiled script performs it through the row's actor,
+  with the browser adapter's `Flow.called(name, params)`. The anti-loop
+  contract is now the `actor` field: the cast names how that actor
+  authenticates, so `/scenario-matrix:run --plan` treats a row whose `actor`
+  is one of the cast's names as NOT a gap (it closes the
+  `auth_reality`/`exact_cmd` classes for that scenario, as a resolvable
+  `login:` op used to). A row with no `actor`, or one the cast does not list,
+  closes nothing. A leftover `login:` op is reported by the browser adapter's
+  check.
 - `status` lifecycle: `open` (not yet run, or expected unknown) -> `verified`
   (ran OK) / `drift` (ran, diverged from expected — a bug) / `blocked`
   (cannot run: missing infra or precondition). `build`/`add` always start a
@@ -171,17 +174,16 @@ means `run.mjs --plan` lists the scenario as `uncompiled`.
   calls (e.g. the DB-restore function itself calls the log-clear), so no
   path can skip it — not a separate step an agent might forget.
 - `env_registry` (optional) is the once-per-epic home for stable environment
-  facts every scenario reuses — host aliases, login recipes, and the keys the
+  facts every scenario reuses — host aliases, and the keys the
   installed adapters and the project declare (database access commands, in-app
   exec targets, the auth reality per surface, cross-cutting gotchas, and the
   like). It lets authoring and compiling tell a genuinely missing fact from
   one already resolvable: a step whose command/host/db/auth resolves against
   `env_registry` needs no new fact, and the compiled script reads it through
   the registry instead of repeating it. Author it once from known facts; never
-  repeat these per scenario. The core knows two keys: `hosts`, a map of
-  `{alias: "host"}`, and `login`, a map of recipe name to a list of step lines
-  plus a reserved `markers` map of marker name to a literal assertion string.
-  Every other key's shape is set by the adapter, or the project's `check.keys`
+  repeat these per scenario. The core knows one key: `hosts`, a map of
+  `{alias: "host"}`. The browser adapter declares `flows` and `screens`. Every
+  other key's shape is set by the adapter, or the project's `check.keys`
   hook, that declares it; read it in `_lib/harness-api.md` and
   `_lib/project-api.md`. Placeholders such as `{host}`/`{db}`/`{file}` resolve
   against the maps.
@@ -204,21 +206,11 @@ mutate files or per-case directories.
     example), as `_lib/project-api.md` documents it.
 - `steps` — ordered list; each entry is either `action` (UI click / curl,
   concrete values, no vague prose), `mutate` (same op shapes as `setup`,
-  interleaved so ordering vs actions is explicit), or `login` (replay a named
-  login recipe from `env_registry.login`):
-  - `login: {recipe, id?, stop_at?, ...}` — replay a named login recipe from
-    `env_registry.login`. `recipe` (required) names the recipe. `id` — login
-    identity (optional: the row's `actor` says who acts, and the check no
-    longer requires an `id`). `stop_at` — a recipe
-    `expect-screen` marker to halt at, for scenarios asserting a mid-flow
-    segment rather than a completed login (omit = run the recipe whole). Any
-    other field is a parameter a project login op consumes, as
-    `_lib/project-api.md` documents it. A `login:` op is normally a
-    scenario's first `step`; a login failure is `blocked` (precondition),
-    never a scenario `KO`.
+  interleaved so ordering vs actions is explicit). Signing in is not a step
+  op: the compiled script has the row's actor do it inside `arrange`, and a
+  sign-in that fails is `blocked` (precondition), never a scenario `KO`.
 - `env` (browser/auth reach only) — light hint: which `app`, optional
-  `base_url`, `authed_as` to start pre-authenticated, plus any hint the
-  project documents in `_lib/project-api.md`. Not a full FE fixture store —
+  `base_url`, plus any hint the project documents in `_lib/project-api.md`. Not a full FE fixture store —
   don't grow this.
 
 ## Artifacts — file fixtures the run injects, never product code

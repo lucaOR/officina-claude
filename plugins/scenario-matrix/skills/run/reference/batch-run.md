@@ -8,8 +8,8 @@ result is `KO` or changes what the matrix records.
 Every command below runs from the root of the repository checkout: the
 dispatching session's working directory, or the worktree root its prompt
 names. The Node binary is `node` from `PATH`, version 20 or later. `scn_`
-below is the default database prefix; the project's prefix is `dbPrefix` in
-`_lib/scenarios.config.json`, so read `scn_` as that value wherever this page
+below is the default database prefix; the project's prefix is `dbPrefix` in the database adapter's block
+under `adapters` in `_lib/scenarios.config.json`, so read `scn_` as that value wherever this page
 uses it.
 
 Pull matrix rows with `query.mjs`, never by reading the whole matrix file:
@@ -196,14 +196,13 @@ by hand from its prose.
      line (exit N)`, `no result line — killed after the 15-minute per-row
      timeout`, `no result line — killed by <signal>`, or `could not run the
      script: …`). `evidence` is present only on a `KO` or a `BLOCKED` whose
-     script wired a `captureEvidence` hook that captured something (see
-     Evidence). `attempts` is present only on a row that retried (its
+     actors held an ability that captured something (see Evidence). `attempts` is present only on a row that retried (its
      `retries` field), so a row that needed two attempts never reads like a
      clean pass. `phases` maps each timed span to its milliseconds, so a
      slow row says where its `ms` went: the wrapper's own `gate`,
      `beforeAttempt`, `reset`, `body`, `evidence`, `cleanup` and
      `retryDelay`, with a span opened inside another filed under its
-     parent's path (`reset/baseline`, `body/login`). A parent's span
+     parent's path (`reset/baseline`, and a task's span under `body`). A parent's span
      includes its children's. `ms` is absent on a row that never ran or
      printed no result line. `summary` totals by the same six keys (lower-cased) plus `total`,
      with `skipped_ids` and whatever the project's `summaryExtras` hook
@@ -323,14 +322,14 @@ Rules:
 
 ## Evidence
 
-On `KO` **and on `BLOCKED`**, a compiled script may capture evidence via the
-`captureEvidence` hook `_lib/scenario.mjs`'s `scenario()` wrapper calls
-before cleanups run, writing to `RUN/<id>/` (`_lib/result.mjs`'s
-`evidenceDir()`). `BLOCKED` is included because a login that never reaches
-its marker throws `Blocked` (the browser adapter's marker assert), and it is
-the gate every browser scenario passes through — a failed login is the
-commonest browser failure there is, and a screenshot of the screen it
-actually landed on is what diagnoses it. `OK`/`INCONCLUSIVE`/`STALE`/`SKIPPED`
+On `KO` **and on `BLOCKED`**, the `scenario()` wrapper calls `evidence(dir)`
+on every ability of every actor before the cleanups run, writing to
+`RUN/<id>/` (`_lib/result.mjs`'s `evidenceDir()`). The script asks for nothing:
+an ability that has something to capture, such as the browser ability's
+screenshot, gives it. `BLOCKED` is included because a sign-in inside `arrange`
+that fails is typed BLOCKED, and it is the gate every browser scenario passes
+through — a failed sign-in is the commonest browser failure there is, and a
+screenshot of the screen it actually landed on is what diagnoses it. `OK`/`INCONCLUSIVE`/`STALE`/`SKIPPED`
 never get one; the next reset wipes their state regardless.
 
 On the same attempts, the wrapper also writes the slice of every log source
@@ -414,8 +413,9 @@ needs the user's explicit approval) — flag it as a finding instead.
    at all either failed before any attempt ran (its `why` says how) or lost
    its capture; flag it either way. A `KO` whose
    result carries no `evidence`, on a row with something to capture (a
-   page), isn't the runner's bug to fix, but flag it: the compiled script
-   needs a `captureEvidence` hook wired at its next `compile`.
+   page), isn't the runner's bug to fix, but flag it: no ability the row's
+   actors held captured anything, so the cast may be missing the ability that
+   owns the evidence, which the project fixes in its cast.
 3. `node .claude/scenarios/_lib/lint.mjs <epic>`
    prints `lint: clean`.
 4. The driver's teardown actually succeeded: `run.mjs` printed no

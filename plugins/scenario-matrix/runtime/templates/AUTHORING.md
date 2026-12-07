@@ -22,7 +22,7 @@ The two policies pull in opposite directions on purpose. The first says to corre
 
 Authoring reads the product's source and writes one file. Keep it offline on purpose: a script written while watching a run tends to encode what the run printed instead of what the row claims, which is exactly what section 0 forbids.
 
-Read the row first with `node _lib/query.mjs <epic> <id>`. Then start from an existing compiled script with the same `reach`, because each reach has a settled shape that is easier to copy than to rederive.
+Read the row first with `node _lib/query.mjs <epic> <id>`. Then start from an existing compiled script with the same `reach`, because each reach has a settled shape that is easier to copy than to rederive. Every script has the same outline: it gets its actor with `actorCalled(row.actor)`, does its preconditions inside `arrange`, and then has the actor attempt the behaviour and `Ensure` the outcome. When the row's `actor` is missing from the cast, the project writes the cast entry first.
 
 Before writing asserts, re-check the row's own verdict. A row classified as compilable by reading alone can turn out to need a lever that does not exist. Section 6 covers what to do then.
 
@@ -76,9 +76,10 @@ The commonest genuine non-compilable is a row whose `expected` is a placeholder 
 ## 7. Authoring contract
 
 - **Both staleness stamps, same hash.** The header line `// scenario: <id> compiled_from: <hash>` and `{ metaUrl: import.meta.url, compiledFrom: '<hash>' }` as `scenario()`'s third argument. Take the hash from `node _lib/hash.mjs <epic> <id>`. The two are checked in different places and neither substitutes for the other: `lint.mjs` and `run.mjs --plan` compare the header with the freshly computed hash before a run, and the argument is the run-time gate that stops a stale script mid-flight.
-- The row's own `compiled_from` field is a stamp in appearance only. Nothing reads it, because the hash covers `id`, `behaviour`, `reach`, `env`, `setup` and `expected`. Keep it accurate as provenance, and never treat it as a gate.
-- Import from `_lib/index.mjs` only. Importing a Node built-in such as `node:fs` or `node:child_process`, or building a shell string at runtime, can lint clean while defeating the guards.
+- The row's own `compiled_from` field is a stamp in appearance only. Nothing reads it, because the hash covers `id`, `behaviour`, `reach`, `actor`, `env`, `setup` and `expected`. Keep it accurate as provenance, and never treat it as a gate.
+- Import from `_lib/index.mjs` only, and only three kinds of name: the Screenplay names, the installed adapters' interactions and questions, and the project's own tasks and questions. A raw lever such as `apiClient` or `openBrowser` is refused by the `raw-lever` lint rule, because it belongs in a task. Importing a Node built-in such as `node:fs` or `node:child_process`, or building a shell string at runtime, can lint clean while defeating the guards.
 - No unused imports and no unused top-level helper or constant. A helper copied from a sibling script and never called reads like an assert the row makes, and `lint.mjs` reports both.
+- Put every precondition inside `arrange`. A failure there reads BLOCKED, which is what a failed sign-in or a failed fixture is, and it never reads KO.
 - `fail()` is a product failure, `blocked()` is an unmet precondition, and `inconclusive()` means the harness cannot tell. Never use `fail()` for a missing precondition.
 - Make fixture identity unique to the row, and delete the row's own rows before seeding, so a half-finished earlier run cannot make this one pass or fail for the wrong reason.
 - One assert per clause of `expected`, each with a failure message that names the expected and the observed value.
@@ -93,15 +94,15 @@ The commonest genuine non-compilable is a row whose `expected` is a placeholder 
 
 **An action against a stand-in's own interface must rethrow `blocked()`, and an action against the product's must stay KO.** The test is always whose interface it is. A failure in a stand-in the harness supplies would otherwise accuse the product.
 
-**Check a marker's `.kind` before using its `.value`.** `reg.marker()` returns `{kind, value}`. Markers sit outside the hashed fields and the lint is textual, so retyping a marker from one kind to another can make an assert test a value of the wrong kind, never match, and pass vacuously forever. Guard the kind and call `inconclusive()` when it changes.
+**Check a screen's `.kind` before using its `.value`.** `reg.screen()` returns `{kind, value}`. Screens sit outside the hashed fields and the lint is textual, so retyping a screen from one kind to another can make an assert test a value of the wrong kind, never match, and pass vacuously forever. A task that reads a screen directly guards the kind and calls `inconclusive()` when it changes.
 
-**Pass an evidence-capture function as the identifier, not as a string.** A string does not crash, because the wrapper guards the call, but it silently yields an empty evidence directory on exactly the failing runs where the evidence is needed.
+**Let the ability capture the evidence.** On KO and BLOCKED the wrapper calls `evidence(dir)` on every ability of every actor, so a script never captures anything itself. An actor that lacks the ability a row needs has nothing to capture on exactly the failing runs where the evidence is needed, so give the actor that ability in the cast.
 
 ## 9. Observation-point preference
 
 Prefer the earliest observation point that can answer the clause:
 
-1. **Persisted state**, read through the data levers, for anything the product stores.
+1. **Persisted state**, read through the data questions, for anything the product stores.
 2. **A stand-in's request journal**, for "sends X downstream". It observes what the product actually sent, so a bug outside the perimeter cannot fail an inside row.
 3. **An intercepted response**, for anything the interface renders but does not store.
 4. **A log**, last, for behaviour that leaves no other trace.
@@ -118,7 +119,7 @@ Asserting on something `expected` is silent about is an invented assert. For the
 
 ## 11. Adding a lever
 
-A lever is a project function that a script imports from `index.mjs`. Add one when a row first needs something the installed adapters do not offer, and check `_lib/harness-api.md` first, because the adapter you need may already have it.
+A script reaches the system through tasks and questions, and a raw lever is what a task calls. Write the tasks in the project's `_lib` and export them through `project-exports.mjs`. Raw levers belong in tasks, never in a compiled script. Add a lever when a row first needs something the installed adapters do not offer, and check `_lib/harness-api.md` first, because the adapter you need may already have it.
 
 1. Put it in its own file under `_lib/`, and name it for what it does.
 2. Before writing the body, answer five questions in the file's header comment:
@@ -129,7 +130,7 @@ A lever is a project function that a script imports from `index.mjs`. Add one wh
    5. What does it do that the others do not?
 3. Guard it. A lever that can reach the wrong environment checks first, and throws `Blocked` when the environment is at fault and `Ko` only when the product is.
 4. Test it under `_lib/test/` with `node --test`, offline, with no real environment.
-5. Export it by name in `_lib/project-exports.mjs`, then regenerate `index.mjs` and `harness-api.md`.
+5. Wrap it in a task or question with `Task.where`, `Interaction.where` or `Question.about`, and export that by name in `_lib/project-exports.mjs`, then regenerate `index.mjs` and `harness-api.md`. A lever of its own that needs state, such as a connection, becomes a project `Ability` that the cast gives to the actors that need it.
 6. Document it in `_lib/project-api.md`.
 
 A project's own file in `_lib/` is project-owned: the plugin never replaces it, and a file the manifest does not list is yours.

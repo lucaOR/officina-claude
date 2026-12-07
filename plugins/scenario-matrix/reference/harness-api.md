@@ -1,8 +1,8 @@
 # Scenario harness API
 
-This reference documents the core of the harness: the names it exports, and the hooks a project can define in `hooks.mjs`. Each installed adapter appends its own section after this one, so the adapter levers and hooks are documented there and not here.
+This reference documents the core of the harness: the names it exports, and the hooks a project can define in `hooks.mjs`. Each installed adapter appends its own section after this one, with its ability, its interactions and questions, its raw levers and its hooks, so those are documented there and not here.
 
-Every export below is available from the project's `index.mjs`. A compiled script imports from `index.mjs` and never from the files behind it.
+Every export below is available from the project's `index.mjs`. A compiled script imports from `index.mjs` and never from the files behind it. A compiled script imports the Screenplay names below, the installed adapters' interactions and questions, and the project's own tasks and questions. It does not import an adapter's raw levers, which stay for the tasks in the project's `_lib`.
 
 ## Core exports
 
@@ -69,11 +69,9 @@ The core models a scenario as actors performing activities, following the names 
 
 `reset(reg, { steps, baseline })` puts the environment in its known state. It runs the phases `prepare`, `restore`, `probe` and `normalize` in that order, running every step the installed adapters contribute to a phase in adapter order. The baseline runs first in the `restore` phase. By default `baseline` is the `reset.baseline` hook, else the command named by `reset.baseline` in `scenarios.config.json`, else nothing. An error that is not already typed becomes a `Blocked`.
 
-## Facade functions
+## Drivers
 
-Some names in the project's `index.mjs`, such as `routeFault`, are facades. A facade is exported only when an installed adapter drives it. A project that has no adapter for a facade does not see the name in its index at all, and the generated `PROVIDERS` map records which catalog adapters can drive each one.
-
-Calling a fault facade whose driver is missing throws a `Blocked` that names the adapter to add, and the command to add it with. For what a facade does, its arguments and its markers, read the api.md section of the adapter that drives it.
+A script never calls a driver. It reaches the environment through an actor: the ability an installed adapter contributes holds the driver, and its interactions and questions are what the script imports. When an ability needs a driver that no installed adapter provides, the call throws a `Blocked` that names the adapter to add, and the command to add it with. The generated `PROVIDERS` map records which catalog adapters can provide each driver. For what an ability, an interaction or a question does, read the api.md section of the adapter that owns it.
 
 ## Project hooks
 

@@ -20,6 +20,10 @@ Hard limits, with no exceptions:
   it, report that line verbatim and stop.
 - Never restart a container or any other service, and never edit a shipped service config to
   make a scenario pass. Record either one as a finding instead.
+- Never file a BLOCKED row as a product bug. BLOCKED means a precondition failed, and it now
+  covers a failure inside the script's `arrange`, such as a sign-in that did not work, and a
+  cast that throws while it prepares an actor, as well as an environment that is down. Read
+  its `why`, attribute it to the environment, the cast or the setup, and report it as that.
 - Never commit anything. The run directory is unversioned, and what it holds may contain secrets.
 
 Your final message is what the dispatching session relays to the user, so keep it short: the

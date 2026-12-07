@@ -19,12 +19,12 @@ The scenarios run against a dedicated environment that is reset to a known basel
 
 `_lib/.plugin-manifest.json` lists every file the scenario-matrix plugin owns, with its hash. Those files are replaced when the plugin is upgraded, so do not edit them. Everything else is yours:
 
-- `_lib/hooks.mjs`, where the project answers the core's extension points;
-- `_lib/scenarios.config.json`, with the paths, the database prefix and each adapter's settings;
-- `_lib/project-exports.mjs` and `_lib/project-api.md`, for the levers the project writes itself;
+- `_lib/hooks.mjs`, where the project answers the core's extension points and exports its `cast`;
+- `_lib/scenarios.config.json`, with the paths and each adapter's settings, the database prefix among them;
+- `_lib/project-exports.mjs` and `_lib/project-api.md`, for the tasks and questions the project writes itself;
 - `_infra/`, the matrices, and the compiled scripts.
 
-`_lib/index.mjs`, `_lib/adapters.mjs` and `_lib/harness-api.md` are generated: change their inputs, not the files. `_lib/harness-api.md` is the reference for every function a script may import and every hook `hooks.mjs` may define.
+`_lib/index.mjs`, `_lib/adapters.mjs` and `_lib/harness-api.md` are generated: change their inputs, not the files. `_lib/harness-api.md` is the reference for every name a script may import and every hook `hooks.mjs` may define.
 
 ## From a fresh clone
 
