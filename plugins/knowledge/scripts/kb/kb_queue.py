@@ -133,7 +133,9 @@ def push(text: str, pusher: str | None = None, artifact_refs=None,
             # A last line cut short (a crash, a hand edit) has no "\n"; without one the new
             # entry would be glued onto it and both would stop parsing. Checked under the lock.
             size = os.fstat(fd).st_size
-            if size and os.pread(fd, 1, size - 1) != b"\n":
+            if size:
+                os.lseek(fd, size - 1, os.SEEK_SET)  # os.pread does not exist on Windows
+            if size and os.read(fd, 1) != b"\n":
                 line = b"\n" + line
             os.write(fd, line)
         finally:

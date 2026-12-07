@@ -8,9 +8,13 @@ This page is for work on the plugins themselves. To install and use them, see th
 A fresh clone of this repo needs `npm ci` in `plugins/scenario-matrix` before `bin/test`,
 because the runtime test assembly symlinks that package's `node_modules`.
 
+CI (`.github/workflows/test.yml`) runs `bin/test` on Linux, macOS and Windows, the last under
+Git Bash with `PYTHON=python` and `PYTHONUTF8=1`.
+
 ```
 claude --plugin-dir plugins/session        # load a plugin from this checkout
 bin/test                                   # every offline test (stdlib unittest, no model calls)
+PYTHON=python bin/test                     # the same with another interpreter, as on Windows
 claude plugin validate .                   # marketplace manifest
 claude plugin validate plugins/<name>      # one plugin
 ```
@@ -27,6 +31,19 @@ Path rules that keep a plugin portable:
 - Inside an agent or a `hooks/hooks.json`, refer to plugin files as `${CLAUDE_PLUGIN_ROOT}/...`.
 - Never reach into the project's `.claude/` for code. Only the project's data lives there.
 - Hook scripts find the project through `$CLAUDE_PROJECT_DIR` and fail open. The exception is the `sddflow` guard, which fails closed by design (exit 2).
+- Run Python through the plugin's launcher `hooks/run-py.cmd`, never as `python3 …`, because on
+  Windows `python3` is often the Microsoft Store alias, which only prints an install hint. The
+  launcher is a sh/cmd polyglot: it finds `python3` on macOS and Linux, and `py -3` or `python` on
+  Windows, and it sets `PYTHONUTF8=1`. A hook command uses the sh/PowerShell polyglot form that
+  `tools/run-py.test.mjs` pins. A skill or agent line reads
+  `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" <script path from the plugin root> [args]`.
+  A plugin that gains its first Python hook or script copies `tools/run-py.cmd` to its own
+  `hooks/run-py.cmd`, and the test fails on a missing or drifted copy.
+- Windows rules the tests have caught: a test that starts Python uses `sys.executable`, and a test
+  that isolates the home sets both `HOME` and `USERPROFILE`, because Python's `Path.home()` and
+  Node's `os.homedir()` read `USERPROFILE` there. A path that is stored, compared or shown is in
+  POSIX form. A file is closed before it is deleted or renamed, sqlite connections included.
+  Claude Code's project slug replaces every character that is not a letter or digit with `-`.
 - To share code between plugins, copy it with a generator, not a link: installing a plugin copies
   only its own directory, so a symlink that points outside it breaks. `planner-companion` gets the
   renderer this way: `skills/plan/scripts/lib/diagram` and `reference/diagram-rows.md` are generated

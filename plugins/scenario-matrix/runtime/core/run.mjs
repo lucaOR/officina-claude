@@ -15,7 +15,7 @@ import { Blocked } from './errors.mjs';
 import { hook } from './ext.mjs';
 import { phaseTotals } from './timing.mjs';
 import { config, fill, repoPath } from './config.mjs';
-import { REPO, SCENARIOS, SCRIPTS, isMain } from './paths.mjs';
+import { REPO, SCENARIOS, SCRIPTS, bashPath, isMain } from './paths.mjs';
 
 // The node already running this driver, so a child scenario cannot end up on a
 // different version than the batch that spawned it.
@@ -186,7 +186,7 @@ export function takeLock(epic, lockPath = LOCK, { reclaimed = false } = {}) {
 
 // Runs from the project root, because config commands are relative to it.
 function defaultBash(cmd, { check = true } = {}) {
-  const r = realSpawnSync('bash', ['-c', cmd], { stdio: 'inherit', cwd: REPO });
+  const r = realSpawnSync(bashPath(), ['-c', cmd], { stdio: 'inherit', cwd: REPO });
   if (check && r.status !== 0) throw new Error(`command failed (${r.status}): ${cmd}`);
   return r.status;
 }

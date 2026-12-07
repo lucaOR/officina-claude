@@ -52,8 +52,11 @@ def _path_forms(path):
     forms = [str(path)]
     if home in path.parents:
         rel = path.relative_to(home)
-        forms += [f"~/{rel}", f"$HOME/{rel}", f"${{HOME}}/{rel}"]
-    return forms
+        forms += [f"~/{rel.as_posix()}", f"$HOME/{rel.as_posix()}", f"${{HOME}}/{rel.as_posix()}"]
+    # The record is searched as JSON text, where a Windows backslash is doubled; also accept
+    # the forward-slash spelling a shell command uses.
+    forms += [json.dumps(f)[1:-1] for f in list(forms)] + [path.as_posix()]
+    return list(dict.fromkeys(forms))
 
 
 def _home_reach(input_values):

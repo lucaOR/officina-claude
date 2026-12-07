@@ -97,7 +97,7 @@ def lock_wait():
 
 def slug():
     root = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
-    return re.sub(r"[/.]", "-", root)
+    return re.sub(r"[^A-Za-z0-9]", "-", root)
 
 
 def state_file(session_id):
@@ -188,11 +188,11 @@ def resolve(file_path, root, config=None):
     config = config if config is not None else load_config(root)
     service = lib.service_of(root, target, config)
     if service is None:
-        return None, str(rel)
+        return None, rel.as_posix()
     for scope in reversed(lib.scope_roots(root, config)[1:]):
         if scope.name == service and (target == scope or scope in target.parents):
-            return service, str(target.relative_to(scope))
-    return None, str(rel)
+            return service, target.relative_to(scope).as_posix()
+    return None, rel.as_posix()
 
 
 def load_config(root):

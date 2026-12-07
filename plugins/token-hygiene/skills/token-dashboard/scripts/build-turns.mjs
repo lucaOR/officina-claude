@@ -69,13 +69,15 @@
 //   this one record or the acceptance is void.
 
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { turnClassOf, CLASS_TIE_ORDER } from './activity-classifier.mjs';
 
-const HOME = process.env.HOME;
+const HOME = os.homedir();
 const PROJ_ROOT = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-const SLUG = PROJ_ROOT.replace(/[/.]/g, '-');
+// Claude Code's encoding: every character that is not a letter or a digit becomes '-'.
+const SLUG = PROJ_ROOT.replace(/[^A-Za-z0-9]/g, '-');
 const PROJECT_DIR = path.join(HOME, '.claude/projects', SLUG);
 const V = process.env.METRICS_SUFFIX !== undefined ? process.env.METRICS_SUFFIX : '.v4';
 const OUT = path.join(HOME, '.claude/metrics', `turns${V}.csv`);

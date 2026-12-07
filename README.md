@@ -337,7 +337,8 @@ limits.
 
 ## Requirements and scope
 
-- `python3` for the hooks and scripts of `session`, `token-hygiene`, `planner-companion` and `knowledge`, and `node` for `token-hygiene`, `planner-companion` and `diagrams`. `scenario-matrix` needs no `python3`.
+- Linux, macOS and Windows. On Windows the plugins need Git for Windows, because their skills run commands in its Git Bash; the hooks also run where Claude Code falls back to PowerShell. CI runs the offline tests on all three.
+- Python 3 for the hooks and scripts of `session`, `token-hygiene`, `planner-companion` and `knowledge`, and `node` for `token-hygiene`, `planner-companion` and `diagrams`. That means `python3` on macOS and Linux, and the `py` launcher or `python` from python.org on Windows, where the Microsoft Store alias does not count. `scenario-matrix` needs no Python.
 - `scenario-matrix` needs `node` 20 or later and `npm` in the target project; the `browser` adapter downloads Chromium.
   Its adapters reach web products only, so a native desktop GUI is out of scope; see [`scenario-matrix`](#scenario-matrix).
 - `sddflow` needs `node` `^22.18.0 || >=24.2.0` (its tests run on Node 22.23.4 and 24.21.0, and fail on 20) and `python3` is not required.

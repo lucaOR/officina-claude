@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { basename } from 'node:path';
 import { REPO, plugins, privatePlugins, readJson, pack, checkPackage } from './pack-check.mjs';
 
@@ -66,7 +67,7 @@ test('a plugin CHANGELOG tops out at the released plugin version', () => {
 });
 
 test('the marketplace description of diagrams names every renderer kind', async () => {
-  const { TYPES } = await import(path.join(REPO, 'plugins/diagrams/lib/index.mjs'));
+  const { TYPES } = await import(pathToFileURL(path.join(REPO, 'plugins/diagrams/lib/index.mjs')).href);
   const desc = marketplace.plugins.find(p => p.name === 'diagrams').description.toLowerCase();
   const word = { erd: 'entity-relationship' };
   for (const t of TYPES) assert.ok(desc.includes(word[t] ?? t), `description misses ${t}`);

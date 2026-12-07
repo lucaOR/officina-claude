@@ -21,7 +21,7 @@ function runCli(file) {
     const preload = join(dir, 'preload.mjs');
     writeFileSync(preload, `import { __setForTest } from ${JSON.stringify(pathToFileURL(EXT).href)};\n`
       + '__setForTest({ hooks: {}, adapters: {}, config: {} });\n');
-    return spawnSync(process.execPath, ['--import', preload, CHECK, file], { encoding: 'utf8' });
+    return spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, CHECK, file], { encoding: 'utf8' });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 const valid = () => structuredClone(readMatrix(FIXTURE));

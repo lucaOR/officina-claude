@@ -35,9 +35,10 @@ test('findChrome returns null when nothing exists', () => withTmp((dir) => {
   assert.equal(findChrome({ CHROME: path.join(dir, 'missing') }, dir), null);
 }));
 
+// A browser file in `dir`. Windows runs a file as a program by its extension, so there it is `<name>.exe`.
 function onPath(dir, name, mode = 0o755) {
   fs.mkdirSync(dir, { recursive: true });
-  const p = path.join(dir, name);
+  const p = path.join(dir, process.platform === 'win32' ? `${name}.exe` : name);
   fs.writeFileSync(p, '#!/bin/sh\n');
   fs.chmodSync(p, mode);
   return p;
@@ -63,17 +64,20 @@ test('findChrome falls back to a browser on PATH, in a fixed order of names', ()
   onPath(first, 'google-chrome-stable');
   const chromium = onPath(second, 'chromium');
   const PATH = [first, second].join(path.delimiter);
-  assert.equal(findChrome({ PATH }, path.join(dir, 'home')), chromium);
+  assert.equal(findChrome({ PATH, PATHEXT: '.exe' }, path.join(dir, 'home')), chromium);
   fs.rmSync(chromium);
-  assert.equal(findChrome({ PATH }, path.join(dir, 'home')), path.join(first, 'google-chrome-stable'));
+  assert.equal(findChrome({ PATH, PATHEXT: '.exe' }, path.join(dir, 'home')), path.join(first, process.platform === 'win32' ? 'google-chrome-stable.exe' : 'google-chrome-stable'));
 }));
 
 test('findChrome skips a browser name on PATH that is not an executable file', () => withTmp((dir) => {
   const bin = path.join(dir, 'bin');
-  onPath(bin, 'chromium', 0o644);
-  fs.mkdirSync(path.join(bin, 'chromium-browser'));
+  // Windows has no permission bit: there a name without a program extension is what is not executable.
+  fs.mkdirSync(bin, { recursive: true });
+  if (process.platform === 'win32') fs.writeFileSync(path.join(bin, 'chromium'), '');
+  else onPath(bin, 'chromium', 0o644);
+  fs.mkdirSync(path.join(bin, process.platform === 'win32' ? 'chromium-browser.exe' : 'chromium-browser'));
   const chrome = onPath(bin, 'google-chrome');
-  assert.equal(findChrome({ PATH: bin }, path.join(dir, 'home')), chrome);
+  assert.equal(findChrome({ PATH: bin, PATHEXT: '.exe' }, path.join(dir, 'home')), chrome);
 }));
 
 test('findChrome prefers the Playwright headless shell to a browser on PATH', () => withTmp((dir) => {
@@ -101,6 +105,10 @@ test('openBrowser captures a webp of the requested size', { skip: !findChrome() 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // A stand-in for Chromium: a shell script that runs `body` with $profile set to its --user-data-dir.
+// Windows starts a program by its file extension and cannot run a shell script as one, so the tests
+// that start such a stand-in skip there; the browser start itself is checked by the real-Chromium tests.
+const NO_SHELL_STANDINS = process.platform === 'win32' && 'a Chromium stand-in is a shell script, which Windows cannot start as a program';
+
 function fakeChrome(dir, body) {
   const p = path.join(dir, 'fake-chrome');
   fs.writeFileSync(p, `#!/bin/sh\nfor a in "$@"; do case "$a" in --user-data-dir=*) profile="\${a#--user-data-dir=}";; esac; done\n${body}\n`);
@@ -112,20 +120,20 @@ test('openBrowser on a directory fails with a clear message', () => withTmp(asyn
   await assert.rejects(openBrowser(dir), (e) => /could not start/.test(e.message) && e.message.includes(dir));
 }));
 
-test('openBrowser on a file that is not executable fails with a clear message', () => withTmp(async (dir) => {
+test('openBrowser on a file that is not executable fails with a clear message', { skip: process.platform === 'win32' && 'Windows has no execute permission bit (EACCES)' }, () => withTmp(async (dir) => {
   const p = path.join(dir, 'chrome');
   fs.writeFileSync(p, 'not a program');
   await assert.rejects(openBrowser(p), (e) => /could not start/.test(e.message) && /EACCES/.test(e.message));
 }));
 
-test('a Chromium that exits at once fails fast and shows the end of its stderr', () => withTmp(async (dir) => {
+test('a Chromium that exits at once fails fast and shows the end of its stderr', { skip: NO_SHELL_STANDINS }, () => withTmp(async (dir) => {
   const chrome = fakeChrome(dir, 'echo "missing libnss3.so" >&2; exit 3');
   const started = Date.now();
   await assert.rejects(openBrowser(chrome), (e) => /exited/.test(e.message) && e.message.includes('missing libnss3.so'));
   assert.ok(Date.now() - started < 5000, 'it waited for a port from a process that had exited');
 }));
 
-test('a Chromium that reports no port fails with its stderr, and close waits for its exit', () => withTmp(async (dir) => {
+test('a Chromium that reports no port fails with its stderr, and close waits for its exit', { skip: NO_SHELL_STANDINS }, () => withTmp(async (dir) => {
   const seen = path.join(dir, 'profile-path');
   // On SIGTERM it takes a moment and writes into its profile, as Chromium does while it shuts down.
   const chrome = fakeChrome(dir, `echo "$profile" > "${seen}"; echo "no usable display" >&2
@@ -198,7 +206,7 @@ async function withEnv(vars, fn) {
   }
 }
 
-test('Chromium starts with a US English locale and hidden scrollbars', () => withTmp(async (dir) => {
+test('Chromium starts with a US English locale and hidden scrollbars', { skip: NO_SHELL_STANDINS }, () => withTmp(async (dir) => {
   const dump = path.join(dir, 'dump');
   const chrome = fakeChrome(dir, `printf '%s\\n' "$@" > "${dump}.args"; env > "${dump}.env"; exit 1`);
   await withEnv({ LANG: 'de_DE.UTF-8', LC_ALL: 'de_DE.UTF-8', LANGUAGE: 'de' }, () => assert.rejects(openBrowser(chrome)));

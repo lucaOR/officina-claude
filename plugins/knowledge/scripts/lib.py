@@ -49,7 +49,7 @@ _YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)  # libyaml when ava
 
 
 def load_registry(path: Path) -> list:
-    data = yaml.load(path.read_text(), Loader=_YAML_LOADER) or {}
+    data = yaml.load(path.read_text(encoding="utf-8"), Loader=_YAML_LOADER) or {}
     scope, topic = data.get("scope"), data.get("topic")
     out = []
     for r in data.get("rules", []) or []:

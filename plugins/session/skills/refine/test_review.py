@@ -140,16 +140,29 @@ class Base(unittest.TestCase):
         self.files[sid] = p
         return p
 
+    def install_bin(self, name, py_body):
+        """An executable named `name` that runs `py_body` with this Python. POSIX gets a
+        shebang script; Windows cannot run a #! file, so it gets a .cmd that launches the
+        script, and a full path to a .cmd is what subprocess can start there."""
+        script = self.tmp / f"{name}.py"
+        script.write_text(py_body, encoding="utf-8")
+        if sys.platform == "win32":
+            path = self.tmp / f"{name}.cmd"
+            path.write_text(f'@"{sys.executable}" "{script}" %*\r\n', encoding="utf-8")
+        else:
+            path = self.tmp / name
+            path.write_text(f"#!{sys.executable}\n" + py_body, encoding="utf-8")
+            path.chmod(path.stat().st_mode | stat.S_IEXEC)
+        return path
+
     def stub(self, env, dump=None):
-        """Install a shell stub standing in for `claude -p`."""
-        body = "#!/bin/sh\n"
+        """Install an executable stub standing in for `claude -p`."""
+        body = "import os, sys\n"
         if dump:
-            body += f'env > "{dump}.env"\nprintf "%s\\n" "$@" > "{dump}.argv"\n'
-        body += f"cat <<'EOF'\n{json.dumps(env)}\nEOF\n"
-        path = self.tmp / "claude-stub"
-        path.write_text(body)
-        path.chmod(path.stat().st_mode | stat.S_IEXEC)
-        os.environ["REFINE_CLAUDE_BIN"] = str(path)
+            body += (f"open({dump + '.env'!r}, 'w').write(''.join(f'{{k}}={{v}}\\n' for k, v in os.environ.items()))\n"
+                     f"open({dump + '.argv'!r}, 'w').write('\\n'.join(sys.argv[1:]) + '\\n')\n")
+        body += f"sys.stdout.write({json.dumps(env) + chr(10)!r})\n"
+        os.environ["REFINE_CLAUDE_BIN"] = str(self.install_bin("claude-stub", body))
 
     def init_dir(self, draft=DRAFT_OK):
         self.dir.mkdir(exist_ok=True)
@@ -289,9 +302,7 @@ class CheckTest(Base):
     def test_check_unavailable_on_timeout(self):
         self.transcript(SID_A, fixture_records())
         self.init_dir()
-        slow = self.tmp / "slow"
-        slow.write_text("#!/bin/sh\nsleep 5\n")
-        slow.chmod(slow.stat().st_mode | stat.S_IEXEC)
+        slow = self.install_bin("slow", "import time\ntime.sleep(5)\n")
         os.environ["REFINE_CLAUDE_BIN"] = str(slow)
         os.environ["REFINE_REVIEW_KILL"] = "1"
         self.assertEqual(self.check().split()[0], "unavailable:")

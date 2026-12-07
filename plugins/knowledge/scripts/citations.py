@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -40,9 +41,9 @@ import usage
 
 
 def default_transcripts(root: Path) -> Path:
-    """Claude Code names a project's transcript folder after its path, with "/" and "." as "-"."""
-    return (Path.home() / ".claude" / "projects"
-            / str(root).replace("/", "-").replace(".", "-"))
+    """Claude Code names a project's transcript folder after its path, with every character
+    that is not a letter or a digit as "-"."""
+    return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(root))
 
 
 def _ts(raw):

@@ -26,7 +26,6 @@ transcript deletes a rowid range instead of scanning the whole FTS table.
 import argparse
 import bisect
 import contextlib
-import fcntl
 import gzip
 import json
 import os
@@ -156,7 +155,32 @@ def read_marker(sid) -> dict:
 
 
 def project_dir(value) -> Path:
-    return Path(value) if os.sep in str(value) else projects_root() / value
+    v = str(value)
+    return Path(value) if ("/" in v or "\\" in v) else projects_root() / value
+
+
+def try_lock(fh) -> bool:
+    """Lock the open file `fh` without waiting. False when another holder has it.
+    POSIX uses flock on the whole file; Windows has no flock, so it locks the first byte."""
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def unlock(fh) -> None:
+    """Release try_lock's lock. Windows wants the byte unlocked before the file closes."""
+    if sys.platform == "win32":
+        import msvcrt
+        fh.seek(0)
+        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 @contextlib.contextmanager
@@ -164,18 +188,16 @@ def ingest_lock(wait):
     """One ingest at a time. Yields False when the lock stays held for `wait` seconds."""
     fh = open(ensure_store() / "ingest.lock", "a")
     deadline = time.monotonic() + wait
+    locked = False
     try:
-        while True:
-            try:
-                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        while not (locked := try_lock(fh)):
+            if time.monotonic() >= deadline:
                 break
-            except OSError:
-                if time.monotonic() >= deadline:
-                    yield False
-                    return
-                time.sleep(0.1)
-        yield True
+            time.sleep(0.1)
+        yield locked
     finally:
+        if locked:
+            unlock(fh)
         fh.close()
 
 
@@ -200,11 +222,21 @@ def fts5_available() -> bool:
         return False
 
 
+OPEN_INDEXES = []        # every Index opened by this process; main() closes them (Windows cannot delete an open file)
+
+
+def close_indexes():
+    while OPEN_INDEXES:
+        with contextlib.suppress(sqlite3.Error):
+            OPEN_INDEXES.pop().close()
+
+
 class Index:
     """index.sqlite. Raises sqlite3.DatabaseError when the file is not a readable index."""
 
     def __init__(self):
         self.db = sqlite3.connect(ensure_store() / "index.sqlite", timeout=30)
+        OPEN_INDEXES.append(self.db)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)")
         row = self.db.execute("SELECT v FROM kv WHERE k = 'fts'").fetchone()
@@ -336,8 +368,11 @@ LEFT_OUT = "[left out: note of a skipped session]"
 
 def note_path_re():
     """A path to a handoff note, or to recall's archived copy of one, with the session id."""
-    where = [r"\.claude/handoff", r"\.claude/recall/notes", re.escape(str(store() / "notes"))]
-    return re.compile(r"(?:" + "|".join(where) + r")/([0-9a-fA-F-]{8,})\.md")
+    sep = r"[\\/]+"                # Windows tools report paths with backslashes
+    notes = store() / "notes"
+    where = [r"\.claude" + sep + "handoff", r"\.claude" + sep + "recall" + sep + "notes",
+             sep.join(re.escape(part) for part in re.split(r"[\\/]+", notes.as_posix()))]
+    return re.compile(r"(?:" + "|".join(where) + r")" + sep + r"([0-9a-fA-F-]{8,})\.md")
 
 
 def skipped_session(sid) -> bool:
@@ -792,6 +827,7 @@ def cmd_rebuild(args):
         if not got:
             print("recall: an ingest is running; try again in a minute")
             return 1
+        close_indexes()
         for f in store().glob("index.sqlite*"):
             f.unlink()
         ix = Index()
@@ -823,7 +859,7 @@ def cmd_whoami(args):
         print("recall: CLAUDE_CODE_SESSION_ID is not set; pass --session")
         return 1
     f = find_transcript(session)
-    print(f"session={session} project={f.parent if f else search_dirs()[0]}")
+    print(f"session={session} project={(f.parent if f else search_dirs()[0]).as_posix()}")
     return 0
 
 
@@ -842,12 +878,26 @@ def cmd_ingest(args):
     return 0
 
 
+def popen_detached(argv, **kwargs):
+    """Start `argv` so that it outlives this process: no inherited stdio, its own session.
+    Windows has no setsid; there the child gets its own process group, no console, and leaves
+    the hook's job object when the job allows it, so ending the hook does not end the child."""
+    kwargs.update(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                  close_fds=True)
+    if sys.platform != "win32":
+        return subprocess.Popen(argv, start_new_session=True, **kwargs)
+    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    try:
+        return subprocess.Popen(argv, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB,
+                                **kwargs)
+    except OSError:  # the job forbids breakaway
+        return subprocess.Popen(argv, creationflags=flags, **kwargs)
+
+
 def spawn_ingest(pdir: Path):
-    """Fully detached: own session, no inherited stdio, survives the hook and the session."""
-    subprocess.Popen(
-        [sys.executable, str(Path(__file__).resolve()), "ingest", "--project", str(pdir)],
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        start_new_session=True, close_fds=True, cwd="/")
+    """Fully detached: survives the hook and the session."""
+    popen_detached([sys.executable, str(Path(__file__).resolve()), "ingest", "--project", str(pdir)],
+                   cwd=os.path.abspath(os.sep))
 
 
 def cmd_hook(args):
@@ -907,6 +957,7 @@ def main(argv=None):
         return args.fn(args)
     finally:
         os.umask(old)
+        close_indexes()
 
 
 if __name__ == "__main__":

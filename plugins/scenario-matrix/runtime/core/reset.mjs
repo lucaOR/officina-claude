@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { Blocked, Ko, Inconclusive } from './errors.mjs';
 import { hook, contributions } from './ext.mjs';
 import { config, repoPath } from './config.mjs';
+import { bashPath } from './paths.mjs';
 import { timed } from './timing.mjs';
 
 export const PHASES = ['prepare', 'restore', 'probe', 'normalize'];
@@ -20,7 +21,7 @@ export const PHASES = ['prepare', 'restore', 'probe', 'normalize'];
 // failure says nothing about the product (see errors.mjs).
 function bash(cmd) {
   return new Promise((resolve, reject) => {
-    const child = spawn('bash', ['-c', cmd], { stdio: ['ignore', 'pipe', 'pipe'], cwd: repoPath('.') });
+    const child = spawn(bashPath(), ['-c', cmd], { stdio: ['ignore', 'pipe', 'pipe'], cwd: repoPath('.') });
     let out = '', err = '';
     child.stdout.on('data', d => { out += d; });
     child.stderr.on('data', d => { err += d; });

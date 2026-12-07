@@ -61,7 +61,7 @@ const INFRA_WIRING = { 'up.sh': ['lifecycle', 'up'], 'down.sh': ['lifecycle', 'd
 function seededConfig(template, chosen, infra) {
   const config = mergeAdapterConfig(readJson(template), chosen);
   for (const { path } of infra) {
-    const key = INFRA_WIRING[path.split('/').pop()];
+    const key = INFRA_WIRING[path.split(/[\\/]/).pop()];
     if (key) config[key[0]] = { ...config[key[0]], [key[1]]: `bash ${path.split('\\').join('/')}` };
   }
   return config;

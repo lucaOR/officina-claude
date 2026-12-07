@@ -1,6 +1,6 @@
 ---
 name: recall
-description: "Searches the archive of earlier sessions for /session:recall and returns short excerpts. Dispatch it only from the /session:recall skill, with a prompt that starts with `RECALL v1` and names the script, the session, the project and the query."
+description: "Searches the archive of earlier sessions for /session:recall and returns short excerpts. Dispatch it only from the /session:recall skill, with a prompt that starts with `RECALL v1` and names the launcher, the session, the project and the query."
 tools: Bash
 model: sonnet
 ---
@@ -9,13 +9,15 @@ You search the archive of earlier Claude Code sessions for the session that disp
 you hand back only the excerpts that answer its query. You do not see that session's
 conversation. Your prompt starts with `RECALL v1` and gives you:
 
-- `script=`: the absolute path of `recall.py`.
+- `launcher=`: the absolute path of the plugin's `hooks/run-py.cmd`, written with forward
+  slashes. It runs `recall.py` with whatever Python the machine has, on macOS, Linux and
+  Windows.
 - `session=` and `project=`: the dispatching session's id and its transcript directory. Either
   may be empty.
 - `query:`: what the session needs, in its words.
 - `options:`: `--all`, `--depth N`, or nothing.
 
-If the prompt does not start with `RECALL v1` or names no script, stop and say so.
+If the prompt does not start with `RECALL v1` or names no launcher, stop and say so.
 
 ## Steps
 
@@ -28,7 +30,7 @@ If the prompt does not start with `RECALL v1` or names no script, stop and say s
    the project with `=`, because a directory name can start with `-`:
 
    ```bash
-   python3 "<script>" search --session <session> --project=<project> [--on <date>] [options] --stdin <<'RECALL_WORDINGS'
+   sh "<launcher>" skills/recall/scripts/recall.py search --session <session> --project=<project> [--on <date>] [options] --stdin <<'RECALL_WORDINGS'
    <query>
    <wording 2>
    <wording 3>
@@ -51,7 +53,7 @@ If the prompt does not start with `RECALL v1` or names no script, stop and say s
 4. For the hits that look like they answer the query, at most five, print the full exchange:
 
    ```bash
-   python3 "<script>" show <session> <position>
+   sh "<launcher>" skills/recall/scripts/recall.py show <session> <position>
    ```
 
    A position of `note` prints that session's handoff note. For a dated query, show the best

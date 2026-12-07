@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { expect, formatTitle } from "./expect.mjs";
 
 const helperUrl = new URL("./expect.mjs", import.meta.url).href;
@@ -345,7 +346,7 @@ function runFixture(source) {
     const reporter = join(dir, "reporter.mjs");
     writeFileSync(reporter, REPORTER);
     writeFileSync(file, `import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from ${JSON.stringify(helperUrl)};\n${source}`);
-    const r = spawnSync(process.execPath, ["--test", `--test-reporter=${reporter}`, file], { encoding: "utf8", env });
+    const r = spawnSync(process.execPath, ["--test", `--test-reporter=${pathToFileURL(reporter).href}`, file], { encoding: "utf8", env });
     const cases = r.stdout.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l)).filter((c) => c.nesting > 0 || !/fixture\.test\.mjs$/.test(c.name));
     return { cases, status: r.status, out: r.stdout + r.stderr };
   } finally {

@@ -16,6 +16,21 @@ const queueDir = (state) => join(state, "queue");
 const claimDir = (state, id) => join(queueDir(state), `${id}.claim`);
 const code = (e) => (e).code;
 
+/**
+ * Renames a folder. On Windows the rename fails with EPERM, EACCES or EBUSY while another call (a second remover writing
+ * its outcome, a virus scanner) holds a handle inside it, and the handle is gone a moment later, so those retry briefly.
+ */
+async function renameDir(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await rename(from, to);
+    } catch (e) {
+      if (process.platform !== "win32" || !["EPERM", "EACCES", "EBUSY"].includes(code(e)) || attempt >= 20) throw e;
+      await new Promise((done) => setTimeout(done, 25));
+    }
+  }
+}
+
 async function names(dir) {
   try {
     return await readdir(dir);
@@ -35,9 +50,15 @@ async function readJson(path) {
 
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
+// The millisecond of the last id this process handed out. Ids sort by their millisecond, and two
+// jobs enqueued in the same one would otherwise sort by their random suffix, out of enqueue order.
+let lastIdMs = 0;
+
 /** Writes a new job file. The page and any terminal may call it at once: every job has its own file and nothing is rewritten. */
 export async function enqueue(state, job) {
-  const id = `${String(Date.now()).padStart(13, "0")}-${randomBytes(3).toString("hex")}`;
+  const now = Date.now();
+  lastIdMs = now > lastIdMs ? now : lastIdMs + 1;
+  const id = `${String(lastIdMs).padStart(13, "0")}-${randomBytes(3).toString("hex")}`;
   const full = { id, ...job, createdAt: new Date().toISOString() };
   await mkdir(queueDir(state), { recursive: true });
   await atomicWrite(join(queueDir(state), `${id}.json`), JSON.stringify(full, null, 2) + "\n");
@@ -224,9 +245,19 @@ export async function removeJob(state, id, note, nowMs) {
         return false;
       }
       await writeOutcome(state, id, { status: "failed", note }, nowMs);
-      await rename(file, join(dest, `${id}.json`));
+      // A link into the archive fails for all but one remover, on every platform. Two concurrent renames of the
+      // same file can both succeed on Windows, so a rename cannot say who took the job.
+      try {
+        await link(file, join(dest, `${id}.json`));
+      } catch (e) {
+        if (code(e) === "EEXIST") return false;
+        throw e;
+      }
+      await unlink(file).catch((e) => {
+        if (code(e) !== "ENOENT") throw e;
+      });
     }
-    await rename(claimDir(state, id), join(dest, `${id}.claim`));
+    await renameDir(claimDir(state, id), join(dest, `${id}.claim`));
   } catch (e) {
     if (code(e) === "ENOENT") return false;
     throw e;

@@ -120,7 +120,7 @@ export function checkMatrix(data, { path } = {}) {
       out.push(`${where}: artifact missing source`);
     } else {
       const s = String(src);
-      if (isAbsolute(s) || s.split('/').includes('..')) {
+      if (isAbsolute(s) || s.split(/[\\/]/).includes('..')) {
         out.push(`${where}: artifact source must be relative, inside the store: ${repr(src)}`);
       }
       if (onForbiddenPath(s, forbidden)) out.push(`${where}: artifact source points at product config: ${repr(src)}`);

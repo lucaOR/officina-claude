@@ -54,13 +54,9 @@ def _worker_push(root_str: str, idx: int) -> None:
 
 def _hold_lock(lock_path_str: str, hold_seconds: float, ready) -> None:
     """Runs in a forked child process: acquires the queue lock, signals ready, sleeps, releases."""
-    import fcntl
-    fd = os.open(lock_path_str, os.O_CREAT | os.O_RDWR, 0o644)
-    fcntl.flock(fd, fcntl.LOCK_EX)
-    ready.set()
-    time.sleep(hold_seconds)
-    fcntl.flock(fd, fcntl.LOCK_UN)
-    os.close(fd)
+    with kq.filelock.exclusive(Path(lock_path_str)):
+        ready.set()
+        time.sleep(hold_seconds)
 
 
 class PushTest(unittest.TestCase):

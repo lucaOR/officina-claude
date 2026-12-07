@@ -1,6 +1,6 @@
 {
   "name": "planner-companion",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Co-design a plan with Claude on a live local web page: decisions, diagrams and tasks, with sequence, workflow, ER, state, tree, timeline and architecture diagrams drawn offline.",
   "author": {
     "name": "Luca Oronzo"

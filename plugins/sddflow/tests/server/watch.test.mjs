@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "../helpers/expect.mjs";
 import { logWork } from "../../src/actions/signoff.mjs";
 import { watchInitiative } from "../../src/store/watch.mjs";
+import { atomicWrite } from "../../src/store/fsx.mjs";
 import { addItem, rewriteItems } from "../../src/store/imports.mjs";
 import { addTicket } from "../../src/store/tickets.mjs";
 import { tempDir } from "../helpers/tmp.mjs";
@@ -18,7 +19,9 @@ async function until(fn, ms = 4000) {
 }
 async function ready() {
   const d = tempDir("watch-");
-  await writeFile(join(d, ".memlog.md"), "");
+  // Written as the app writes it (initiative.mjs), so it is a known app write: macOS FSEvents can report
+  // a write made just before the watch started, and a plain writeFile would then count as external.
+  await atomicWrite(join(d, ".memlog.md"), "");
   await addItem(d, row);
   return d;
 }

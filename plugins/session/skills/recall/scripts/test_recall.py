@@ -3,7 +3,6 @@
     cd plugins/session/skills/recall/scripts && python3 -m unittest test_recall
 """
 import contextlib
-import fcntl
 import gzip
 import io
 import json
@@ -60,7 +59,7 @@ class Base(unittest.TestCase):
         self.projects = self.home / ".claude" / "projects"
         self.pdir = self.projects / SLUG
         self.pdir.mkdir(parents=True)
-        env = mock.patch.dict(os.environ, {"HOME": str(self.home), "CLAUDE_PROJECT_DIR": "/work/app"})
+        env = mock.patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home), "CLAUDE_PROJECT_DIR": "/work/app"})
         env.start()
         self.addCleanup(env.stop)
         for var in ("RECALL_HOME", "RECALL_DISABLE", "RECALL_NO_FTS5", "RECALL_DEPTH",
@@ -95,8 +94,10 @@ class IngestTest(Base):
         with gzip.open(gz, "rt", encoding="utf-8") as fh:
             types = [json.loads(line)["type"] for line in fh]
         self.assertEqual(types, ["user", "assistant"])
-        self.assertEqual(stat.S_IMODE(gz.stat().st_mode), 0o600)
-        self.assertEqual(stat.S_IMODE(self.store.stat().st_mode), 0o700)
+        if sys.platform != "win32":      # Windows has no POSIX file modes
+            self.assertEqual(stat.S_IMODE(gz.stat().st_mode), 0o600)
+        if sys.platform != "win32":
+            self.assertEqual(stat.S_IMODE(self.store.stat().st_mode), 0o700)
 
     def test_note_is_copied_indexed_and_its_goal_shown(self):
         write_session(self.pdir, sid(1), [("hello widget", "hi")])
@@ -169,8 +170,8 @@ class IngestTest(Base):
     def test_held_lock_makes_ingest_exit_without_work(self):
         write_session(self.pdir, sid(1), [("hello", "hi")])
         self.store.mkdir(parents=True)
-        with open(self.store / "ingest.lock", "a") as fh:
-            fcntl.flock(fh, fcntl.LOCK_EX)
+        with recall.ingest_lock(0) as got:
+            self.assertTrue(got)
             self.ingest()
         self.assertFalse((self.store / "archive").exists())
 
@@ -663,6 +664,7 @@ class ChainTest(Base):
     def assert_middle_is_content_free(self):
         self.assertEqual(self.hit_lines(self.search(sid(3), "middle")), [])
         ix = recall.Index()
+        self.addCleanup(recall.close_indexes)
         row = ix.db.execute("SELECT project, parent, title, goal, note, excluded, row_lo "
                             "FROM session WHERE id = ?", (sid(2),)).fetchone()
         self.assertEqual(row, (SLUG, sid(1), None, None, None, 1, None))
@@ -757,7 +759,18 @@ class WhoamiTest(Base):
         write_session(self.pdir, sid(1), [("hello", "hi")])
         os.environ["CLAUDE_CODE_SESSION_ID"] = sid(1)
         code, out = self.cli("whoami")
-        self.assertEqual((code, out.strip()), (0, f"session={sid(1)} project={self.pdir}"))
+        self.assertEqual((code, out.strip()), (0, f"session={sid(1)} project={self.pdir.as_posix()}"))
+
+    def test_the_printed_forward_slash_directory_round_trips_into_search(self):
+        write_session(self.pdir, sid(1), [("the tapir ate", "noted")])
+        os.environ["CLAUDE_CODE_SESSION_ID"] = sid(1)
+        code, out = self.cli("whoami")
+        shown = out.strip().split("project=", 1)[1]
+        self.assertNotIn("\\", shown)
+        self.assertEqual(recall.project_dir(shown), self.pdir)
+        code, out = self.cli("search", "--session", sid(1), f"--project={shown}", "tapir")
+        self.assertEqual(code, 0)
+        self.assertTrue(self.hit_lines(out), out)
 
 
 class HookTest(Base):
@@ -856,7 +869,10 @@ class WiringTest(unittest.TestCase):
         mine = [(event, group.get("matcher"), h["command"]) for event, groups in hooks.items()
                 for group in groups for h in group["hooks"] if "recall.py" in h["command"]]
         self.assertEqual(mine, [("SessionStart", "startup",
-                                 'python3 "${CLAUDE_PLUGIN_ROOT}/skills/recall/scripts/recall.py" hook')])
+                                 'set x `# <#` ; exec sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" '
+                                 'skills/recall/scripts/recall.py hook ; #> ; '
+                                 '& "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" '
+                                 'skills/recall/scripts/recall.py hook; exit $LASTEXITCODE')])
 
 
 if __name__ == "__main__":

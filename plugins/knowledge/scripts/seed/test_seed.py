@@ -26,7 +26,7 @@ class _Base(unittest.TestCase):
         self.cfg = self.base / "cfg"
         self.home.mkdir()
         self.cfg.mkdir()
-        self.env = {"HOME": str(self.home), "CLAUDE_CONFIG_DIR": str(self.cfg)}
+        self.env = {"HOME": str(self.home), "USERPROFILE": str(self.home), "CLAUDE_CONFIG_DIR": str(self.cfg)}
         patcher = mock.patch.dict(os.environ, self.env)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -267,8 +267,9 @@ class TestShortcut(_Base):
         proc = self.run_cli("shortcut.py")
         self.assertEqual(proc.returncode, 1)
         self.assertIn(str(target), proc.stderr + proc.stdout)
-        self.assertEqual(target.read_bytes(), b"mine\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), "mine\n")  # not read_bytes: CRLF on Windows
 
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks needs privileges on Windows")
     def test_shortcut_broken_symlink_counts_as_existing(self):
         (self.home / ".local/bin").mkdir(parents=True)
         (self.home / ".local/bin/ccscribe").symlink_to(self.home / "nowhere")
@@ -279,7 +280,8 @@ class TestShortcut(_Base):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         target = self.home / ".local/bin/ccscribe"
         self.assertEqual(target.read_bytes(), (K / "templates/ccscribe").read_bytes())
-        self.assertEqual(target.stat().st_mode & 0o777, 0o755)
+        if sys.platform != "win32":  # Windows has no POSIX mode bits
+            self.assertEqual(target.stat().st_mode & 0o777, 0o755)
 
 
 class TestConfigWrite(_Base):

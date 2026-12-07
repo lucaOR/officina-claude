@@ -34,10 +34,11 @@ the user correct it. `/session:handoff boundary` and `/session:handoff mid` forc
 
 ## Steps
 
-1. Run the collector once:
+1. Run the collector once. It goes through the plugin's launcher `hooks/run-py.cmd`, which finds
+   a working Python on macOS, Linux and Windows, as do the other scripts below:
 
    ```bash
-   python3 "${CLAUDE_SKILL_DIR}/scripts/collect.py"
+   sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" skills/handoff/scripts/collect.py
    ```
 
 2. Use the **value** after the collector's `session_id:` label — the bare id,
@@ -66,7 +67,7 @@ the user correct it. `/session:handoff boundary` and `/session:handoff mid` forc
    content; the pointer is not part of it.
 
 5. Arm the auto-clear first. Run
-   `python3 "${CLAUDE_PLUGIN_ROOT}/skills/handoff/scripts/arm_autoclear.py" <session-id> "<pointer>"`
+   `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" skills/handoff/scripts/arm_autoclear.py <session-id> "<pointer>"`
    with the bare session id from step 2 and the exact pointer line you are about
    to emit. It writes `~/.claude/handoff/<session-id>.autoclear`, which the
    session mod reads to run `/clear` and submit the pointer itself. If it exits

@@ -22,7 +22,8 @@ test('the assembled runtime lib passes its own tests', async () => {
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
     delete env.SCN_DOCKER_TESTS;
-    const r = spawnSync('npm', ['test'], { cwd: libDir, encoding: 'utf8', env });
+    // On Windows npm is npm.cmd, which Node starts only through a shell.
+    const r = spawnSync('npm', ['test'], { cwd: libDir, encoding: 'utf8', env, shell: process.platform === 'win32' });
     assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
     assert.match(r.stdout, /^(?:ℹ|#) pass [1-9]\d*$/m, 'the lib\'s tests actually ran');
   } finally {

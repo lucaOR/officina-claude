@@ -1,4 +1,5 @@
 import subprocess
+import sys
 import tempfile, unittest
 from pathlib import Path
 import lib
@@ -206,7 +207,7 @@ class TestRootPlaceholderInServiceCheck(unittest.TestCase):
 
     def test_root_is_project_root_not_service_dir(self):
         proc = subprocess.run(
-            ["python3", str(Path(__file__).with_name("check.py")), "--service", "svc",
+            [sys.executable, str(Path(__file__).with_name("check.py")), "--service", "svc",
              "--root", str(self.root), "--checks-only", "app/A.php"],
             capture_output=True, text=True)
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)

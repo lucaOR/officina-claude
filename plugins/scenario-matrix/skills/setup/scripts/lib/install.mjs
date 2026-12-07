@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import { LIB_DIR } from './plan.mjs';
 
 // The default command runner: the child shares this process's terminal. Tests pass a fake with the
-// same signature, (command, args, { cwd }) -> { status }.
-export const defaultRun = (command, args, { cwd }) => spawnSync(command, args, { cwd, stdio: 'inherit' });
+// same signature, (command, args, { cwd }) -> { status }. On Windows npm and npx are .cmd files,
+// which spawnSync starts only through a shell; the commands here are plain words, so no quoting.
+export const defaultRun = (command, args, { cwd }) =>
+  spawnSync(command, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
 
 // Runs `npm install` in the lib, then each post-install command, and prints the system packages for
 // the user to install. It never installs a system package and never runs sudo.

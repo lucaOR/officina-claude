@@ -1,0 +1,10 @@
+# Check out every text file with LF line endings on every platform, Windows
+# included. The hook launchers are sh/cmd/PowerShell polyglots and the .sh
+# scripts run under sh: Git for Windows' default core.autocrlf=true would turn
+# them into CRLF copies that sh cannot run.
+* text=auto eol=lf
+
+*.webp binary
+*.png binary
+*.jpg binary
+*.woff2 binary

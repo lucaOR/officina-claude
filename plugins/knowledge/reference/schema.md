@@ -91,7 +91,7 @@ process. Keys are loaded by `lib.load_config(root)`.
 - `digest_trailer` (string, default the plugin's built-in trailer) — text appended after a
   newline to a tiered digest.
 - `digest_guard` (`{resident, max_bytes}`, default absent) — the numbers the digest guard in
-  `knowledge:knowledge-route` step 5 (`python3 scripts/test_build_digest.py --root <repo-root>`,
+  `knowledge:knowledge-route` step 5 (`sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/test_build_digest.py --root <repo-root>`,
   run only when this key is set) checks the root digest against: `resident` is the exact
   count of `resident: true` rules in the root scope, and `max_bytes` a backstop the rendered root
   digest must stay under. Either key may be left out; a guard without its number is skipped, and

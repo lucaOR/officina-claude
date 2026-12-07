@@ -8,7 +8,9 @@ Plain unittest: there is no pytest on this host.
 """
 import importlib.util
 import os
+import re
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -58,12 +60,14 @@ class CollectCase(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
         if transcript_dir:
             env["HANDOFF_TRANSCRIPT_DIR"] = str(transcript_dir)
+        home = home or self.tmp / "default-home"      # never the real home: collect creates a note dir there
         if home:
             env["HOME"] = str(home)
+            env["USERPROFILE"] = str(home)
         if session_id:
             env["CLAUDE_CODE_SESSION_ID"] = session_id
         proc = subprocess.run(
-            ["python3", str(COLLECT)], cwd=self.repo, env=env,
+            [sys.executable, str(COLLECT)], cwd=self.repo, env=env,
             capture_output=True, text=True, timeout=30,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -180,7 +184,7 @@ class TestSessionIdResolution(CollectCase):
 
     def projects(self):
         home = self.tmp / "home"
-        cwd_slug = str(self.repo).replace("/", "-").replace(".", "-")
+        cwd_slug = re.sub(r"[^A-Za-z0-9]", "-", str(self.repo))
         root = home / ".claude" / "projects"
         (root / cwd_slug).mkdir(parents=True)
         (root / "-home-luca-main-checkout").mkdir()

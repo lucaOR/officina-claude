@@ -6,11 +6,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/inject-knowledge-digest.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/inject-knowledge-digest.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/inject-knowledge-digest.py; exit $LASTEXITCODE"
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scribe-brief.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/scribe-brief.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/scribe-brief.py; exit $LASTEXITCODE"
           }
         ]
       }
@@ -21,7 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/inject-rules-on-edit.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/inject-rules-on-edit.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/inject-rules-on-edit.py; exit $LASTEXITCODE"
           }
         ]
       },
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scribe-gate.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/scribe-gate.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/scribe-gate.py; exit $LASTEXITCODE"
           }
         ]
       }
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/check-on-edit.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/check-on-edit.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/check-on-edit.py; exit $LASTEXITCODE"
           }
         ]
       }
@@ -51,7 +51,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/capture-session-end.py\"",
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/capture-session-end.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/capture-session-end.py; exit $LASTEXITCODE",
             "timeout": 10
           }
         ]
@@ -62,7 +62,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/scribe-gate.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/scribe-gate.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/scribe-gate.py; exit $LASTEXITCODE"
           }
         ]
       }

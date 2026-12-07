@@ -60,7 +60,9 @@ def review_line(folder: Path, project: Path) -> str | None:
         return None
 
     slug = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", folder.name)
-    reopen = os.path.relpath(folder, project)
+    # Forward slashes on every platform: the line is pasted into a Bash command, and Git Bash on
+    # Windows would read the backslashes of docs\plans\x as escapes.
+    reopen = Path(os.path.relpath(folder, project)).as_posix()
     return f"Open plan review: {slug}, {', '.join(parts)}. Reopen: /planner-companion:plan reopen {reopen}"
 
 

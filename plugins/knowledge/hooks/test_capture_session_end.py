@@ -115,9 +115,12 @@ class HookTest(CaptureSessionEndTest):
             self.run_hook(PAYLOAD)
         calls = self.spawned(popen)
         self.assertEqual(len(calls), 1)
-        self.assertTrue(calls[0].kwargs["start_new_session"])
+        if sys.platform == "win32":
+            self.assertTrue(calls[0].kwargs["creationflags"] & subprocess.DETACHED_PROCESS)
+        else:
+            self.assertTrue(calls[0].kwargs["start_new_session"])
         cmd = calls[0].args[0]
-        self.assertEqual(cmd[0], "python3")
+        self.assertEqual(cmd[0], sys.executable)
         self.assertTrue(cmd[1].endswith("run_capture.py"))
         for flag, val in (("--session", "s1"), ("--transcript", "/tmp/t.jsonl"),
                           ("--mode", "auto")):
@@ -227,7 +230,7 @@ class RunCaptureTest(CaptureSessionEndTest):
         old.write_text("{}")
         new.write_text("{}")
         os.utime(old, (1, 1))
-        with mock.patch.dict(os.environ, {"HOME": str(home)}), \
+        with mock.patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home)}), \
                 mock.patch.object(run_capture, "prepare_input", return_value=({}, "", "")) as prep:
             rc = run_capture.main(["--root", str(self.root)])
         self.assertEqual(rc, 0)
@@ -248,7 +251,7 @@ class RunCaptureTest(CaptureSessionEndTest):
         mine.write_text("{}")
         newest.write_text("{}")
         os.utime(mine, (1, 1))
-        with mock.patch.dict(os.environ, {"HOME": str(home)}), \
+        with mock.patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home)}), \
                 mock.patch.object(run_capture, "prepare_input", return_value=({}, "", "")) as prep:
             rc = run_capture.main(["--session", "mine-1", "--root", str(self.root)])
         self.assertEqual(rc, 0)
@@ -258,7 +261,7 @@ class RunCaptureTest(CaptureSessionEndTest):
         home = self.base / "home4"
         pdir = self._projects_dir(home)
         (pdir / "other.jsonl").write_text("{}")
-        with mock.patch.dict(os.environ, {"HOME": str(home)}), \
+        with mock.patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home)}), \
                 mock.patch.object(run_capture, "prepare_input") as prep:
             rc = run_capture.main(["--session", "gone", "--root", str(self.root)])
         self.assertEqual(rc, 0)
@@ -268,7 +271,7 @@ class RunCaptureTest(CaptureSessionEndTest):
     def test_defaults_without_any_transcript_is_quiet_noop(self):
         home = self.base / "home2"
         home.mkdir()
-        with mock.patch.dict(os.environ, {"HOME": str(home)}), \
+        with mock.patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home)}), \
                 mock.patch.object(run_capture, "prepare_input") as prep:
             rc = run_capture.main(["--root", str(self.root)])
         self.assertEqual(rc, 0)

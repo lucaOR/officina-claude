@@ -74,7 +74,8 @@ describe("watch.mjs", () => {
     expect(await readRun(state, id)).toMatchObject({ status: "expired" });
   });
 
-  it("a failing expiry is one stderr line and the watcher keeps beating", async () => {
+  // The failure comes from a read-only runs folder (mode 0o500); Windows has no POSIX modes.
+  it.skipIf(process.platform === "win32")("a failing expiry is one stderr line and the watcher keeps beating", async () => {
     const { project, env, state } = setup();
     const id = "00000000-0000-4000-8000-000000000002";
     const old = new Date(0).toISOString();

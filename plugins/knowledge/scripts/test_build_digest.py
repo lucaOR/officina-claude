@@ -15,8 +15,8 @@ REAL = os.environ.get("KNOWLEDGE_REAL_PROJECT")
 def take_root(argv: list) -> tuple:
     """(project root, argv without it) for `--root <path>` or `--root=<path>`. Run as a
     script, the file accepts the project that way, as an alternative to
-    $KNOWLEDGE_REAL_PROJECT, so the guard command knowledge-route step 5 runs starts with
-    `python3` and matches a plain Bash(python3:*) allow rule."""
+    $KNOWLEDGE_REAL_PROJECT, so the guard command knowledge-route step 5 runs needs no
+    environment variable in front of the plugin's launcher."""
     rest, root, args = [], None, iter(argv)
     for arg in args:
         if arg == "--root":
@@ -112,7 +112,7 @@ class TestBuildDigest(unittest.TestCase):
 
 class RealRootGuards(unittest.TestCase):
     """The digest guard that knowledge-route step 5 runs after a write
-    (`python3 test_build_digest.py --root <project>`). It checks the real root digest of
+    (`sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/test_build_digest.py --root <project>`). It checks the real root digest of
     that project (or of $KNOWLEDGE_REAL_PROJECT) against the numbers it pins in the
     `digest_guard` key of its `.claude/knowledge/config.yaml` (`resident`, `max_bytes`). With
     no project, or no pin, each guard skips: the plugin cannot know another project's
@@ -252,8 +252,8 @@ class TestDigestGuardConfig(unittest.TestCase):
         self.assertEqual(self.run_guards(), (2, {}, set()))
 
     def run_cli(self, *args):
-        """The command knowledge-route step 5 runs: `python3 test_build_digest.py --root R`,
-        here narrowed to the guard class so the run stays short."""
+        """The command knowledge-route step 5 runs: `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/test_build_digest.py
+        --root R`, here narrowed to the guard class so the run stays short."""
         env = {k: v for k, v in os.environ.items()
                if k not in ("KNOWLEDGE_REAL_PROJECT", "CLAUDE_PROJECT_DIR", "KNOWLEDGE_LOCAL_DIR")}
         return subprocess.run([sys.executable, str(Path(__file__).resolve()), *args,

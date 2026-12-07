@@ -6,11 +6,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/skip-redundant-reads.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/skip-redundant-reads.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/skip-redundant-reads.py; exit $LASTEXITCODE"
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cap-large-reads.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/cap-large-reads.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/cap-large-reads.py; exit $LASTEXITCODE"
           }
         ]
       }
@@ -21,7 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/context-watchdog.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/context-watchdog.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/context-watchdog.py; exit $LASTEXITCODE"
           }
         ]
       },
@@ -30,11 +30,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/filter-verbose-output.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/filter-verbose-output.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/filter-verbose-output.py; exit $LASTEXITCODE"
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/block-external-reads.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/block-external-reads.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/block-external-reads.py; exit $LASTEXITCODE"
           }
         ]
       },
@@ -43,7 +43,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/guard-opus-agents.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/guard-opus-agents.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/guard-opus-agents.py; exit $LASTEXITCODE"
           }
         ]
       },
@@ -52,15 +52,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/skip-redundant-reads.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/skip-redundant-reads.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/skip-redundant-reads.py; exit $LASTEXITCODE"
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/block-external-reads.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/block-external-reads.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/block-external-reads.py; exit $LASTEXITCODE"
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cap-large-reads.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/cap-large-reads.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/cap-large-reads.py; exit $LASTEXITCODE"
           }
         ]
       }
@@ -71,7 +71,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/skip-redundant-reads.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/skip-redundant-reads.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/skip-redundant-reads.py; exit $LASTEXITCODE"
           }
         ]
       }
@@ -81,7 +81,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/context-watchdog.py\""
+            "command": "set x `# <#` ; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/context-watchdog.py ; #> ; & \"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd\" hooks/context-watchdog.py; exit $LASTEXITCODE"
           }
         ]
       }
@@ -91,7 +91,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/record-session-metrics.js\"",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/record-session-metrics.js"],
             "timeout": 30,
             "statusMessage": "Record session metrics"
           }

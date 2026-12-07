@@ -8,8 +8,9 @@ import { SetupError } from './errors.mjs';
 import { readManifest } from './manifest.mjs';
 import { GENERATED, LIB_DIR, SCENARIOS_DIR, installNeeds, missingNpm, pluginFiles } from './plan.mjs';
 
-// The grep from the spec: files that still name the old skills by their bare names.
-const OLD_SKILLS = '/scenario-matrix\\b|/scenario-run\\b|skills/scenario-(matrix|run)/';
+// The pattern from the spec: files that still name the old skills by their bare names.
+const OLD_SKILLS = /\/scenario-matrix\b|\/scenario-run\b|skills\/scenario-(matrix|run)\//;
+const NOT_SEARCHED = new Set(['node_modules', 'vendor', '.git']);
 const NOT_OURS = new Set(['.plugin-manifest.json', ...GENERATED]);
 const posix = path => path.split(sep).join('/');
 
@@ -39,9 +40,20 @@ function oldExports(indexFile) {
   });
 }
 
+// Repo-relative POSIX paths of the files that match OLD_SKILLS, outside the lib. A walk in Node
+// rather than grep, so that it runs on Windows, where grep is not on PATH outside Git Bash.
+function repoFiles(repo, rel = '') {
+  return readdirSync(join(repo, rel), { withFileTypes: true }).flatMap(e => {
+    const path = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) return NOT_SEARCHED.has(e.name) || path === posix(LIB_DIR) ? [] : repoFiles(repo, path);
+    return e.isFile() ? [path] : [];
+  });
+}
+
 function skillMentions(repo) {
-  const run = spawnSync('grep', ['-rlE', OLD_SKILLS, '--exclude-dir=node_modules', '--exclude-dir=vendor', '--exclude-dir=.git', '.'], { cwd: repo, encoding: 'utf8' });
-  return run.stdout.split('\n').filter(Boolean).map(f => f.replace(/^\.\//, '')).filter(f => !f.startsWith(`${posix(LIB_DIR)}/`)).sort();
+  return repoFiles(repo).filter(f => {
+    try { return OLD_SKILLS.test(readFileSync(join(repo, f), 'latin1')); } catch { return false; }
+  }).sort();
 }
 
 // Classifies every file of the existing lib: replaced (its name is a core or chosen adapter file),

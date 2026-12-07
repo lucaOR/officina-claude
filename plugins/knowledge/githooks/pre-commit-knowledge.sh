@@ -5,11 +5,19 @@
 # Project root and service name are derived from the repo, so this needs no config.
 set -u
 
-here=$(cd "$(dirname "$0")" && pwd) || exit 0
+# Python for this machine. python3 on Git Bash's PATH is often the Microsoft Store stub.
+case "${OSTYPE:-}" in
+  msys*|cygwin*)
+    export PYTHONUTF8=1
+    if command -v py >/dev/null 2>&1; then PY="py -3"; else PY=python; fi ;;
+  *) PY=python3 ;;
+esac
+# Directory of this script in a form Python and git understand (C:/... under Git Bash).
+here=$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; }) || exit 0
 engine="$here/../scripts/check.py"
 [ -f "$engine" ] || { echo "knowledge: engine missing at $engine; skipping gate"; exit 0; }
 
-ctx=$(python3 "$here/../scripts/paths.py" git-context 2>/dev/null) || exit 0
+ctx=$($PY "$here/../scripts/paths.py" git-context 2>/dev/null) || exit 0
 root=${ctx%%	*}
 service=${ctx#*	}
 [ -n "$root" ] || exit 0
@@ -34,9 +42,9 @@ IFS=$oldifs
 # exits 1, but with NO header). Fail OPEN on engine errors -- a broken KB must not
 # block every commit; only a reported violation blocks.
 if [ -n "$service" ]; then
-  out=$(python3 "$engine" --root "$root" --checks-only --source hook --phase commit --baseline HEAD --service "$service" "$@" 2>&1)
+  out=$($PY "$engine" --root "$root" --checks-only --source hook --phase commit --baseline HEAD --service "$service" "$@" 2>&1)
 else
-  out=$(python3 "$engine" --root "$root" --checks-only --source hook --phase commit --baseline HEAD "$@" 2>&1)
+  out=$($PY "$engine" --root "$root" --checks-only --source hook --phase commit --baseline HEAD "$@" 2>&1)
 fi
 rc=$?
 [ -n "$out" ] && printf '%s\n' "$out"

@@ -1,0 +1,43 @@
+# Offline test suite (bin/test) on Linux, macOS and Windows, so platform bugs show up in review
+# instead of on a user's machine. No model calls and no Docker: the scenario-matrix Docker tests
+# need SCN_DOCKER_TESTS, which is not set here.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        # Git Bash on Windows, which is also the shell Claude Code's Bash tool uses there.
+        shell: bash
+    env:
+      # Production runs every Python hook and script through hooks/run-py.cmd, which sets this.
+      PYTHONUTF8: "1"
+      # setup-python provides `python` on every runner but `python3` not on Windows.
+      PYTHON: python
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Install scenario-matrix dev dependencies
+        working-directory: plugins/scenario-matrix
+        run: npm ci
+      - name: Offline tests
+        run: bin/test

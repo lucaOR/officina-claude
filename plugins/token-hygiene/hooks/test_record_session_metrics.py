@@ -154,7 +154,7 @@ class HookCase(unittest.TestCase):
     def run_hook(self, session_id, records, env_extra=None):
         proj_root = self.tmp / "proj"
         proj_root.mkdir(exist_ok=True)
-        slug = str(proj_root).replace("/", "-").replace(".", "-")
+        slug = re.sub(r"[^A-Za-z0-9]", "-", str(proj_root))
         tdir = self.tmp / "home" / ".claude" / "projects" / slug
         tdir.mkdir(parents=True, exist_ok=True)
         (tdir / f"{session_id}.jsonl").write_text(
@@ -164,6 +164,7 @@ class HookCase(unittest.TestCase):
         env = dict(
             {k: v for k, v in os.environ.items() if k not in ("METRICS_DISABLE", "KNOWLEDGE_EXTRACT")},
             HOME=str(self.tmp / "home"),
+            USERPROFILE=str(self.tmp / "home"),
             CLAUDE_PROJECT_DIR=str(proj_root),
             **(env_extra or {}),
         )
@@ -325,7 +326,7 @@ class TestRegistration(unittest.TestCase):
     def test_hook_is_registered_as_a_session_end_hook(self):
         settings = json.loads((HOOK.parent / "hooks.json").read_text())
         commands = [
-            h.get("command", "")
+            " ".join([h.get("command", "")] + h.get("args", []))
             for group in settings.get("hooks", {}).get("SessionEnd", [])
             for h in group.get("hooks", [])
         ]

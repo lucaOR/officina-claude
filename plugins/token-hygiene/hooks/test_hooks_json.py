@@ -40,13 +40,27 @@ FOREIGN = [
 TERMS_FILE = Path(os.environ.get("PROJECT_TERMS_FILE") or REPO / ".project-terms")
 
 
+def run_py(script):
+    """The hooks.json command that runs hooks/`script` with the plugin's launcher.
+
+    sh reads the backtick part as an empty command substitution and execs the launcher,
+    so nothing after it runs. PowerShell reads `# as a literal # and <# ... #> as a block
+    comment, so it skips the sh part and calls the launcher's cmd.exe half instead.
+    """
+    launcher = '"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd"'
+    return (f"set x `# <#` ; exec sh {launcher} hooks/{script} ; #> ; "
+            f"& {launcher} hooks/{script}; exit $LASTEXITCODE")
+
+
 def registrations():
     hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())["hooks"]
     for event, groups in hooks.items():
         for group in groups:
             for hook in group["hooks"]:
-                script = re.search(r"/hooks/([\w.-]+)", hook["command"]).group(1)
-                yield event, group.get("matcher", ""), script, hook["command"]
+                # A Python hook goes through the launcher; a Node one runs in exec form.
+                command = " ".join([hook["command"]] + hook.get("args", []))
+                script = re.findall(r"hooks/([\w.-]+\.(?:py|js))\b", command)[0]
+                yield event, group.get("matcher", ""), script, hook
 
 
 def plugin_files():
@@ -60,8 +74,14 @@ class WiringTest(unittest.TestCase):
         self.assertEqual({(e, m, s) for e, m, s, _ in registrations()}, EXPECTED)
 
     def test_every_command_names_a_script_that_exists(self):
-        for _, _, script, command in registrations():
-            self.assertIn("${CLAUDE_PLUGIN_ROOT}/hooks/" + script, command)
+        for _, _, script, hook in registrations():
+            if script.endswith(".py"):
+                self.assertEqual(hook["command"], run_py(script))
+                self.assertNotIn("args", hook)
+            else:
+                # Exec form spawns node.exe directly, with no shell, on every platform.
+                self.assertEqual(hook["command"], "node")
+                self.assertEqual(hook["args"], ["${CLAUDE_PLUGIN_ROOT}/hooks/" + script])
             self.assertTrue((PLUGIN / "hooks" / script).is_file(), script)
 
 

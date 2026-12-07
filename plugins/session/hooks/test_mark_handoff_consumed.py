@@ -32,7 +32,7 @@ class IsHandoffNoteTest(unittest.TestCase):
         self.repo = _tempdir()
         (self.repo / ".claude").mkdir()
         self._env = mock.patch.dict(os.environ, {
-            "HOME": str(self.home), "CLAUDE_PROJECT_DIR": str(self.repo)})
+            "HOME": str(self.home), "USERPROFILE": str(self.home), "CLAUDE_PROJECT_DIR": str(self.repo)})
         self._env.start()
 
     def tearDown(self):
@@ -64,7 +64,7 @@ class MainTest(unittest.TestCase):
         self.home = _tempdir()
         self.repo = _tempdir()
         self._env = mock.patch.dict(os.environ, {
-            "HOME": str(self.home), "CLAUDE_PROJECT_DIR": str(self.repo)})
+            "HOME": str(self.home), "USERPROFILE": str(self.home), "CLAUDE_PROJECT_DIR": str(self.repo)})
         self._env.start()
 
     def tearDown(self):

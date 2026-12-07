@@ -33,7 +33,7 @@ def projects_root() -> Path:
 
 def project_slug():
     root = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
-    return str(root).replace("/", "-").replace(".", "-")
+    return re.sub(r"[^A-Za-z0-9]", "-", str(root))
 
 
 def search_dirs():

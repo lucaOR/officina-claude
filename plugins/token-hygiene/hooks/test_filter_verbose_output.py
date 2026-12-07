@@ -5,6 +5,7 @@ so they check what actually lands in the agent's context and which exit status C
 sees, not just the shape of the rewritten string.
 """
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -14,6 +15,20 @@ from pathlib import Path
 from testkit import HOOKS, TempHome, clean_env, run_hook
 
 HOOK = "filter-verbose-output.py"
+
+
+def find_bash():
+    """The bash Claude Code runs commands in. On Windows that is Git Bash, not the WSL launcher
+    that `bash` may resolve to, so look in the git install. git.exe sits in Git\\cmd on a desktop
+    PATH and in Git\\mingw64\\bin inside Git Bash, so walk up from it."""
+    if sys.platform == "win32":
+        git = shutil.which("git")
+        if git:
+            for parent in Path(git).resolve().parents:
+                candidate = parent / "bin" / "bash.exe"
+                if candidate.exists():
+                    return str(candidate)
+    return "bash"
 
 
 def bash(command, **tool_input):
@@ -45,8 +60,8 @@ class FilterVerboseOutputTest(unittest.TestCase):
 
     def execute(self, command):
         env = clean_env(self.home)
-        env["PATH"] = "{0}:{1}".format(self.bin, os.environ["PATH"])
-        return subprocess.run(["bash", "-c", command], capture_output=True, text=True,
+        env["PATH"] = os.pathsep.join([str(self.bin), os.environ["PATH"]])
+        return subprocess.run([find_bash(), "-c", command], capture_output=True, text=True,
                               env=env, timeout=30)
 
     def test_large_output_is_condensed_and_keeps_the_failure(self):

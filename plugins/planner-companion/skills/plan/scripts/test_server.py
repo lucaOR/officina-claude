@@ -4,6 +4,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -12,6 +13,29 @@ from urllib.parse import urlsplit
 
 from testsupport import CLI, HERE
 from test_changes import ChangesTestCase
+
+
+def pid_alive(pid):
+    """Whether pid is a running process. On Windows os.kill(pid, 0) would terminate it, so ask the OS instead."""
+    if sys.platform == "win32":
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ctypes.get_last_error() == 5  # access denied: the process exists
+        try:
+            code = ctypes.c_ulong()
+            kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 class ServerTest(ChangesTestCase):
@@ -40,8 +64,9 @@ class ServerTest(ChangesTestCase):
         except (OSError, ValueError):
             return
         try:
-            os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
+            # Windows has no SIGKILL; os.kill with SIGTERM there is TerminateProcess.
+            os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+        except OSError:
             pass
 
     def request(self, method, path, body=None, headers=None, cookie=True, key=True, origin=True, raw=None):
@@ -84,8 +109,9 @@ class ServerTest(ChangesTestCase):
         info = json.loads((sd / "server-info.json").read_text())
         self.assertEqual(set(info), {"pid", "port", "url", "planDir", "startedAt"})
         self.assertEqual(info["url"], first["url"])
-        self.assertEqual((sd / "server-info.json").stat().st_mode & 0o777, 0o600)
-        self.assertEqual((sd / "last-token").stat().st_mode & 0o777, 0o600)
+        if sys.platform != "win32":  # Windows has no POSIX permission bits
+            self.assertEqual((sd / "server-info.json").stat().st_mode & 0o777, 0o600)
+            self.assertEqual((sd / "last-token").stat().st_mode & 0o777, 0o600)
         self.assertEqual((sd / "last-port").read_text().strip(), str(self.port))
         self.assertTrue((sd / "server.log").exists())
 
@@ -182,7 +208,13 @@ class ServerTest(ChangesTestCase):
                 conn.send(f"{len(chunk):x}\r\n".encode() + chunk + b"\r\n")
         except OSError:
             pass  # the server hung up on us, which is the point
-        self.assertEqual(conn.getresponse().status, 413)
+        try:
+            self.assertEqual(conn.getresponse().status, 413)
+        except ConnectionResetError:
+            # The server drops the socket with body still unread. Windows then resets the connection
+            # and discards the 413 before the client reads it; the cut-off itself is what matters.
+            if sys.platform != "win32":
+                raise
         conn.close()
         self.assertEqual(self.request("GET", "/")[0], 200)
 
@@ -419,10 +451,11 @@ setTimeout(() => { console.log('timeout'); process.exit(2); }, 20000);
         pid = json.loads(info.read_text())["pid"]
         self.assertEqual(self.cli_json("stop", self.dir), {"status": "stopped"})
         self.assertFalse(info.exists())
-        with self.assertRaises(ProcessLookupError):
-            for _ in range(50):
-                os.kill(pid, 0)
-                time.sleep(0.1)
+        for _ in range(50):
+            if not pid_alive(pid):
+                break
+            time.sleep(0.1)
+        else:
             self.fail("server still running")
         self.assertEqual(self.cli_json("stop", self.dir), {"status": "not_running"})
 
@@ -430,7 +463,7 @@ setTimeout(() => { console.log('timeout'); process.exit(2); }, 20000);
         self.start()
         info = self.state_dir(self.dir) / "server-info.json"
         pid = json.loads(info.read_text())["pid"]
-        os.kill(pid, signal.SIGTERM)
+        os.kill(pid, signal.SIGTERM)  # on Windows a hard TerminateProcess: no handler runs, watch must notice the dead pid
         r = self.cli("watch", self.dir, "--interval-ms", "50")
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertFalse(info.exists())

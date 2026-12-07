@@ -11,8 +11,13 @@ HERE = Path(__file__).resolve().parent
 K = HERE.parent
 sys.path.insert(0, str(K / "scripts"))
 
+import check  # noqa: E402
 import testkit  # noqa: E402
 
+# `sh` is not on the Windows PATH; Git for Windows ships it next to bash.exe.
+SH = (check._windows_bash() or "sh") if sys.platform == "win32" else "sh"
+# What the scripts pick under Git Bash: the py launcher when it is on PATH, else python.
+PY = ("py -3" if shutil.which("py") else "python") if sys.platform == "win32" else "python3"
 INSTALL = HERE / "install-git-hooks.sh"
 MARKER = "knowledge pre-commit gate"
 RULES = """scope: project
@@ -54,7 +59,7 @@ class GateCase(unittest.TestCase):
         self.tmp.cleanup()
 
     def install(self, repo=None):
-        return run(["sh", str(INSTALL), str(repo or self.svc)], self.base, self.env)
+        return run([SH, str(INSTALL), str(repo or self.svc)], self.base, self.env)
 
     def stage(self, text, name="a.py"):
         (self.svc / name).write_text(text, encoding="utf-8")
@@ -80,7 +85,7 @@ class GateCase(unittest.TestCase):
         first, second = self.base / "k1", self.base / "k2"
         for dest in (first, second):
             shutil.copytree(K, dest, ignore=shutil.ignore_patterns("__pycache__"))
-        proc = run(["sh", str(first / "githooks" / "install-git-hooks.sh"), str(repo)],
+        proc = run([SH, str(first / "githooks" / "install-git-hooks.sh"), str(repo)],
                    self.base, self.env)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         shutil.rmtree(first)
@@ -120,7 +125,7 @@ class TestGate(GateCase):
         for name in ("pre-commit", "post-commit"):
             text = (hooks / name).read_text()
             self.assertIn(MARKER, text)
-            self.assertIn(str(K), text)
+            self.assertIn(K.as_posix(), text)
             self.assertTrue(os.access(hooks / name, os.X_OK))
         self.assertTrue((hooks / "knowledge-locate.py").is_file())
 
@@ -137,8 +142,8 @@ class TestGate(GateCase):
         hooks = self.hooks_dir()
         hooks.mkdir(parents=True, exist_ok=True)
         # postcommit.py is not executable, so its remedy must name the interpreter, as the shim does.
-        wanted = {"pre-commit": f"\"{K / 'githooks' / 'pre-commit-knowledge.sh'}\"",
-                  "post-commit": f"python3 \"{K / 'githooks' / 'postcommit.py'}\""}
+        wanted = {"pre-commit": f"\"{(K / 'githooks' / 'pre-commit-knowledge.sh').as_posix()}\"",
+                  "post-commit": f"{PY} \"{(K / 'githooks' / 'postcommit.py').as_posix()}\""}
         for name, command in wanted.items():
             for other in wanted:
                 (hooks / other).unlink(missing_ok=True)
@@ -176,7 +181,7 @@ class TestGate(GateCase):
         second = self.base / "k2"
         shutil.copytree(K, first, ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(K, second, ignore=shutil.ignore_patterns("__pycache__"))
-        self.assertEqual(run(["sh", str(first / "githooks" / "install-git-hooks.sh"),
+        self.assertEqual(run([SH, str(first / "githooks" / "install-git-hooks.sh"),
                               str(self.svc)], self.base, self.env).returncode, 0)
         shutil.rmtree(first)
         self.register(second)
@@ -224,7 +229,7 @@ class TestGate(GateCase):
     def test_shim_fails_open_when_plugin_gone(self):
         first = self.base / "k1"
         shutil.copytree(K, first, ignore=shutil.ignore_patterns("__pycache__"))
-        run(["sh", str(first / "githooks" / "install-git-hooks.sh"), str(self.svc)],
+        run([SH, str(first / "githooks" / "install-git-hooks.sh"), str(self.svc)],
             self.base, self.env)
         shutil.rmtree(first)
         self.stage("x = 'FORBIDDEN'\n")

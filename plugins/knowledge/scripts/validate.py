@@ -210,7 +210,7 @@ def _tree(root: Path) -> tuple:
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in _PRUNE]
         rel = Path(dirpath).relative_to(root)
-        out += [str(rel / f) if str(rel) != "." else f for f in filenames]
+        out += [(rel / f).as_posix() if rel != Path(".") else f for f in filenames]
     return tuple(out)
 
 
@@ -347,7 +347,7 @@ def scope_mismatches(roots: list, project, config: dict | None = None) -> list:
         if not kdir.is_dir():
             continue
         for path in sorted(kdir.rglob("*.yaml")):
-            data = lib.yaml.load(path.read_text(), Loader=lib._YAML_LOADER)
+            data = lib.yaml.load(path.read_text(encoding="utf-8"), Loader=lib._YAML_LOADER)
             if not isinstance(data, dict):
                 continue
             declared, rules = data.get("scope"), data.get("rules") or []
@@ -388,7 +388,7 @@ def digest_drift(roots: list, config: dict | None = None) -> list:
         digest = Path(root) / ".claude" / "knowledge" / "_digest.md"
         if not digest.exists():
             continue
-        if digest.read_text() != build_digest.render(lib.load_all([root]), config):
+        if digest.read_text(encoding="utf-8") != build_digest.render(lib.load_all([root]), config):
             out.append(str(digest))
     return out
 

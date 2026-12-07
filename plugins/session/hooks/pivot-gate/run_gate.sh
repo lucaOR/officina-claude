@@ -15,11 +15,15 @@
 #   cwd=/                      no CLAUDE.md is discovered, so no project rules leak in.
 # `--bare` would be the right flag but it refuses OAuth and this machine has no
 # ANTHROPIC_API_KEY, so it returns terminal_reason=api_error with zero usage.
+#
+# The hook's worker (pivot-gate.py, GATE_FLAGS) makes the same call from Python, so that it
+# runs on Windows without bash; keep the two flag lists equal.
 set -euo pipefail
+# The output folder is made before realpath, which on macOS fails for a path that does not exist.
+mkdir -p "$4"
 INTENT="$(realpath "$1")"; FIXTURE="$(realpath "$2")"; RUN="$3"
 OUT="$(realpath "$4")"; MODEL="${5:-sonnet}"
 SYS="$(cat "$(dirname "$(realpath "$0")")/gate_prompt.md")"
-mkdir -p "$OUT"
 NAME="$(basename "$FIXTURE" .md).run$RUN"
 
 {

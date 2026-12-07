@@ -10,21 +10,21 @@
       "name": "session",
       "source": "./plugins/session",
       "description": "Interview-first idea refinement (/refine), session handoff notes that let /clear replace /compact (/handoff) with the pivot gate that checks each note against the work item's intent file, and a searchable archive of earlier sessions that follows the handoff chain (/recall).",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "category": "productivity"
     },
     {
       "name": "token-hygiene",
       "source": "./plugins/token-hygiene",
       "description": "Per-session token metrics and /token-dashboard to chart them, plus guards that keep the context small: read caps, re-read dedup, long-output squashing and a watchdog that interrupts once the context passes 150k tokens, with opt-in guards for reads outside the project and for Opus subagents.",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "category": "productivity"
     },
     {
       "name": "planner-companion",
       "source": "./plugins/planner-companion",
       "description": "Co-design a plan with Claude on a live local web page: decisions, diagrams and tasks, with sequence, workflow, ER, state, tree, timeline and architecture diagrams drawn offline.",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "category": "productivity"
     },
     {
@@ -38,21 +38,21 @@
       "name": "scenario-matrix",
       "source": "./plugins/scenario-matrix",
       "description": "Behaviour-driven scenario matrices with an installable Node harness: setup installs the core and the adapters a project's stack needs, matrix builds and compiles the matrix, run runs it.",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "category": "testing"
     },
     {
       "name": "knowledge",
       "source": "./plugins/knowledge",
       "description": "Project knowledge base in atomic YAML rules: a session digest, rules injected and checked at edit time, a /kb capture queue curated by a scribe agent, and a setup that seeds it from Claude memory and instruction files.",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "category": "productivity"
     },
     {
       "name": "sddflow",
       "source": "./plugins/sddflow",
       "description": "Spec-driven development with an owner-gated workflow: sixteen agents that review a Brief, propose acceptance criteria and tickets and check delivery, writing through a guarded MCP server so only the owner decides.",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "category": "productivity"
     }
   ]

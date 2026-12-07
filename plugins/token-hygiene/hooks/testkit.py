@@ -24,6 +24,7 @@ KNOB_PREFIXES = (
 def clean_env(home, **extra):
     env = {k: v for k, v in os.environ.items() if not k.startswith(KNOB_PREFIXES)}
     env["HOME"] = str(home)
+    env["USERPROFILE"] = str(home)
     env["XDG_CACHE_HOME"] = str(Path(home) / ".cache")
     env.update({k: str(v) for k, v in extra.items()})
     return env

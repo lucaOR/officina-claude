@@ -30,7 +30,7 @@ export function assemble(dest, { adapters = 'all' } = {}) {
   writeManifest(libDir, { version: pluginVersion(PLUGIN), adapters: chosen.map(a => a.name), files, generated });
   // The lib sits two directories below .claude, so it finds node_modules at the repo root.
   rmSync(join(repo, 'node_modules'), { recursive: true, force: true });
-  symlinkSync(join(PLUGIN, 'node_modules'), join(repo, 'node_modules'), 'dir');
+  symlinkSync(join(PLUGIN, 'node_modules'), join(repo, 'node_modules'), 'junction');
   return { repo, libDir };
 }
 

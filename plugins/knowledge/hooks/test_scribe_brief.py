@@ -17,7 +17,11 @@ sys.path.insert(0, str(HOOKS.parent / "scripts" / "kb"))
 import kb_audit  # noqa: E402
 import kb_lease  # noqa: E402
 import kb_queue  # noqa: E402
+import check  # noqa: E402
 import testkit  # noqa: E402
+
+# On Windows `bash` on PATH can be WSL's; use the Git for Windows bash the rule checks use.
+_BASH = check._windows_bash() if sys.platform == "win32" else shutil.which("bash")
 
 _spec = importlib.util.spec_from_file_location("scribe_brief", HOOKS / "scribe-brief.py")
 sb = importlib.util.module_from_spec(_spec)
@@ -73,7 +77,7 @@ class BriefTest(unittest.TestCase):
             self.assertEqual((rc, err), (0, ""))
         self.assertEqual(env_file.read_text(), "EXISTING=1\nexport KNOWLEDGE_ROLE=scribe\n")
 
-    @unittest.skipUnless(shutil.which("bash"), "needs bash to source the env file")
+    @unittest.skipUnless(_BASH, "needs bash to source the env file")
     def test_role_reaches_processes_the_session_runs(self):
         # Claude Code sources $CLAUDE_ENV_FILE in the shell of each Bash command. A bare
         # assignment there is a shell variable only: `echo $KNOWLEDGE_ROLE` sees it, but
@@ -82,8 +86,8 @@ class BriefTest(unittest.TestCase):
         self.run_hook(SCRIBE, env_file)
         probe = [sys.executable, "-c", "import os; print(os.environ.get('KNOWLEDGE_ROLE'))"]
         env = {k: v for k, v in os.environ.items() if k != "KNOWLEDGE_ROLE"}
-        proc = subprocess.run(["bash", "-c", 'source "$1" && exec "${@:2}"', "bash",
-                               str(env_file), *probe],
+        proc = subprocess.run([_BASH, "-c", 'source "$1" && exec "${@:2}"', "bash",
+                               env_file.as_posix(), *probe],
                               env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual((proc.returncode, proc.stdout.strip()), (0, "scribe"), proc.stderr)
 

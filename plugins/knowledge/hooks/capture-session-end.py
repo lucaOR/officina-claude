@@ -23,6 +23,22 @@ SCRIBE_AGENTS = {"knowledge:scribe", "scribe"}
 RUNNER = HERE.parents[1] / "scripts" / "capture" / "run_capture.py"
 
 
+def popen_detached(argv, **kwargs):
+    """Start `argv` so that it outlives this process: no inherited stdio, its own session.
+    Windows has no setsid; there the child gets its own process group, no console, and leaves
+    the hook's job object when the job allows it, so ending the hook does not end the child."""
+    kwargs.update(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                  close_fds=True)
+    if sys.platform != "win32":
+        return subprocess.Popen(argv, start_new_session=True, **kwargs)
+    flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    try:
+        return subprocess.Popen(argv, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB,
+                                **kwargs)
+    except OSError:  # the job forbids breakaway
+        return subprocess.Popen(argv, creationflags=flags, **kwargs)
+
+
 def main() -> None:
     try:
         if os.environ.get("KNOWLEDGE_EXTRACT"):
@@ -47,11 +63,8 @@ def main() -> None:
             mode = lib.load_config(root)["scribe"]["capture"]
         if mode == "off":
             return
-        subprocess.Popen(
-            ["python3", str(RUNNER), "--session", session, "--transcript", transcript,
-             "--root", str(root), "--mode", mode],
-            start_new_session=True, stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        popen_detached([sys.executable, str(RUNNER), "--session", session, "--transcript",
+                        transcript, "--root", str(root), "--mode", mode])
     except Exception:
         pass
 
