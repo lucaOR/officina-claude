@@ -16,14 +16,23 @@ const SHELL_DIRS = [
 // System browsers looked up on PATH, in this order, when Playwright has no headless shell.
 const PATH_BROWSERS = ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable'];
 
+// A file a program can be started from. Windows has no execute permission bit: there a program is
+// a file whose name ends in one of the PATHEXT extensions, which pathCandidates() adds to the name.
 function isExecutableFile(p) {
   try {
     if (!fs.statSync(p).isFile()) return false;
-    fs.accessSync(p, fs.constants.X_OK);
+    if (process.platform !== 'win32') fs.accessSync(p, fs.constants.X_OK);
     return true;
   } catch {
     return false;
   }
+}
+
+// The file names `name` can have in a PATH folder: the bare name, or on Windows one per PATHEXT extension.
+function pathCandidates(name, env) {
+  if (process.platform !== 'win32') return [name];
+  const extensions = (env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+  return extensions.map((ext) => name + ext);
 }
 
 /** CHROME when it names a file, else the newest Playwright headless shell, else a browser on PATH. */
@@ -47,8 +56,10 @@ export function findChrome(env = process.env, home = os.homedir()) {
   const dirs = (env.PATH || '').split(path.delimiter).filter(Boolean);
   for (const name of PATH_BROWSERS) {
     for (const dir of dirs) {
-      const p = path.join(dir, name);
-      if (isExecutableFile(p)) return p;
+      for (const file of pathCandidates(name, env)) {
+        const p = path.join(dir, file);
+        if (isExecutableFile(p)) return p;
+      }
     }
   }
   return null;
@@ -66,7 +77,10 @@ const short = (url) => (url.length > 80 ? `${url.slice(0, 77)}...` : url);
  * run, exits early, or reports no DevTools port within `startTimeout` ms; the message ends with
  * the tail of Chromium's stderr when it wrote any.
  */
-export async function openBrowser(chromePath, { startTimeout = 10_000 } = {}) {
+// The default start ceiling is generous because the first launch on a fresh machine, such as a CI
+// runner, can take over 10 s while later ones take about a second. The wait ends as soon as the
+// port appears, so a high ceiling costs nothing when Chromium is quick.
+export async function openBrowser(chromePath, { startTimeout = 30_000 } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'readme-chrome-'));
   const proc = spawn(chromePath, [
     '--headless', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-port=0',
