@@ -158,12 +158,11 @@ test('the result names the evidence an actor\'s ability gave, and none when no a
   assert.equal('evidence' in second, false);
 });
 
-test('the attempt context carries no browser or page of its own', async (t) => {
+test('the attempt context carries only the core members', async (t) => {
   withHooks(t, {});
   let seen;
   await runScenario('E-07', ctx => { seen = Object.keys(ctx); }, { registry: () => ({ row: () => ({ id: 'E-07' }) }) });
-  assert.equal(seen.includes('page'), false);
-  assert.equal(seen.includes('browser'), false);
+  assert.deepEqual(seen.sort(), ['actorCalled', 'arrange', 'cleanups', 'epic', 'id', 'reg', 'row']);
 });
 
 test('an environment contribution gives each actor its ability', async (t) => {
@@ -249,8 +248,8 @@ test('a failing row also reports the time its evidence capture took', async (t) 
 test('a span the body opens is filed under body', async (t) => {
   withHooks(t, {});
   const reg = { row: () => ({ id: 'T-03' }) };
-  const out = await runScenario('T-03', () => timed('sql', () => sleep(5)), { registry: () => reg });
-  assert.equal(typeof out.phases['body/sql'], 'number');
+  const out = await runScenario('T-03', () => timed('work', () => sleep(5)), { registry: () => reg });
+  assert.equal(typeof out.phases['body/work'], 'number');
 });
 
 test('a row the gate stops before any attempt reports only the gate', async (t) => {

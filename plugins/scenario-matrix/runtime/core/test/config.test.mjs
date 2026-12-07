@@ -68,7 +68,7 @@ test('fill replaces known placeholders and leaves unknown ones as they are', () 
 
 test('tenantKey is refused and points to the project scope hook', () => {
   const path = join(tmp(), 'scenarios.config.json');
-  writeFileSync(path, JSON.stringify({ tenantKey: 'tenant' }));
+  writeFileSync(path, JSON.stringify({ tenantKey: 'x' }));
   const refused = e => e instanceof Blocked && /tenantKey moved to the project scope hook in 0\.3\.0/.test(e.message);
   assert.throws(() => loadConfig(path), err => refused(err) && err.message.includes(path));
   assert.throws(() => __setConfigForTest({ tenantKey: null }), refused);

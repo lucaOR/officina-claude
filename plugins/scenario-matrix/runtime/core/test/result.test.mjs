@@ -139,10 +139,10 @@ test('a Blocked throw exits 4 and still captures evidence', () => {
 });
 
 // The other two non-OK outcomes deliberately do NOT capture: neither reached
-// the environment in a state worth photographing, and a screenshot of a page
-// that was never driven is noise in the run directory. A STALE row stops at the
+// the environment in a state worth photographing, and a capture of an
+// environment that was never driven is noise in the run directory. A STALE row stops at the
 // gate, before any actor exists, so no actor's ability can be asked; the probe
-// instead installs an adapter evidence contribution that prints a marker, which
+// instead installs an adapter evidence contribution that prints a line, which
 // would show up in the output if the wrapper attempted any capture.
 test('STALE captures no evidence', () => {
   const { code, out } = runProbe(`

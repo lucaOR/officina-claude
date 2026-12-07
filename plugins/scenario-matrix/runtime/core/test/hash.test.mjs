@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { compiledFrom, canonical } from '../hash.mjs';
 
 const row = {
-  id: 'B-06', behaviour: 'dup tie-break', reach: 'browser',
+  id: 'B-06', behaviour: 'dup tie-break', reach: 'wide',
   env: { region: 'north', app: 'web' },
   setup: [{ seed: { target: 'accounts', rows: 2 } }],
   expected: 'second row skipped', status: 'verified', last_run: '2026-07-21 OK',

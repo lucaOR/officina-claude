@@ -196,7 +196,7 @@ test('reach accepts any non-empty string when check.reaches is empty', () => {
 
 test('reach outside a configured check.reaches list is refused', () => {
   const d = valid();
-  const config = { check: { reaches: ['be-only', 'browser', 'ops'] } };
+  const config = { check: { reaches: ['be-only', 'wide', 'ops'] } };
   assert.deepEqual(problems(d, { config }), []);
   d.scenarios[0].reach = 'wiring';
   assert.deepEqual(problems(d, { config }), ['A-01: bad reach']);

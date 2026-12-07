@@ -31,20 +31,20 @@ test('a span inside another is recorded under its parent path', async () => {
 test('concurrent spans keep their own parent, not whichever started last', async () => {
   takeTimings();
   await Promise.all([
-    timed('body', async () => { await sleep(10); await timed('sql', () => sleep(5)); }),
-    timed('cleanup', async () => { await sleep(5); await timed('sql', () => sleep(10)); }),
+    timed('body', async () => { await sleep(10); await timed('work', () => sleep(5)); }),
+    timed('cleanup', async () => { await sleep(5); await timed('work', () => sleep(10)); }),
   ]);
-  assert.deepEqual(Object.keys(takeTimings()).sort(), ['body', 'body/sql', 'cleanup', 'cleanup/sql']);
+  assert.deepEqual(Object.keys(takeTimings()).sort(), ['body', 'body/work', 'cleanup', 'cleanup/work']);
 });
 
 test('a label used twice under the same parent accumulates into one total', async () => {
   takeTimings();
   await timed('body', async () => {
-    await timed('sql', () => sleep(10));
-    await timed('sql', () => sleep(10));
+    await timed('work', () => sleep(10));
+    await timed('work', () => sleep(10));
   });
   const t = takeTimings();
-  assert.ok(t['body/sql'] >= 15, `two 10ms sql spans should add up, got ${t['body/sql']}ms`);
+  assert.ok(t['body/work'] >= 15, `two 10ms work spans should add up, got ${t['body/work']}ms`);
 });
 
 test('a throwing function still records its span and the error propagates unchanged', async () => {
@@ -69,11 +69,11 @@ test('takeTimings() rounds to whole milliseconds', async () => {
 
 test('phaseTotals() sums each label across rows and skips rows that carry no phases', () => {
   const totals = phaseTotals([
-    { id: 'A-01', result: 'OK', ms: 30, phases: { reset: 10, body: 20, 'body/sql': 5 } },
+    { id: 'A-01', result: 'OK', ms: 30, phases: { reset: 10, body: 20, 'body/work': 5 } },
     { id: 'A-02', result: 'BLOCKED', why: 'uncompiled' },
     { id: 'A-03', result: 'KO', ms: 12, phases: { reset: 4, body: 8 } },
   ]);
-  assert.deepEqual(totals, { reset: 14, body: 28, 'body/sql': 5 });
+  assert.deepEqual(totals, { reset: 14, body: 28, 'body/work': 5 });
 });
 
 test('phaseTotals() ignores a non-numeric phase value instead of turning the total into NaN', () => {

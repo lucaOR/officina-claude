@@ -13,7 +13,7 @@
 //                   key that names nothing, a safety guard refusing a target
 //                   outside `scn_`. Nothing was learned about the product.
 //   Inconclusive  — the SCENARIO AUTHOR asked for something the library
-//                   cannot honour: a login recipe that references a missing
+//                   cannot honour: a flow that references a missing
 //                   parameter, an op no lever implements, a parse format with
 //                   no lever behind it. Also nothing was learned.
 //   Ko            — the SYSTEM UNDER TEST misbehaved. This is the only class

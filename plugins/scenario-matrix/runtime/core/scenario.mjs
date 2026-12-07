@@ -38,7 +38,7 @@ function classify(err) {
   return 'KO'; // an unexpected throw is a failure, never a silent pass
 }
 
-// A private marker distinct from Ko/Blocked/Inconclusive: the staleness
+// A private error class distinct from Ko/Blocked/Inconclusive: the staleness
 // gate below throws it so the STALE path rejoins the same single
 // classify -> evidence -> cleanups -> emit -> exit pipeline as every other
 // outcome, instead of short-circuiting around cleanups the way an inline
@@ -56,7 +56,7 @@ async function checkStale(compiledFrom, reg, id) {
   throw new Stale(`compiled_from ${compiledFrom} != ${expected} — recompile`);
 }
 
-// The same private-marker pattern as Stale, and for the same reason: the
+// The same private-class pattern as Stale, and for the same reason: the
 // SKIPPED path rejoins the single classify -> evidence -> cleanups -> emit ->
 // exit pipeline instead of short-circuiting around cleanups.
 class Skipped extends Error {}

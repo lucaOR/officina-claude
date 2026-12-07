@@ -8,17 +8,17 @@ infra:
   baseline_restore: [reload the baseline]
   env_registry:
     hosts: { app: app.test }
-    login:
+    access:
       markers: { home: url contains /home }
-      sso: [open-login, submit, expect-screen home]
-      service: [mint-token]
+      signin: [open-form, submit, expect-screen home]
+      service: [mint-key]
 scenarios:
   - id: A-01
     behaviour: a saved note appears in the list
     reach: be-only
     setup:
       - db: { target: scn_main }
-      - login: { recipe: sso, id: u1, stop_at: home }
+      - access: { recipe: signin, id: u1, stop_at: home }
     expected: the list shows the note
     priority: P1
     status: open
@@ -26,7 +26,7 @@ scenarios:
     behaviour: |
       a deleted note
       leaves the list
-    reach: browser
+    reach: wide
     setup: []
     expected: OPEN
     priority: P2

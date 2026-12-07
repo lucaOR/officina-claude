@@ -77,7 +77,7 @@ const REGEX_MAY_FOLLOW = new Set(['', '(', ',', '=', ':', '[', '!', '&', '|', '?
 // the lines after it. A regex literal is tracked and swallowed without touching
 // the stack, the way stripComments() does, because `/'/g` holds a bare quote
 // that is not a delimiter; regex-vs-division is decided by the last significant
-// token. `memberRe` is used sticky, so matching starts exactly at the scan
+// lexeme. `memberRe` is used sticky, so matching starts exactly at the scan
 // cursor while `\b` still sees the real characters before it.
 export function stringLiteralScanner(memberRe) {
   const member = memberRe.sticky ? memberRe : new RegExp(memberRe.source, `${memberRe.flags.replace('g', '')}y`);

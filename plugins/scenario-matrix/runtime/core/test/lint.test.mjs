@@ -40,7 +40,7 @@ test('a missing shebang is rejected', () => {
 });
 
 test('line numbers survive a multi-line block comment for a line rule firing after it', () => {
-  const bad = `${GOOD}\n/* line A of the comment\n   line B of the comment\n*/\nconst u = 'http://10.0.0.5:9280';\n`;
+  const bad = `${GOOD}\n/* line A of the comment\n   line B of the comment\n*/\nconst u = 'https://10.0.0.5:9280';\n`;
   const at = bad.split('\n').findIndex(l => l.includes('10.0.0.5')) + 1;
   const problems = lint(bad);
   assert.ok(problems.some(p => p.startsWith(`${at}: literal IP endpoint`)), JSON.stringify(problems));
@@ -112,7 +112,7 @@ test('the sanctioned import of _lib/index.mjs itself is not flagged', () => {
 
 test('a raw IP endpoint literal is rejected, in code and in a comment alike', () => {
   assert.match(lint(`${GOOD}\nconst u = 'https://127.0.0.1:9444/v1.0/thing';\n`).join(), /literal IP endpoint/);
-  assert.match(lint(`${GOOD}\n// the fixture is served from http://10.0.0.5:9280\n`).join(), /literal IP endpoint/);
+  assert.match(lint(`${GOOD}\n// the fixture is served from https://10.0.0.5:9280\n`).join(), /literal IP endpoint/);
 });
 
 test('the IPv6 bracket form of the same endpoint is rejected too', () => {
@@ -120,7 +120,7 @@ test('the IPv6 bracket form of the same endpoint is rejected too', () => {
 });
 
 test('the ip-literal message names the three accessors', () => {
-  const [msg] = lint(`${GOOD}\nconst u = 'http://10.0.0.5:9280';\n`);
+  const [msg] = lint(`${GOOD}\nconst u = 'https://10.0.0.5:9280';\n`);
   assert.match(msg, /^6: literal IP endpoint — use reg\.host\(alias\), reg\.raw\.stubs\[name\] for a HARNESS-side fetch, or reg\.stubInternal\(name\)/);
 });
 
@@ -138,7 +138,7 @@ test('the bypass shape reports the import and the endpoint together, in line ord
 // KO, so an authoring typo would read as a PRODUCT failure.
 
 test('an identifier that is used but never declared is flagged', () => {
-  const bad = `${GOOD}\nif (await visible(page, MODIFICATI_TABLE)) fail('x');\n`;
+  const bad = `${GOOD}\nif (await visible(view, MODIFICATI_TABLE)) fail('x');\n`;
   assert.match(lint(bad).join(), /MODIFICATI_TABLE is used but never imported or declared/);
 });
 
@@ -154,7 +154,7 @@ test('an imported constant is not flagged', () => {
   assert.deepEqual(lint(ok), []);
 });
 
-test('SQL keywords inside a template literal are not identifiers', () => {
+test('Query keywords inside a template literal are not identifiers', () => {
   const ok = `${GOOD}\nconst q = \`SELECT a FROM t WHERE b = 1 ORDER BY c LIMIT 1\`;\nconsole.log(q);\n`;
   assert.deepEqual(lint(ok), []);
 });
@@ -164,7 +164,7 @@ test("an apostrophe inside a double-quoted string does not desync the scan", () 
   assert.deepEqual(lint(ok), []);
 });
 
-test('a SCREAMING_SNAKE token inside a regex literal is not an identifier', () => {
+test('a SCREAMING_SNAKE word inside a regex literal is not an identifier', () => {
   const ok = `${GOOD}\nconst found = /^SOME_VAR_HOST=(.*)$/m.exec(out);\nconsole.log(found);\n`;
   assert.deepEqual(lint(ok), []);
 });
@@ -202,7 +202,7 @@ test('dead functions, async functions, arrow consts and lets are all reported, i
 });
 
 test('a multi-line import reports the line the dead name sits on', () => {
-  const src = "import {\n  scenario, fail,\n  blocked, sql,\n} from '../../_lib/index.mjs';\nawait scenario('X', () => sql(fail));\n";
+  const src = "import {\n  scenario, fail,\n  blocked, query,\n} from '../../_lib/index.mjs';\nawait scenario('X', () => query(fail));\n";
   assert.deepEqual(names(src), ['import:blocked@3']);
 });
 
@@ -224,7 +224,7 @@ test('a spread is a use, and so is an object shorthand', () => {
 });
 
 test('a .name property access is not a use of name', () => {
-  const src = "import { visible } from '../../_lib/index.mjs';\nconst checkBound = 1;\nawait page.visible(); obj.checkBound;\n";
+  const src = "import { visible } from '../../_lib/index.mjs';\nconst checkBound = 1;\nawait view.visible(); obj.checkBound;\n";
   assert.deepEqual(names(src), ['import:visible@1', 'declaration:checkBound@2']);
 });
 
@@ -239,7 +239,7 @@ test('an indented declaration is not top level, so it is not judged', () => {
 });
 
 test('a name also spelled inside a string reads as used — the documented miss, never a false alarm', () => {
-  const src = "const login = 1;\nconsole.log('login failed');\n";
+  const src = "const entry = 1;\nconsole.log('entry failed');\n";
   assert.deepEqual(names(src), []);
 });
 

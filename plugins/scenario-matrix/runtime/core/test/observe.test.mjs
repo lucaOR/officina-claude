@@ -33,11 +33,11 @@ test('logs dispatches to the driver for the source kind', async (t) => {
   const seen = [];
   withFake(t, { read: async (reg, src, opts) => { seen.push({ src, opts }); return 'one\n\ntwo\nthree\n'; } });
   const reg = fakeReg({ api: { kind: 'fake', where: 'x' } });
-  const marker = () => 'untouched';
-  assert.deepEqual(await logs(reg, 'api', { run: marker }), ['one', 'two', 'three']);
+  const untouched = () => 'untouched';
+  assert.deepEqual(await logs(reg, 'api', { run: untouched }), ['one', 'two', 'three']);
   assert.equal(seen[0].src.where, 'x');
   assert.equal(seen[0].src.service, 'api', 'read receives the service name, as capture does');
-  assert.equal(seen[0].opts.run, marker, 'opts pass through to the driver untouched');
+  assert.equal(seen[0].opts.run, untouched, 'opts pass through to the driver untouched');
 });
 
 test('logs filters lines by a grep pattern, string or RegExp', async (t) => {

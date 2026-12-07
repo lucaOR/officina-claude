@@ -169,7 +169,7 @@ test('BLOCKED retries just like KO, since its most common source is a timing rac
   const reg = { row: () => ({ id: 'R-04', retries: 2 }) };
   const out = await runScenario('R-04', () => {
     calls++;
-    if (calls < 3) throw new Blocked('marker not visible yet');
+    if (calls < 3) throw new Blocked('signal not visible yet');
   }, { registry: () => reg });
   assert.equal(out.result, 'OK');
   assert.equal(calls, 3);

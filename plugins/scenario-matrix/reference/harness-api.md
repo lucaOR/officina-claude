@@ -1,6 +1,6 @@
 # Scenario harness API
 
-This page documents the core of the harness: the names it exports, and the hooks a project can define in `hooks.mjs`. Each installed adapter appends its own section after this one, so the adapter levers and hooks are documented there and not here.
+This reference documents the core of the harness: the names it exports, and the hooks a project can define in `hooks.mjs`. Each installed adapter appends its own section after this one, so the adapter levers and hooks are documented there and not here.
 
 Every export below is available from the project's `index.mjs`. A compiled script imports from `index.mjs` and never from the files behind it.
 
@@ -79,7 +79,7 @@ Calling a fault facade whose driver is missing throws a `Blocked` that names the
 
 Hooks are optional exports of the project's `hooks.mjs`. A nested name such as `lifecycle.isWarm` is a member of `export const lifecycle = { ... }`. Every default below lives at the call site, so the core never names a technology.
 
-Hooks that belong to one adapter are namespaced by that adapter. Each adapter documents its own hooks in its section after this page, and this page does not list them.
+Hooks that belong to one adapter are namespaced by that adapter. Each adapter documents its own hooks in its section after this reference, and this reference does not list them.
 
 ### Lifecycle
 
@@ -87,7 +87,7 @@ All of these are called by `run.mjs`.
 
 | Hook | Signature | Called | Default when absent |
 | --- | --- | --- | --- |
-| `lifecycle.isWarm` | `({ reg }) -> boolean` | Before bring-up. | Warm when the warm marker file from `scenarios.config.json` exists. |
+| `lifecycle.isWarm` | `({ reg }) -> boolean` | Before bring-up. | Warm when the warm file from `scenarios.config.json` exists. |
 | `lifecycle.warmUp` | `({ reg }) -> void` | Instead of bring-up when `isWarm` is true. A failure aborts the run. | Runs `reset.baseline`. |
 | `lifecycle.bringUp` | `({ epic, rows, reg }) -> { ok: true } \| { refused: string }` | Once per run when the environment is not warm. A thrown `Blocked` also counts as a refusal. | Runs `lifecycle.up` from the config, or nothing when that is null. |
 | `lifecycle.verifyUp` | `({ reg }) -> void` | After bring-up or warm-up, before any row, on both paths. Throw to stop the run. | No check. |
@@ -106,28 +106,11 @@ On every KO or BLOCKED attempt, the scenario wrapper also writes a slice of each
 
 `registry(raw, opts) -> { accessors?(reg): object, validate?(): void }` is called by `registry.mjs` while a matrix loads. The accessors it returns are added to the registry object, and `validate` runs once loading is done. Absent, only the core and adapter accessors exist.
 
-`resolveHost(alias, { scope, reg, use }) -> string` turns a host alias into the host or URL a caller needs. It is called by every module that resolves an alias, and `use` says what the caller will do with the value:
+`resolveHost(alias, { scope, reg, use }) -> string` turns a host alias into the host or URL a caller needs. It is called by every module that resolves an alias, and `use` says what the caller will do with the value. The adapter that calls it names the `use` values it passes, and each adapter's own section lists them.
 
-- `'marker'`: the value is substituted into a marker pattern, as a host name.
-- `'navigate'`: the value is opened as a page, so it must be a URL.
-- `'http'`: the value is the target of a request client, as a host name or base URL.
-
-Absent, the default returns `reg.host(alias)`, with `https://` added for `'navigate'` when the value carries no scheme. Every adapter that calls it passes `{ scope }`, the opaque value the project's `scope` hook returned for the actor, which is `null` when the cast gave none. No adapter passes a tenant.
+Absent, the default returns `reg.host(alias)`; an adapter's section says when its caller adds a scheme to a value that carries none. Every adapter that calls it passes `{ scope }`, the opaque value the project's `scope` hook returned for the actor, which is `null` when the cast gave none.
 
 `requirementGate(row, reg, ctx) -> string | null` is called by the scenario wrapper before a row that declares `requires`. A string skips the row with that reason, and `null` lets it run. A row with no `requires` never reaches the hook. When a row declares `requires` and the project defines no gate, the row is BLOCKED rather than run unchecked, because nothing could have checked it.
-
-### Flows
-
-- `browser.flowOps -> { [op]: { run(step, env): Promise<void>, browserFree?: boolean, consumes?: string[] } }` adds ops to the flow engine. A flow line is looked up here when its first word is not a built-in op, and an op may not redefine a built-in. `browserFree` marks an op that needs no page, and `consumes` lists the parameters that only this op applies: passing one when the op never ran makes the flow INCONCLUSIVE. Absent, only the built-in ops exist.
-- `browser.transformFlow(lines, { name, scope, reg }) -> string[]` rewrites a flow's lines before they run. Absent, the lines run as written.
-
-### Browser
-
-`browser.prepareContext(browserContext) -> Promise<void>` is awaited once per `openBrowser`, after the BrowserContext is created and before its page opens, so a route or init script it installs covers the page's first request. Absent, the context is used as created.
-
-### Clients
-
-`http.extendClient(client, { reg, scope, opts }) -> void` is called on every request client the harness builds, so a project can add its own members to it. `opts` are the options the client was built with. Absent, the client is left as built.
 
 ### Reset
 

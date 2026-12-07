@@ -17,8 +17,8 @@ test('hook returns the project function when defined, else the fallback', (t) =>
 
 test('hookValue returns any defined value, else the fallback', (t) => {
   const ops = { go: {} };
-  t.after(__setForTest({ hooks: { browser: { flowOps: ops }, check: { keys: 0 } } }));
-  assert.equal(hookValue('browser.flowOps', null), ops);
+  t.after(__setForTest({ hooks: { widget: { flowOps: ops }, check: { keys: 0 } } }));
+  assert.equal(hookValue('widget.flowOps', null), ops);
   assert.equal(hookValue('check.keys', 'x'), 0);
   assert.equal(hookValue('check.rowFields', 'dflt'), 'dflt');
 });
