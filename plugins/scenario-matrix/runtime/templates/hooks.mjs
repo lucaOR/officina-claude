@@ -43,9 +43,9 @@
 // export function registry(raw, opts) { return {}; }
 
 // resolveHost(alias, { scope, reg, use }) -> string
-// Called wherever an alias is resolved: by login.mjs (browser adapter) and http.mjs (http adapter);
-// use is 'marker', 'navigate' or 'http'. The http adapter passes `scope`; the adapters not yet
-// converted still pass `tenant` in its place.
+// Called wherever an alias is resolved: by flow.mjs (browser adapter) and http.mjs (http adapter);
+// use is 'marker', 'navigate' or 'http'. Every adapter passes `scope`, the opaque value the
+// project's `scope` hook returned for the actor.
 // Absent: reg.host(alias), with https:// added for 'navigate' when the value has no scheme.
 // export function resolveHost(alias, { scope, reg, use }) { return alias; }
 
@@ -55,22 +55,22 @@
 // Absent: a row that declares `requires` is BLOCKED, because nothing could check it.
 // export function requirementGate(row, reg, ctx) { return null; }
 
-// export const login = {
-//   // ops -> { [op]: { run(step, env): Promise<void>, browserFree?: boolean, consumes?: string[] } }
-//   // Looked up by login.mjs for a recipe line whose first word is not a built-in op.
+// export const browser = {
+//   // flowOps -> { [op]: { run(step, env): Promise<void>, browserFree?: boolean, consumes?: string[] } }
+//   // Looked up by flow.mjs for a flow line whose first word is not a built-in op.
 //   // Absent: only the built-in ops exist.
-//   ops: {},
+//   flowOps: {},
 //
-//   // transformRecipe(lines, { name, tenant, reg }) -> string[]
-//   // Called by login.mjs on a recipe's lines before they run. Absent: the lines run as written.
-//   transformRecipe(lines, { name, tenant, reg }) { return lines; },
+//   // transformFlow(lines, { name, scope, reg }) -> string[]
+//   // Called by flow.mjs on a flow's lines before they run. Absent: the lines run as written.
+//   transformFlow(lines, { name, scope, reg }) { return lines; },
+//
+//   // prepareContext(browserContext) -> Promise<void>
+//   // Awaited by browser.mjs once per openBrowser, after the BrowserContext is created and before its
+//   // page opens: a route or init script installed here covers the page's first request.
+//   // Absent: the context is used as created.
+//   async prepareContext(browserContext) {},
 // };
-
-// browser.prepareContext(browserContext) -> Promise<void>
-// Awaited by browser.mjs (browser adapter) once per openBrowser, after the BrowserContext is created and
-// before its page opens: a route or init script installed here covers the page's first request.
-// Absent: the context is used as created.
-// export const browser = { async prepareContext(browserContext) {} };
 
 // http.extendClient(client, { reg, scope, opts }) -> void
 // Called by http.mjs on every client it builds, to add project members; opts are the options the client

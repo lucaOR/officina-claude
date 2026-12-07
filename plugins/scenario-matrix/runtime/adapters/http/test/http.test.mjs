@@ -283,7 +283,6 @@ test('resolveHost is called with use http and the scope, not a tenant', async (t
   const seen = [];
   isolate(t, {
     hooks: { resolveHost: (alias, ctx) => { seen.push({ alias, ...ctx }); return 'scoped-a.example.test'; } },
-    config: { tenantKey: 'tenant' },
   });
   const reg = fakeReg();
   const tr = fakeTransport([{ status: 200, body: '{}' }]);

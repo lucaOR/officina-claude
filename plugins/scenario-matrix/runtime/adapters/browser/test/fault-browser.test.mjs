@@ -1,6 +1,8 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFault } from '../fault.mjs';
+import { routeFault } from '../browser.mjs';
+import { BrowseTheWeb, FailRequests } from '../adapter-browser.mjs';
+import { Actor } from '../screenplay.mjs';
 import * as browserAdapter from '../adapter-browser.mjs';
 import { __setForTest } from '../ext.mjs';
 import { Blocked } from '../errors.mjs';
@@ -76,4 +78,23 @@ test('routeFault() refuses a non-predicate matcher rather than over-matching', a
     () => routeFault(fakePage(), '/widgets/'),
     err => err instanceof Blocked && /METHOD is pinned/.test(err.message),
   );
+});
+
+test('FailRequests clears its route when the ability is discarded', async () => {
+  const page = fakePage();
+  const browser = { newContext: async () => ({ newPage: async () => page }), close: async () => {} };
+  const ability = BrowseTheWeb.using({
+    reg: { epic: 'e' }, row: { id: 'X-01' }, scope: null,
+    playwright: async () => ({ chromium: { launch: async () => browser } }),
+  });
+  const actor = new Actor('Ana').whoCan(ability);
+
+  await actor.attemptsTo(FailRequests.matching(r => r.method() === 'POST', { status: 503 }));
+  assert.equal(page.routes.length, 1);
+  const post = fakeRoute('POST', 'https://x/api/v1/widgets');
+  await page.routes[0](post);
+  assert.equal(post.calls.fulfilled.status, 503);
+
+  await ability.discard();
+  assert.equal(page.routes.length, 0, 'the fault must not outlive the ability');
 });

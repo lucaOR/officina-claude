@@ -15,8 +15,7 @@ import { join } from 'node:path';
 import { Ko, Blocked, Inconclusive } from '../errors.mjs';
 import { Ability, Cast } from '../screenplay.mjs';
 import { loadRegistryFromPath, resolveTemplate } from '../registry.mjs';
-import { routeFault } from '../fault.mjs';
-import { __setForTest } from '../ext.mjs';
+import { driver, __setForTest } from '../ext.mjs';
 import { runScenario } from './support/run-scenario.mjs';
 import { tempDir } from './support/tmp.mjs';
 
@@ -58,14 +57,14 @@ test('an unquoted date in a matrix is Blocked, never hashed as a Date', () => {
   assert.throws(() => loadRegistryFromPath(file), err => err instanceof Blocked);
 });
 
-test('a facade whose driver no installed adapter provides is Blocked', async (t) => {
+test('a driver no installed adapter provides is Blocked', (t) => {
   t.after(__setForTest({ adapters: {}, providers: {} }));
-  await assert.rejects(async () => routeFault({}, () => true), err => err instanceof Blocked);
+  assert.throws(() => driver('someDriver'), err => err instanceof Blocked);
 });
 
-test('a facade names the adapter to add when the catalog provides the driver', async (t) => {
-  t.after(__setForTest({ adapters: {}, providers: { routeFault: ['some-adapter'] } }));
-  await assert.rejects(async () => routeFault({}, () => true), err => err instanceof Blocked && /some-adapter/.test(err.message));
+test('a missing driver names the adapter to add when the catalog provides it', (t) => {
+  t.after(__setForTest({ adapters: {}, providers: { someDriver: ['some-adapter'] } }));
+  assert.throws(() => driver('someDriver'), err => err instanceof Blocked && /some-adapter/.test(err.message));
 });
 
 // --- Inconclusive: the SCENARIO AUTHOR asked for the impossible -------------

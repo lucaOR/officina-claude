@@ -66,6 +66,15 @@ test('fill replaces known placeholders and leaves unknown ones as they are', () 
   assert.equal(fill('compile {epic} {id} {nope}', { epic: 'demo', id: 'A-01' }), 'compile demo A-01 {nope}');
 });
 
+test('tenantKey is refused and points to the project scope hook', () => {
+  const path = join(tmp(), 'scenarios.config.json');
+  writeFileSync(path, JSON.stringify({ tenantKey: 'tenant' }));
+  const refused = e => e instanceof Blocked && /tenantKey moved to the project scope hook in 0\.3\.0/.test(e.message);
+  assert.throws(() => loadConfig(path), err => refused(err) && err.message.includes(path));
+  assert.throws(() => __setConfigForTest({ tenantKey: null }), refused);
+  assert.equal('tenantKey' in DEFAULTS, false);
+});
+
 test('check.noIdentityRecipes is refused as removed in 0.3.0', () => {
   const path = join(tmp(), 'scenarios.config.json');
   writeFileSync(path, JSON.stringify({ check: { noIdentityRecipes: ['x'] } }));

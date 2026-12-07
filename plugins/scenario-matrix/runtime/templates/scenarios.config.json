@@ -1,6 +1,5 @@
 {
   "version": 1,
-  "tenantKey": null,
   "runsDir": "docs/scenario-runs",
   "compileHint": "/scenario-matrix:matrix {epic} compile {id}",
   "intent_sources": [],

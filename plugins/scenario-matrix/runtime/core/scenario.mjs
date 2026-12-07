@@ -112,8 +112,6 @@ export async function scenario(id, fn, deps = {}) {
     metaUrl,
     compiledFrom,
     reset = async () => {},
-    // Leaves in Task 11, when the browser adapter's evidence moves into an ability.
-    captureEvidence = async () => null,
     // Same TEST SEAM convention as onCtx below: no compiled script passes it.
     captureServerLogs = captureLogs,
     today = () => new Date().toISOString().slice(0, 10),
@@ -127,8 +125,7 @@ export async function scenario(id, fn, deps = {}) {
 
   const epic = deps.epic ?? epicFromScript(metaUrl);
   const started = performance.now(); // monotonic: Date.now() can step backwards when WSL2 resyncs its clock
-  // Leaves in Task 11: ctx.page and ctx.browser stay while the browser adapter still sets them.
-  const ctx = { epic, id, row: null, reg: null, page: null, browser: null, cleanups: [], arrange };
+  const ctx = { epic, id, row: null, reg: null, cleanups: [], arrange };
   // The current attempt's Stage. ctx.actorCalled forwards to it, so a script
   // asks for an actor by name and never sees the Stage itself.
   let stage = null;
@@ -154,8 +151,6 @@ export async function scenario(id, fn, deps = {}) {
   const captureAll = async () => {
     const dir = evidenceDir(epic, id, today());
     evidence = await safe(() => stage?.evidence(dir)) ?? null;
-    // Leaves in Task 11, with the captureEvidence dep.
-    evidence ??= await safe(() => captureEvidence(ctx, dir));
     if (!reg) return;
     await safe(() => captureServerLogs(reg, dir));
     for (const { fn: capture } of contributions('evidence')) await safe(() => capture(reg, dir));
@@ -222,10 +217,6 @@ export async function scenario(id, fn, deps = {}) {
 
   for (let a = 1; a <= maxAttempts; a++) {
     attempt = a;
-    // Cleared at the top of every attempt, not only the first: a retry must
-    // not see a previous attempt's already-closed browser/page.
-    ctx.page = null;
-    ctx.browser = null;
     // A fresh Stage per attempt, so each attempt's actors and the abilities
     // they hold start clean and are dismissed before the next attempt begins.
     stage = null;

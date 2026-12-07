@@ -8,7 +8,6 @@ import { LIB, REPO } from './paths.mjs';
 
 export const DEFAULTS = Object.freeze({
   version: 1,
-  tenantKey: null,
   runsDir: 'docs/scenario-runs',
   compileHint: '/scenario-matrix:matrix {epic} compile {id}',
   intent_sources: [],
@@ -44,6 +43,7 @@ function merge(base, over) {
 const LEFTOVERS = Object.freeze({
   'check.noIdentityRecipes': null,
   dbPrefix: 'adapters.sql.dbPrefix',
+  tenantKey: 'the project scope hook',
 });
 
 function leftover(cfg, where) {

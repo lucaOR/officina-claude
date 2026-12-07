@@ -1,5 +1,5 @@
 // The things a browser-reach scenario needs that no other lever supplies: an open page, the KO
-// screenshot scenario.mjs's captureEvidence hook asks for, and numbered step shots.
+// screenshot BrowseTheWeb hands over as evidence, numbered step shots, and the request fault.
 //
 // Why the browser is opened from HERE and not from the compiled script: `playwright` resolves out
 // of _lib/node_modules, and Node's upward node_modules lookup from _scripts/<epic>/<id>.mjs never
@@ -9,12 +9,13 @@
 // is dynamic so an API-only script, which never opens a browser, does not pay to load playwright.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { LAUNCH_OPTIONS, CONTEXT_OPTIONS } from './login.mjs';
+import { LAUNCH_OPTIONS, CONTEXT_OPTIONS } from './flow.mjs';
 // The repo root is derived once, not a cwd-relative guess: a compiled script may be spawned from
 // anywhere.
 import { REPO } from './paths.mjs';
 import { evidenceDir } from './result.mjs';
 import { hook } from './ext.mjs';
+import { Blocked } from './errors.mjs';
 import { timed } from './timing.mjs';
 
 // Caps on what the diagnostics keep. A KO row's page can emit thousands of console lines (a
@@ -63,11 +64,11 @@ export function recordDiagnostics(page) {
 // function against a fake browser. The option keys are `launchOptions`/`contextOptions`,
 // deliberately not `context`: the returned `context` is the BrowserContext, and one name for two
 // things reads as a bug even when it is not.
-export function openBrowser(ctx, opts = {}) {
-  return timed('openBrowser', () => launchBrowser(ctx, opts));
+export function openBrowser(lever, opts = {}) {
+  return timed('openBrowser', () => launchBrowser(lever, opts));
 }
 
-async function launchBrowser(ctx, {
+async function launchBrowser(lever, {
   launchOptions = {},
   contextOptions = {},
   playwright = () => import('playwright'),
@@ -79,14 +80,14 @@ async function launchBrowser(ctx, {
   const page = await browserContext.newPage();
   timeLoadStates(page);
 
-  // ctx.page/ctx.browser are the fields scenario.mjs declares and the evidence hook reads;
-  // registering the close as a ctx cleanup (rather than leaving it to a try/finally in the
-  // script) is what closes the browser on EVERY exit path: scenario() ends in process.exit(),
-  // which never unwinds through a script-local finally.
-  ctx.browser = browser;
-  ctx.page = page;
-  ctx.browserLog = recordDiagnostics(page);
-  ctx.cleanups.push(() => browser.close());
+  // lever.page/lever.browser are the fields screenshot() and snap() read; registering the close as a
+  // lever cleanup (rather than leaving it to a try/finally in the script) is what closes the browser
+  // on EVERY exit path: scenario() ends in process.exit(), which never unwinds through a
+  // script-local finally. BrowseTheWeb passes its own context and drains it when it is discarded.
+  lever.browser = browser;
+  lever.page = page;
+  lever.browserLog = recordDiagnostics(page);
+  lever.cleanups.push(() => browser.close());
 
   return { browser, context: browserContext, page };
 }
@@ -103,22 +104,21 @@ function timeLoadStates(page) {
   page.waitForLoadState = (state, opts) => timed(`loadState:${state ?? 'load'}`, () => wait(state, opts));
 }
 
-// Matches scenario()'s captureEvidence(ctx, dir) signature, so a compiled script wires it in as
-// `captureEvidence: screenshot`. Returns null rather than throwing when there is no page (an
-// API-only KO), because scenario() treats a null evidence value as "nothing to record" and a
-// throw here would be swallowed by its safe() wrapper anyway.
-export async function screenshot(ctx, dir, { mkdir = mkdirSync, write = writeFileSync } = {}) {
-  if (!ctx.page) return null;
+// BrowseTheWeb's evidence. Returns null rather than throwing when there is no page (an API-only
+// KO), because a null evidence value means "nothing to record" and a throw here would be
+// swallowed anyway.
+export async function screenshot(lever, dir, { mkdir = mkdirSync, write = writeFileSync } = {}) {
+  if (!lever.page) return null;
   const target = isAbsolute(dir) ? dir : join(REPO, dir);
   mkdir(target, { recursive: true });
   const path = join(target, 'page.png');
-  await ctx.page.screenshot({ path, fullPage: true });
+  await lever.page.screenshot({ path, fullPage: true });
   // browser.json sits next to page.png so one evidence directory answers both "what was on
   // screen" and "what did the page and its API calls report". Written after the screenshot so a
   // failing screenshot (page already closed) does not also lose the diagnostics gathered before it.
   write(join(target, 'browser.json'), JSON.stringify({
-    url: ctx.page.url?.() ?? null,
-    ...(ctx.browserLog ?? {}),
+    url: lever.page.url?.() ?? null,
+    ...(lever.browserLog ?? {}),
   }, null, 2));
   return path;
 }
@@ -146,26 +146,58 @@ function settleAnimations(capMs) {
   ]);
 }
 
-export async function snap(ctx, label, {
+export async function snap(lever, label, {
   today = () => new Date().toISOString().slice(0, 10),
   mkdir = mkdirSync,
   rm = rmSync,
 } = {}) {
-  if (!ctx.page) return null;
-  const dir = join(REPO, evidenceDir(ctx.epic, ctx.id, today()), 'steps');
+  if (!lever.page) return null;
+  const dir = join(REPO, evidenceDir(lever.epic, lever.id, today()), 'steps');
   try {
-    if (!ctx.snapCount) {
+    if (!lever.snapCount) {
       rm(dir, { recursive: true, force: true });
       mkdir(dir, { recursive: true });
-      ctx.snapCount = 0;
+      lever.snapCount = 0;
     }
-    ctx.snapCount += 1;
+    lever.snapCount += 1;
     const safe = String(label).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const path = join(dir, `${String(ctx.snapCount).padStart(2, '0')}-${safe}.png`);
-    await ctx.page.evaluate(settleAnimations, SNAP_SETTLE_CAP_MS).catch(() => {});
-    await ctx.page.screenshot({ path, fullPage: true });
+    const path = join(dir, `${String(lever.snapCount).padStart(2, '0')}-${safe}.png`);
+    await lever.page.evaluate(settleAnimations, SNAP_SETTLE_CAP_MS).catch(() => {});
+    await lever.page.screenshot({ path, fullPage: true });
     return path;
   } catch {
     return null;
   }
+}
+
+// `matcher` is a predicate over the intercepted request, so a caller pins the METHOD as well as
+// the URL: a bare URL substring would also swallow the GET that shares the collection path.
+// Returns a handle whose clear() removes the route; BrowseTheWeb registers it as a cleanup so a
+// thrown assert cannot leak the fault into the next scenario. Counting fulfilments lets a caller
+// assert the request was actually attempted rather than silently never sent: an absent request
+// and a rejected one look identical from the DOM alone.
+export async function routeFault(page, matcher, { status = 500, body = null } = {}) {
+  if (typeof matcher !== 'function') {
+    throw new Blocked('routeFault(matcher) must be a predicate over the request, so the METHOD is pinned '
+      + 'alongside the path -- a bare URL match also intercepts the GET that renders the same collection');
+  }
+  const state = { count: 0 };
+  const handler = async route => {
+    const request = route.request();
+    if (!matcher(request)) {
+      await route.fallback();
+      return;
+    }
+    state.count += 1;
+    await route.fulfill({
+      status,
+      contentType: 'application/json',
+      body: body === null ? JSON.stringify({ message: 'scn injected fault' }) : body,
+    });
+  };
+  await page.route('**/*', handler);
+  return {
+    get count() { return state.count; },
+    clear: () => page.unroute('**/*', handler),
+  };
 }

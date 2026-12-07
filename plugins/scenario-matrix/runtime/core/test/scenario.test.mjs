@@ -122,37 +122,48 @@ test('a beforeAttempt throw is classified like a reset throw, and fn never runs'
 
 test('adapter evidence runs after a failure and its throw is swallowed', async (t) => {
   const calls = [];
-  withAdapters(t, {
-    bad: { evidence: () => { calls.push('bad'); throw new Error('evidence blew up'); } },
-    good: { evidence: async (r, dir) => { calls.push(`good:${dir}`); } },
-  });
+  class Camera extends Ability { evidence() { calls.push('shot'); return 'shot-dir'; } }
+  t.after(__setForTest({
+    hooks: { cast: Cast.of({ shooter: actor => actor.whoCan(new Camera()) }) },
+    adapters: {
+      bad: { evidence: () => { calls.push('bad'); throw new Error('evidence blew up'); } },
+      good: { evidence: async (r, dir) => { calls.push(`good:${dir}`); } },
+    },
+    providers: {},
+  }));
   const reg = { row: () => ({ id: 'E-01' }) };
-  const out = await runScenario('E-01', () => { throw new Ko('diverged'); }, {
+  const out = await runScenario('E-01', (ctx) => { ctx.actorCalled('shooter'); throw new Ko('diverged'); }, {
     registry: () => reg,
-    captureEvidence: () => { calls.push('shot'); return 'shot-dir'; },
     captureServerLogs: () => { calls.push('logs'); },
     today: () => '2026-07-29',
   });
   assert.equal(out.result, 'KO');
   assert.equal(out.why, 'diverged');
-  // The existing evidence step first, then the server logs, then each adapter.
+  // The actors' evidence first, then the server logs, then each adapter.
   assert.equal(calls[0], 'shot');
   assert.equal(calls[1], 'logs');
   assert.equal(calls[2], 'bad');
   assert.match(calls[3], /^good:.*E-01$/);
 });
 
-test('the actors\' evidence wins over captureEvidence, which still answers when they have none', async (t) => {
+test('the result names the evidence an actor\'s ability gave, and none when no ability had any', async (t) => {
   class Camera extends Ability { evidence() { return 'from-actor'; } }
   class Mute extends Ability { evidence() { return null; } }
   const reg = id => ({ row: () => ({ id }) });
   withHooks(t, { cast: Cast.of({ shooter: actor => actor.whoCan(new Camera()), mute: actor => actor.whoCan(new Mute()) }) });
   const body = name => ctx => { ctx.actorCalled(name); throw new Ko('diverged'); };
-  const dep = () => 'from-dep';
-  const first = await runScenario('E-05', body('shooter'), { registry: () => reg('E-05'), captureEvidence: dep });
+  const first = await runScenario('E-05', body('shooter'), { registry: () => reg('E-05') });
   assert.equal(first.evidence, 'from-actor');
-  const second = await runScenario('E-06', body('mute'), { registry: () => reg('E-06'), captureEvidence: dep });
-  assert.equal(second.evidence, 'from-dep');
+  const second = await runScenario('E-06', body('mute'), { registry: () => reg('E-06') });
+  assert.equal('evidence' in second, false);
+});
+
+test('the attempt context carries no browser or page of its own', async (t) => {
+  withHooks(t, {});
+  let seen;
+  await runScenario('E-07', ctx => { seen = Object.keys(ctx); }, { registry: () => ({ row: () => ({ id: 'E-07' }) }) });
+  assert.equal(seen.includes('page'), false);
+  assert.equal(seen.includes('browser'), false);
 });
 
 test('an environment contribution gives each actor its ability', async (t) => {
@@ -225,11 +236,11 @@ test('the result line says where the row spent its time: gate, reset, body, clea
 });
 
 test('a failing row also reports the time its evidence capture took', async (t) => {
-  withHooks(t, {});
+  class Slow extends Ability { async evidence() { await sleep(15); return null; } }
+  withHooks(t, { cast: Cast.of({ slow: actor => actor.whoCan(new Slow()) }) });
   const reg = { row: () => ({ id: 'T-02' }) };
-  const out = await runScenario('T-02', () => { throw new Ko('wrong'); }, {
+  const out = await runScenario('T-02', (ctx) => { ctx.actorCalled('slow'); throw new Ko('wrong'); }, {
     registry: () => reg,
-    captureEvidence: async () => { await sleep(15); return null; },
   });
   assert.equal(out.result, 'KO');
   assert.ok(out.phases.evidence >= 10, `evidence ${out.phases.evidence}ms should cover the 15ms capture`);

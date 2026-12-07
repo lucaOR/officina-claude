@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hook, hookValue, adapters, contributions, driver, hasDriver, tenantOf, __setForTest } from '../ext.mjs';
+import { hook, hookValue, adapters, contributions, driver, hasDriver, __setForTest } from '../ext.mjs';
 import { Blocked } from '../errors.mjs';
 
 test('hook returns the project function when defined, else the fallback', (t) => {
@@ -17,8 +17,8 @@ test('hook returns the project function when defined, else the fallback', (t) =>
 
 test('hookValue returns any defined value, else the fallback', (t) => {
   const ops = { go: {} };
-  t.after(__setForTest({ hooks: { login: { ops }, check: { keys: 0 } } }));
-  assert.equal(hookValue('login.ops', null), ops);
+  t.after(__setForTest({ hooks: { browser: { flowOps: ops }, check: { keys: 0 } } }));
+  assert.equal(hookValue('browser.flowOps', null), ops);
   assert.equal(hookValue('check.keys', 'x'), 0);
   assert.equal(hookValue('check.rowFields', 'dflt'), 'dflt');
 });
@@ -49,23 +49,6 @@ test('driver returns the first installed provider in ADAPTERS order', (t) => {
   assert.equal(driver('web'), two);
   assert.equal(hasDriver('web'), true);
   assert.deepEqual(adapters().map(a => a.name), ['a', 'b']);
-});
-
-test('tenantOf reads the option named by tenantKey and is null when tenantKey is null', () => {
-  let restore = __setForTest({ config: { tenantKey: null } });
-  try {
-    assert.equal(tenantOf({ site: 'north' }), null);
-  } finally {
-    restore();
-  }
-  restore = __setForTest({ config: { tenantKey: 'site' } });
-  try {
-    assert.equal(tenantOf({ site: 'north' }), 'north');
-    assert.equal(tenantOf({ other: 1 }), null);
-    assert.equal(tenantOf(undefined), null);
-  } finally {
-    restore();
-  }
 });
 
 test('contributions tags each item with its owner adapter', (t) => {

@@ -8,14 +8,13 @@ Every export below is available from the project's `index.mjs`. A compiled scrip
 
 ### Scenario wrapper (`scenario.mjs`)
 
-`scenario(id, fn, deps = {})` runs one row. `fn` receives a context `{ epic, id, row, reg, actorCalled, arrange, cleanups, page, browser }`. `row` and `reg` are filled once the gate has loaded the registry. `actorCalled(name)` returns the named actor of the current attempt, built from the project's `cast` hook the first time it is asked for. `arrange(fn)` runs set-up work and turns a `Ko` or untyped throw from it into a `Blocked`. The wrapper checks that the compiled script is not stale, applies `requirementGate`, and then for each attempt builds a fresh Stage of actors, runs the `reset` it was given, runs `fn`, collects evidence when the attempt is KO or BLOCKED, runs that attempt's registered cleanups in reverse order, each one guarded so that a throwing cleanup never changes the verdict, and last dismisses the attempt's actors, which discards every ability they hold once. It reports the typed outcome as one result record.
+`scenario(id, fn, deps = {})` runs one row. `fn` receives a context `{ epic, id, row, reg, actorCalled, arrange, cleanups }`. `row` and `reg` are filled once the gate has loaded the registry. `actorCalled(name)` returns the named actor of the current attempt, built from the project's `cast` hook the first time it is asked for. `arrange(fn)` runs set-up work and turns a `Ko` or untyped throw from it into a `Blocked`. The wrapper checks that the compiled script is not stale, applies `requirementGate`, and then for each attempt builds a fresh Stage of actors, runs the `reset` it was given, runs `fn`, collects evidence when the attempt is KO or BLOCKED, runs that attempt's registered cleanups in reverse order, each one guarded so that a throwing cleanup never changes the verdict, and last dismisses the attempt's actors, which discards every ability they hold once. It reports the typed outcome as one result record.
 
 A compiled script passes these members of `deps`:
 
 - `metaUrl: import.meta.url`, always. The wrapper takes the epic from the name of the script's parent directory, `_scripts/<epic>/`, so a script never hardcodes it.
 - `compiledFrom: '<hash>'`, always, with the same hash as the script's header line. It is the only input of the runtime staleness gate. When it is absent, the gate is skipped without a warning, and a stale script runs as if it were fresh.
 - `reset: ctx => reset(loadRegistry(ctx.epic))`, when the row needs the environment in its known state. The wrapper calls it before each attempt. When it is absent, the wrapper resets nothing.
-- `captureEvidence`, when an adapter provides an evidence capture, such as the browser adapter's `screenshot`. The wrapper calls it after a KO or BLOCKED attempt, with the context and the evidence directory, only when no actor's ability produced evidence. When it is absent, no such evidence is captured.
 
 The other members, `captureServerLogs`, `today`, `registry`, `onCtx` and `epic`, are test seams that compiled scripts never pass.
 
@@ -113,14 +112,14 @@ On every KO or BLOCKED attempt, the scenario wrapper also writes a slice of each
 - `'navigate'`: the value is opened as a page, so it must be a URL.
 - `'http'`: the value is the target of a request client, as a host name or base URL.
 
-Absent, the default returns `reg.host(alias)`, with `https://` added for `'navigate'` when the value carries no scheme. The http adapter passes the opaque `scope` its client was built with, which is `null` when the cast gave none. The adapters not yet converted still pass `{ tenant }`, read from the option named by `tenantKey` in `scenarios.config.json`, and `null` when no such key is set.
+Absent, the default returns `reg.host(alias)`, with `https://` added for `'navigate'` when the value carries no scheme. Every adapter that calls it passes `{ scope }`, the opaque value the project's `scope` hook returned for the actor, which is `null` when the cast gave none. No adapter passes a tenant.
 
 `requirementGate(row, reg, ctx) -> string | null` is called by the scenario wrapper before a row that declares `requires`. A string skips the row with that reason, and `null` lets it run. A row with no `requires` never reaches the hook. When a row declares `requires` and the project defines no gate, the row is BLOCKED rather than run unchecked, because nothing could have checked it.
 
-### Login
+### Flows
 
-- `login.ops -> { [op]: { run(step, env): Promise<void>, browserFree?: boolean, consumes?: string[] } }` adds ops to the login recipe engine. A recipe line is looked up here when its first word is not a built-in op, and an op may not redefine a built-in. `browserFree` marks an op that needs no page, and `consumes` lists the parameters that only this op applies: passing one when the op never ran makes the login INCONCLUSIVE. Absent, only the built-in ops exist.
-- `login.transformRecipe(lines, { name, tenant, reg }) -> string[]` rewrites a recipe's lines before they run. Absent, the lines run as written.
+- `browser.flowOps -> { [op]: { run(step, env): Promise<void>, browserFree?: boolean, consumes?: string[] } }` adds ops to the flow engine. A flow line is looked up here when its first word is not a built-in op, and an op may not redefine a built-in. `browserFree` marks an op that needs no page, and `consumes` lists the parameters that only this op applies: passing one when the op never ran makes the flow INCONCLUSIVE. Absent, only the built-in ops exist.
+- `browser.transformFlow(lines, { name, scope, reg }) -> string[]` rewrites a flow's lines before they run. Absent, the lines run as written.
 
 ### Browser
 

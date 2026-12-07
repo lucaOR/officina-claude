@@ -1,10 +1,9 @@
-// The only reader of the project's hooks, the installed adapters and the tenant
-// key. Imports are static because loadRegistry is synchronous. Hook defaults
-// live at the call sites, so core never names a technology.
+// The only reader of the project's hooks and the installed adapters. Imports are static because
+// loadRegistry is synchronous. Hook defaults live at the call sites, so core never names a technology.
 import * as projectHooks from './hooks.mjs';
 import { ADAPTERS, PROVIDERS, RAW_LEVERS } from './adapters.mjs';
 import { Blocked } from './errors.mjs';
-import { config, __setConfigForTest } from './config.mjs';
+import { __setConfigForTest } from './config.mjs';
 
 let hooks = projectHooks;
 let installed = ADAPTERS;
@@ -80,12 +79,6 @@ export function driver(name) {
   const [first, ...rest] = names;
   const alt = rest.length ? ` (or ${rest.join(', ')})` : '';
   throw new Blocked(`${name} needs the ${first} adapter${alt}: run /scenario-matrix:setup --add ${first}`);
-}
-
-export function tenantOf(opts) {
-  const key = config().tenantKey;
-  if (!key) return null;
-  return opts?.[key] ?? null;
 }
 
 export function __setForTest(o = {}) {
