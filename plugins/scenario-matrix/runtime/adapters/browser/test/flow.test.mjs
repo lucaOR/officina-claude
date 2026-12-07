@@ -562,6 +562,15 @@ test('ScreenShows.the answers true when the page is there and false instead of t
   assert.equal(await actor.answer(ScreenShows.the('other')), false);
 });
 
+test('ScreenShows.the keeps a Blocked raised while the page opens as Blocked, not false', async () => {
+  const ability = BrowseTheWeb.using({
+    reg: { ...screenReg({ home: 'url:/home$' }), epic: 'demo' }, row: { id: 'X-01' },
+    playwright: async () => { throw new Blocked('no display for the browser'); },
+  });
+  const actor = new Actor('Ana').whoCan(ability);
+  await assert.rejects(() => actor.answer(ScreenShows.the('home')), err => err instanceof Blocked && /no display/.test(err.message));
+});
+
 test('ScreenShows.the still throws what is not an absent screen, an unknown screen for instance', async () => {
   const actor = browsingActor(screenPage(), { ...screenReg({}), epic: 'demo' });
   await assert.rejects(() => actor.answer(ScreenShows.the('ghost')), err => err instanceof Blocked && /unknown screen: ghost/.test(err.message));
@@ -591,6 +600,15 @@ test('the browser check refuses an expect-screen that names no screen', () => {
   const d = matrix();
   d.infra.env_registry.flows.sso = ['expect-screen away'];
   assert.deepEqual(checkMatrix(d), ["flow 'sso': expect-screen 'away' not in screens ['home']"]);
+});
+
+test('the browser check refuses the 0.2.x registry keys login and markers and names their new home', () => {
+  const d = matrix();
+  d.infra.env_registry.login = { sso: [] };
+  d.infra.env_registry.markers = { home: 'url:/home' };
+  const found = checkMatrix(d);
+  assert.ok(found.some(m => /env_registry\.login.*env_registry\.flows/.test(m)), found.join('|'));
+  assert.ok(found.some(m => /env_registry\.markers.*env_registry\.screens/.test(m)), found.join('|'));
 });
 
 test('the browser check refuses a leftover login: op and names its replacement', () => {

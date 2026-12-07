@@ -9,7 +9,7 @@ import { join, dirname } from 'node:path';
 import { openBrowser, screenshot, snap, SNAP_SETTLE_CAP_MS, recordDiagnostics } from '../browser.mjs';
 import { LAUNCH_OPTIONS, CONTEXT_OPTIONS } from '../flow.mjs';
 import { BrowseTheWeb, Navigate, Click, Enter, TakeSnapshot } from '../adapter-browser.mjs';
-import { Actor } from '../screenplay.mjs';
+import { Actor, Cast, Stage } from '../screenplay.mjs';
 import { REPO } from '../paths.mjs';
 import { tempDir } from './support/tmp.mjs';
 import { takeTimings } from '../timing.mjs';
@@ -280,6 +280,36 @@ test('BrowseTheWeb opens again after a launch that failed', async () => {
   const { ability } = browsing(fake, { playwright: async () => { if (first) { first = false; throw new Error('no chromium'); } return fake.playwright(); } });
   await assert.rejects(() => ability.page(), /no chromium/);
   assert.equal(await ability.page(), fake.page);
+});
+
+test('two actors the cast gives BrowseTheWeb to get distinct browser sessions, each discarded', async () => {
+  const sessions = [];
+  const playwright = async () => ({
+    chromium: {
+      launch: async () => {
+        const session = { page: { screenshot: async () => {} }, closed: 0 };
+        sessions.push(session);
+        return {
+          newContext: async () => ({ newPage: async () => session.page }),
+          close: async () => { session.closed++; },
+        };
+      },
+    },
+  });
+  const give = (actor, { reg, row, scope }) => actor.whoCan(BrowseTheWeb.using({ reg, row, scope, playwright }));
+  const stage = new Stage({
+    row: { id: 'X-01' }, reg: REG, cast: Cast.of({ admin: give, customer: give }),
+    scopeOf: () => null, environment: [], coreAbilities: () => [],
+  });
+  const admin = stage.actorCalled('admin');
+  const customer = stage.actorCalled('customer');
+  const adminPage = await BrowseTheWeb.as(admin).page();
+  const customerPage = await BrowseTheWeb.as(customer).page();
+  assert.notEqual(BrowseTheWeb.as(admin), BrowseTheWeb.as(customer));
+  assert.notEqual(adminPage, customerPage);
+  assert.equal(sessions.length, 2);
+  await stage.dismiss();
+  assert.deepEqual(sessions.map(s => s.closed), [1, 1], 'every session is closed');
 });
 
 test('BrowseTheWeb gives a screenshot as evidence and closes the browser on discard', async () => {

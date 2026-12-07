@@ -37,12 +37,14 @@ const quote = v => `'${String(v).replaceAll('\\', '\\\\').replaceAll("'", "\\'")
 const list = names => `[${[...names].sort().map(quote).join(', ')}]`;
 const asMap = v => (isMapping(v) ? v : {});
 
-// Reports an expect-screen a flow makes against a screen it never defines, and a leftover `login:`
-// op, which 0.3.0 removed. A flows or screens map that is missing, or whose shape is wrong, is the
+// Reports an expect-screen a flow makes against a screen it never defines, a leftover `login:`
+// op, which 0.3.0 removed, and the registry keys `login` and `markers`, which 0.3.0 renamed. A flows or screens map that is missing, or whose shape is wrong, is the
 // registry validator's to report.
 function checkOps(data) {
   const out = [];
   const reg = asMap(asMap(data?.infra).env_registry);
+  if ('login' in reg) out.push('env_registry.login was renamed in 0.3.0; move its flows to env_registry.flows');
+  if ('markers' in reg) out.push('env_registry.markers was renamed in 0.3.0; move its entries to env_registry.screens');
   const screens = isMapping(reg.screens) ? new Set(Object.keys(reg.screens)) : new Set();
   if (isMapping(reg.flows) && screens.size) {
     for (const [flow, lines] of Object.entries(reg.flows)) {
@@ -93,7 +95,8 @@ export const registry = {
 
 // --- ability: BrowseTheWeb ---
 
-// A page of the actor's own, opened on the first call that needs it. `scope` is the opaque value
+// A persona ability: the cast gives it to an actor, and each actor's own instance opens its own
+// browser session, so actors never share a page, cookies or sign-in. A page of the actor's own, opened on the first call that needs it. `scope` is the opaque value
 // the project's `scope` hook produced, which reaches the project's hooks without being read here.
 // The browser, its page and its diagnostics live on a private lever context, and the browser's
 // close and every fault the actor installed are cleanups on it, which discard() drains.
@@ -143,8 +146,9 @@ export class BrowseTheWeb extends Ability {
   // does not define is a mistake in the script, so that still throws.
   async screenShows(screen) {
     this.#reg.screen(screen, { scope: this.#scope });
+    const page = await this.page(); // outside the try: a Blocked raised while opening stays Blocked
     try {
-      await assertScreen(this.#reg, await this.page(), screen, { scope: this.#scope });
+      await assertScreen(this.#reg, page, screen, { scope: this.#scope });
       return true;
     } catch (error) {
       if (error instanceof Blocked) return false;
@@ -208,6 +212,3 @@ export const Flow = {
 export const ScreenShows = {
   the: screen => Question.about(`the screen ${screen} shows`, actor => BrowseTheWeb.as(actor).screenShows(screen)),
 };
-
-// Every actor in an attempt gets the ability to browse.
-export const environment = (scope, { reg, row }) => BrowseTheWeb.using({ reg, row, scope });

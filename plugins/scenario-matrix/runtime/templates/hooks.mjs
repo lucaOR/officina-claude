@@ -14,8 +14,11 @@
 // Absent: no actor exists, and a row that names an `actor` is refused by check.mjs.
 // import { Cast } from './screenplay.mjs';
 // import { CallAnApi } from './http.mjs';
+// import { BrowseTheWeb } from './adapter-browser.mjs';
 // export const cast = Cast.of({
 //   admin: (actor, { row, reg, scope }) => actor.whoCan(CallAnApi.at(reg, { scope })),
+//   // An actor that drives a page gets its own BrowseTheWeb, and so its own browser session:
+//   customer: (actor, { row, reg, scope }) => actor.whoCan(BrowseTheWeb.using({ reg, row, scope })),
 // });
 
 // scope({ row, actorName }) -> any

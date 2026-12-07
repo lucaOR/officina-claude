@@ -24,7 +24,7 @@
 
 | Name | Signature | Notes |
 | --- | --- | --- |
-| `BrowseTheWeb` | built by the Stage | The ability to drive a page. The Stage builds one per scope in each attempt and gives it to every actor with that scope, so a script never builds it. An actor without it throws an `Inconclusive` that names the browser adapter. It opens the browser on the first call that needs a page, hands the page's screenshot and diagnostics over as evidence, and closes the browser, and lifts every fault it installed, when it is discarded. It receives the opaque `scope` of the project's `scope` hook and passes it to the project's hooks without reading it. |
+| `BrowseTheWeb` | `BrowseTheWeb.using({ reg, row, scope })` | The ability to drive a page, and a persona ability: the project's cast gives it to an actor, as `actor.whoCan(BrowseTheWeb.using({ reg, row, scope }))`, and every actor that holds one gets a browser session of its own, so two actors never share a page, cookies or sign-in. A script never builds it. An actor the cast did not give it throws an `Inconclusive` that names the browser adapter. When several actors hold a page, each one's evidence is written to the same evidence directory, so the last page's `page.png` and `browser.json` stay. It opens the browser on the first call that needs a page, hands the page's screenshot and diagnostics over as evidence, and closes the browser, and lifts every fault it installed, when it is discarded. It receives the opaque `scope` of the project's `scope` hook and passes it to the project's hooks without reading it. |
 | `Navigate` | `Navigate.to(alias, path)` | An interaction. Opens the host the alias names, through the `resolveHost` hook, with `path` appended. |
 | `Click` | `Click.on(label)` | An interaction. Clicks the button with that accessible name, or else the element showing that text. |
 | `Enter` | `Enter.theValue(value).into(field)` | An interaction. Fills the input whose name, type or id is `field`. |
@@ -79,7 +79,7 @@ The scope is whatever the project's `scope` hook returned for the actor, and it 
 
 ### Other contributions
 
-- Environment: every actor gets a `BrowseTheWeb`. It opens no browser until it is asked for a page.
+- Cast: `BrowseTheWeb` is a persona ability, not an environment one, so the adapter contributes no `environment`. The cast gives it to each actor that browses, and it opens no browser until it is asked for a page.
 - Check: `check.ops` reports an `expect-screen` that names no screen, and a leftover `login:` op, which 0.3.0 removed. The op's replacement is to name the row's actor and call `Flow.called` in the script.
 - Detection: a `playwright.config.*` file, a `playwright` or `@playwright/test` dependency in a `package.json`, or a `flows` key in the registry.
 - Install: `playwright` through npm, `npx playwright install chromium`, and the Debian package `libasound2t64`.
