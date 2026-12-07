@@ -76,9 +76,12 @@ def rewrite(command):
     if ALREADY_FILTERED.search(command):
         return None
     # Brace group (not a subshell) so a `cd` inside the command still affects the
-    # tool's shell; the newline before `}` avoids needing a trailing `;`.
-    return "set -o pipefail; {{ {cmd}\n}} 2>&1 | python3 {filt}".format(
-        cmd=command, filt=shlex.quote(str(SQUASH))
+    # tool's shell; the newline before `}` avoids needing a trailing `;`. The filter runs on the
+    # hook's own Python, because `python3` is often the Microsoft Store alias on Windows, and with
+    # PYTHONUTF8=1, because Windows would otherwise read and write the pipe in the ANSI code page.
+    return "set -o pipefail; {{ {cmd}\n}} 2>&1 | PYTHONUTF8=1 {py} {filt}".format(
+        cmd=command, py=shlex.quote(Path(sys.executable).as_posix() if sys.executable else "python3"),
+        filt=shlex.quote(SQUASH.as_posix())
     )
 
 

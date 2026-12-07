@@ -4,6 +4,7 @@ The hook only resolves paths, it never opens them, so the project, HOME and the 
 world can all be invented paths under /srv. That keeps every "allowed" case allowed for one
 reason only: a temporary directory under /tmp/claude-* would be allowed as a scratchpad too.
 """
+import sys
 import unittest
 
 from testkit import decision, run_hook
@@ -84,6 +85,14 @@ class BlockExternalReadsTest(unittest.TestCase):
         out, proc = run_hook(HOOK, "{not json", HOME, EXTERNAL_READ_ENABLE=1)
         self.assertEqual(proc.returncode, 0)
         self.assertIsNone(out)
+
+
+    @unittest.skipUnless(sys.platform == "win32", "drive letters and case folding exist only on Windows")
+    def test_windows_spellings_of_an_allowed_path_pass(self):
+        self.assertIsNone(self.hook(read("c:\\SRV\\Project\\src\\app.py")))
+        self.assertIsNone(self.hook(read("C:/srv/project/src/app.py")))
+        self.assertIsNone(self.hook(bash("cat /c/srv/project/src/app.py")))
+        self.assertEqual(self.hook(bash("cat C:/srv/outside/notes.txt")), "deny")
 
 
 if __name__ == "__main__":

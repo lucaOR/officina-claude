@@ -61,6 +61,7 @@ import os
 import re
 import shlex
 import sys
+import tempfile
 from pathlib import Path
 
 DUMP_COMMANDS = {
@@ -92,32 +93,51 @@ def allowed_roots():
     return roots
 
 
-def is_external(path_str):
+def resolve_path(path_str):
+    """Resolve a path to a case-normalised string, or None when it cannot be resolved.
+
+    On Windows this also accepts the forms a Git Bash command line carries (`/c/Users/me`,
+    `C:/Users/me`), and normcase folds case and slashes, because the file system is
+    case-insensitive and a path may arrive with either separator."""
+    if os.name == "nt":
+        m = re.match(r"^/([A-Za-z])(/.*)?$", path_str)
+        if m:
+            path_str = m.group(1) + ":" + (m.group(2) or "/")
     try:
-        resolved = str(Path(os.path.expanduser(path_str)).resolve())
+        return os.path.normcase(str(Path(os.path.expanduser(path_str)).resolve()))
     except (OSError, RuntimeError):
+        return None
+
+
+def is_inside(resolved, root):
+    root_resolved = resolve_path(root)
+    if root_resolved is None:
         return False
-    for root in allowed_roots():
-        try:
-            root_resolved = str(Path(root).resolve())
-        except (OSError, RuntimeError):
-            continue
-        if resolved == root_resolved or resolved.startswith(root_resolved + os.sep):
-            return False
+    return resolved == root_resolved or resolved.startswith(root_resolved.rstrip(os.sep) + os.sep)
+
+
+def is_external(path_str):
+    resolved = resolve_path(path_str)
+    if resolved is None:
+        return False
+    if any(is_inside(resolved, root) for root in allowed_roots()):
+        return False
     if is_scratchpad(path_str):
         return False
     return True
 
 
 def scratchpad_prefixes():
-    """/tmp/claude-*, also as /tmp resolves (on macOS /tmp is a link to /private/tmp)."""
-    return {"/tmp/claude-", os.path.realpath("/tmp") + "/claude-"}
+    """/tmp/claude-*, also as /tmp resolves (on macOS /tmp is a link to /private/tmp), and
+    claude-* under the system temp directory (the scratchpad location on Windows)."""
+    bases = {"/tmp", os.path.realpath("/tmp"), tempfile.gettempdir()}
+    return {os.path.normcase(str(Path(b).resolve())).rstrip(os.sep) + os.sep + "claude-"
+            for b in bases}
 
 
 def is_scratchpad(path_str):
-    try:
-        resolved = str(Path(os.path.expanduser(path_str)).resolve())
-    except (OSError, RuntimeError):
+    resolved = resolve_path(path_str)
+    if resolved is None:
         return False
     return any(resolved.startswith(prefix) for prefix in scratchpad_prefixes())
 
@@ -148,7 +168,8 @@ def extract_absolute_paths(tokens):
     for tok in tokens:
         if tok.startswith("-"):
             continue
-        if tok.startswith("/") or tok.startswith("~"):
+        if tok.startswith("/") or tok.startswith("~") or (
+                os.name == "nt" and re.match(r"^[A-Za-z]:[\\/]", tok)):
             yield tok
 
 

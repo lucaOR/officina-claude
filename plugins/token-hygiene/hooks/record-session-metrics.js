@@ -14,7 +14,7 @@
 // each transcript file's byte size against the size recorded at last scan; a size change
 // triggers a full rescan and REPLACES that session_id's rows everywhere (sessions/segments/
 // activity/session_hours), rather than appending a second, non-deduplicated copy.
-const fs = require('fs'), path = require('path'), readline = require('readline');
+const fs = require('fs'), os = require('os'), path = require('path'), readline = require('readline');
 
 // METRICS_DISABLE=1 records nothing. The ledgers carry no project column, so a user-scope install
 // sets it there and the one project whose metrics are wanted sets METRICS_DISABLE=0 in its own
@@ -24,13 +24,15 @@ if (process.env.METRICS_DISABLE === '1') process.exit(0);
 // leaves no row. Without the knowledge plugin the variable is never set and nothing changes.
 if (process.env.KNOWLEDGE_EXTRACT === '1') process.exit(0);
 
-const HOME = process.env.HOME;
+// os.homedir() is where Claude Code keeps ~/.claude: $HOME on Linux and macOS, %USERPROFILE% on Windows.
+const HOME = os.homedir();
 // Project transcript dir = ~/.claude/projects/<slug>, where <slug> is the project root path with
-// '/' and '.' replaced by '-' (Claude Code's encoding). Derived from CLAUDE_PROJECT_DIR (set by the
+// every character that is not a letter or a digit replaced by '-' (Claude Code's encoding, which
+// also turns C:\Users\me into C--Users-me on Windows). Derived from CLAUDE_PROJECT_DIR (set by the
 // harness for hooks) or cwd, so this hook is portable across clones/users -- NOT hardcoded to one home.
 // The CSVs stay under ~/.claude/metrics (per-user personal usage data; never committed to the repo).
 const PROJ_ROOT = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-const SLUG = PROJ_ROOT.replace(/[/.]/g, '-');
+const SLUG = PROJ_ROOT.replace(/[^A-Za-z0-9]/g, '-');
 const PROJECT_DIR = path.join(HOME, '.claude/projects', SLUG);
 // Ledger generation suffix. Each generation fixes a counting bug in its predecessor, and every
 // older generation is FROZEN -- never rewritten, never summed with a newer one -- because it is the

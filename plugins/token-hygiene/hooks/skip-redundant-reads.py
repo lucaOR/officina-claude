@@ -46,7 +46,7 @@ OPAQUE = re.compile(r"\.(png|jpe?g|gif|webp|bmp|svg|pdf|ipynb)$", re.IGNORECASE)
 
 def slug():
     root = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
-    return re.sub(r"[/.]", "-", root)
+    return re.sub(r"[^A-Za-z0-9]", "-", root)
 
 
 def state_file(session_id):

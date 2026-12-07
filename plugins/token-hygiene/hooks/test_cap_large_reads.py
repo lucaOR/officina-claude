@@ -45,7 +45,7 @@ class CapLargeReadsTest(unittest.TestCase):
 
     def test_a_file_at_the_cap_passes(self):
         at_cap = self.project / "at_cap.txt"
-        at_cap.write_text("y" * (DEFAULT_CAP - 1) + "\n")
+        at_cap.write_bytes(b"y" * (DEFAULT_CAP - 1) + b"\n")
         self.assertEqual(at_cap.stat().st_size, DEFAULT_CAP)
         self.assertIsNone(self.hook(read(at_cap)))
 
