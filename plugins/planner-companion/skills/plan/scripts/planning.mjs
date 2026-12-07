@@ -160,7 +160,9 @@ function toChange(args) {
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Block until a question is pending (print it, exit 0) or the server is gone (exit 4). A pending
-// question is checked first, so one is never lost to a stopped server.
+// question is checked first, so one is never lost to a stopped server. A server that died without
+// cleaning up (killed, or terminated on Windows, where SIGTERM runs no handler) leaves its record
+// behind, so a record whose pid is no longer alive counts as gone too, and is removed.
 async function watch(args) {
   const { positionals, flags, error } = parseArgs(args, ['--interval-ms']);
   if (error) return usage(error);
@@ -173,6 +175,11 @@ async function watch(args) {
     const pending = queue.unanswered(dir)[0];
     if (pending) return print(pending, 0);
     if (!fs.existsSync(info)) return print({ stopped: true }, 4);
+    const record = readInfo(dir);
+    if (record && Number.isInteger(record.pid) && !pidAlive(record.pid)) {
+      removeInfo(dir);
+      return print({ stopped: true }, 4);
+    }
     await sleep(interval);
   }
 }

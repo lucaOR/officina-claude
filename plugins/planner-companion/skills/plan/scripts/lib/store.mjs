@@ -27,7 +27,9 @@ export function planPaths(dir) {
 // Where the server keeps port, key, pid and log for this plan folder. Only computes the path.
 export function stateDir(dir) {
   const base = process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state');
-  const digest = crypto.createHash('sha256').update(fs.realpathSync(dir)).digest('hex').slice(0, 12);
+  // The native realpath also expands Windows 8.3 short names (C:\Users\RUNNER~1), so the short and
+  // long spelling of one folder give one state dir, as Python's Path.resolve() does.
+  const digest = crypto.createHash('sha256').update(fs.realpathSync.native(dir)).digest('hex').slice(0, 12);
   return path.join(base, 'planning', digest);
 }
 

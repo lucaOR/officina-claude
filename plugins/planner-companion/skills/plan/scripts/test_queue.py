@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import time
 
@@ -11,7 +12,8 @@ class QueueTest(ChangesTestCase):
         super().setUp()
         self.info = self.state_dir(self.dir) / "server-info.json"
         self.info.parent.mkdir(parents=True)
-        self.info.write_text(json.dumps({"port": 1, "key": "k", "pid": 1}))
+        # A live pid, because watch treats a record whose pid is dead as a stopped server.
+        self.info.write_text(json.dumps({"port": 1, "key": "k", "pid": os.getpid()}))
 
     def ask(self, kind, target, text):
         return self.cli_json("ask", self.dir, kind, target, text)["question"]["id"]
@@ -158,6 +160,15 @@ class QueueTest(ChangesTestCase):
         self.info.unlink()
         self.assertEqual(w.wait(timeout=5), 4)
         self.assertEqual(json.loads(w.stdout.read()), {"stopped": True})
+
+    def test_watch_treats_a_record_with_a_dead_pid_as_stopped(self):
+        dead = subprocess.Popen(["node", "-e", ""])
+        dead.wait()
+        self.info.write_text(json.dumps({"port": 1, "key": "k", "pid": dead.pid}))
+        w = self.popen("watch", self.dir, "--interval-ms", 100)
+        self.assertEqual(w.wait(timeout=5), 4)
+        self.assertEqual(json.loads(w.stdout.read()), {"stopped": True})
+        self.assertFalse(self.info.exists())
 
 
 if __name__ == "__main__":
