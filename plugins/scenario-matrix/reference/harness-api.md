@@ -44,6 +44,18 @@ STALE (3) is reported when the row's `compiled_from` hash no longer matches the 
 
 `compiledFrom(row)` returns the first 12 hex characters of a sha256 over the canonical JSON of the row's `id`, `behaviour`, `reach`, `env`, `setup` and `expected` fields. Other fields, such as `status`, `steps` or `priority`, never change it. A compiled script carries the value in its header line `// scenario: <id> compiled_from: <hash>` and in its `scenario()` call.
 
+### Screenplay (`screenplay.mjs`)
+
+The core models a scenario as actors performing activities, following the names and call shapes of Serenity/JS 3.x with simpler semantics: there are no Answerable proxies, no meta-questions and no description formatting. A description is the plain string the author gives.
+
+- `Actor(name)` has `whoCan(...abilities)`, `abilityTo(AbilityType)`, `attemptsTo(...activities)`, `answer(questionOrValue)`, `abilities()` and `dismiss()`. `whoCan` refuses a second instance of a class the actor already has, and `abilityTo` throws an `Inconclusive` that names the missing ability and its adapter. Before each `attemptsTo` and `answer`, every ability with an `initialise()` that is not yet initialised is initialised, and a `Ko` or untyped throw from it becomes a `Blocked`. `dismiss()` discards each ability at most once across all actors and swallows a throwing `discard()`.
+- `Ability` is the base class of an ability. `Ability.as(actor)` returns the actor's own instance. A subclass may declare `static adapter` (a string), `initialise()`, `isInitialised()`, `discard()` and `evidence(dir) -> Promise<string | null>`.
+- `Interaction.where(description, actor => any)` makes an activity, and `Task.where(description, ...activities)` makes one that runs its activities in order and times them under its description.
+- `Question.about(description, actor => value)` makes a question, which `actor.answer` resolves.
+- `Cast.of({ [name]: (actor, { row, reg, scope }) => actor })` maps actor names to the entries that give an actor its abilities. An entry must return the actor it was given, not a promise.
+- `TakeNotes.usingAnEmptyNotepad()` is the ability that holds notes, and `notes()` returns `{ get(key), set(key, value) }`, a question and an interaction on the performing actor's notes. Reading a note that was never taken is `Inconclusive`.
+- `Ensure.that(questionOrValue, expectation)` is an activity that throws a `Ko` reading `<description>: expected <expectation>, got <actual>` when the expectation fails. The expectations are `equals(x)` (deep equality), `includes(x)` (strings and arrays), `matches(re)` and `isTrue()`.
+
 ### Observation (`observe.mjs`)
 
 `scnFetch(url, { method, body, headers, servername })` is a request helper over Node's own `http` and `https` modules. It does not follow redirects, because a lever that silently followed one would be judging a page it never asked for. It accepts any certificate, honours a `Host` header and a TLS `servername`, and resolves to `{ ok, status, text(), json() }`. A transport failure rejects with a `Blocked`.
