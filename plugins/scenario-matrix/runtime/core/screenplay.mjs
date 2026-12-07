@@ -194,26 +194,27 @@ export class Stage {
     const cached = this.#actors.get(name);
     if (cached) return cached;
     const { row, reg } = this;
-    let scope, actor;
+    let actor;
     try {
-      scope = this.scopeOf({ row, actorName: name });
+      const scope = this.scopeOf({ row, actorName: name });
       actor = this.cast.prepare(new Actor(name), { row, reg, scope });
-    } catch (error) {
-      throw retype(error);
-    }
-    for (const { fn, adapter } of this.environment) {
-      const key = `${adapter}:${canonical(scope)}`;
-      let ability = this.#shared.get(key);
-      if (!ability) {
-        ability = fn(scope, { reg, row });
-        if (!ability) continue;
-        this.#shared.set(key, ability);
+      const has = ability => actor.abilities().some(a => a.constructor === ability.constructor);
+      for (const { fn, adapter } of this.environment) {
+        const key = `${adapter}:${canonical(scope)}`;
+        let ability = this.#shared.get(key);
+        if (!ability) {
+          ability = fn(scope, { reg, row });
+          if (!ability) continue;
+          this.#shared.set(key, ability);
+        }
+        if (has(ability)) continue;
+        actor.whoCan(ability);
+        this.#received.add(ability);
       }
-      if (actor.abilities().some(a => a.constructor === ability.constructor)) continue;
-      actor.whoCan(ability);
-      this.#received.add(ability);
+      for (const ability of this.coreAbilities()) if (!has(ability)) actor.whoCan(ability);
+    } catch (error) {
+      throw retype(error); // preparing an actor is arranging: nothing was learned about the product
     }
-    actor.whoCan(...this.coreAbilities());
     this.#actors.set(name, actor);
     return actor;
   }

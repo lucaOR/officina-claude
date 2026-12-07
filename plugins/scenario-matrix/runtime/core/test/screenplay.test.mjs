@@ -269,3 +269,21 @@ test('Stage.dismiss discards environment instances no actor received', async () 
   await lone.dismiss();
   assert.equal(instances[1].discards, 1);
 });
+
+test('Stage retypes an untyped throw from an environment fn or a core ability factory as Blocked', () => {
+  const envBoom = stageOf({ environment: [{ adapter: 'fake', fn: () => { throw new Error('env down'); } }] });
+  assert.throws(() => envBoom.actorCalled('admin'), e => e instanceof Blocked && e.message === 'env down');
+  const coreBoom = stageOf({ coreAbilities: () => { throw new Ko('core down'); } });
+  assert.throws(() => coreBoom.actorCalled('admin'), e => e instanceof Blocked && e.message === 'core down');
+});
+
+test('Stage skips a core ability the actor already has', () => {
+  const own = TakeNotes.usingAnEmptyNotepad();
+  const stage = stageOf({
+    cast: Cast.of({ admin: a => a.whoCan(own) }),
+    coreAbilities: () => [TakeNotes.usingAnEmptyNotepad()],
+  });
+  const admin = stage.actorCalled('admin');
+  assert.equal(TakeNotes.as(admin), own);
+  assert.equal(admin.abilities().length, 1);
+});
