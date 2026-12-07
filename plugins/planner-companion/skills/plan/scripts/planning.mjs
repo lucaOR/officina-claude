@@ -211,8 +211,16 @@ function readInfo(dir) {
   catch { return null; }
 }
 
-// A pid's command line: /proc where it exists, else ps (macOS). Null when the process is gone.
+// A pid's command line: /proc where it exists, CIM through PowerShell on Windows, else ps (macOS).
+// Null when the process is gone. The caller has checked that pid is an integer.
 function commandLine(pid) {
+  if (process.platform === 'win32') {
+    try {
+      return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+        `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim() || null;
+    } catch { return null; }
+  }
   try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' '); } catch { /* no /proc entry */ }
   try { return execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; }
   catch { return null; }
