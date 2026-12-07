@@ -16,6 +16,10 @@ const WORDS = ['browser', 'page', 'login', 'marker', 'tenant', 'oauth', 'token',
 const ALLOWLIST = [
   { file: 'runtime/core/config.mjs', word: 'sql', reason: "0.2.x migration message must name the key's new home (D17)" },
   { file: 'runtime/core/test/config.test.mjs', word: 'sql', reason: "0.2.x migration message must name the key's new home (D17)" },
+  { file: 'runtime/core/ext.mjs', word: 'login', reason: "0.2.x hook-group migration message must name the member's new home" },
+  { file: 'runtime/core/ext.mjs', word: 'browser', reason: "0.2.x hook-group migration message must name the member's new home" },
+  { file: 'runtime/core/test/ext.test.mjs', word: 'login', reason: "0.2.x hook-group migration message must name the member's new home" },
+  { file: 'runtime/core/test/ext.test.mjs', word: 'browser', reason: "0.2.x hook-group migration message must name the member's new home" },
 ];
 
 const rel = (file) => relative(PLUGIN, file).split(sep).join('/');

@@ -5,6 +5,21 @@ import { ADAPTERS, PROVIDERS, RAW_LEVERS } from './adapters.mjs';
 import { Blocked } from './errors.mjs';
 import { __setConfigForTest } from './config.mjs';
 
+// 0.2.x hook groups that 0.3.0 renamed, with the 0.3.0 home of each member. A hooks module that still
+// exports one would have its hooks ignored silently, so loading it fails instead.
+const RENAMED_GROUPS = {
+  login: { ops: 'browser.flowOps', transformRecipe: 'browser.transformFlow' },
+};
+
+function refuseRenamedGroups(module) {
+  for (const [group, members] of Object.entries(RENAMED_GROUPS)) {
+    if (!(group in module)) continue;
+    const homes = Object.entries(members).map(([member, home]) => `${group}.${member} is now ${home}`).join(', ');
+    throw new Blocked(`hooks.mjs exports the 0.2.x group \`${group}\`, which 0.3.0 renamed and no longer reads: ${homes}. Move each hook to its new home.`);
+  }
+}
+
+refuseRenamedGroups(projectHooks);
 let hooks = projectHooks;
 let installed = ADAPTERS;
 let providers = PROVIDERS;
@@ -83,7 +98,7 @@ export function driver(name) {
 
 export function __setForTest(o = {}) {
   const prev = { hooks, installed, providers, levers };
-  if ('hooks' in o) hooks = o.hooks;
+  if ('hooks' in o) { refuseRenamedGroups(o.hooks); hooks = o.hooks; }
   if ('adapters' in o) installed = o.adapters;
   if ('providers' in o) providers = o.providers;
   if ('rawLevers' in o) levers = o.rawLevers;

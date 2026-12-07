@@ -40,7 +40,7 @@ Run every command as `node ${CLAUDE_SKILL_DIR}/scripts/setup.mjs <subcommand> <r
   | a hook that reads `tenant` (`resolveHost`, `http.extendClient` and the like) | read `scope`, the value the project's `scope` hook returns |
   | a row's `login:` op | a cast entry and a sign-in task the script performs in `arrange`, for a browser flow `Flow.called` (the browser adapter's check refuses the op) |
 
-  A hook exported under an old group name is not read any more and nothing refuses it, so check each hook export against the table. Then write the project's cast and tasks, as "Adopt" step 4 says.
+  A `hooks.mjs` that still exports the 0.2.x group `login` is refused when the runtime loads it, with a message naming the 0.3.0 home of each member. Any other group name that is not a hook group is still ignored silently, so check each hook export against the table. Then write the project's cast and tasks, as "Adopt" step 4 says.
 - `--add <adapter>`: run `add <repo> <adapter>`, handle exit 5, then step 6.
 
 `upgrade` and `add` need an existing `.plugin-manifest.json`. If they fail for lack of one, tell the user to run `/scenario-matrix:setup` with no argument first.
