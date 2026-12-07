@@ -163,6 +163,18 @@ class TestRootScope(Base):
                                        project), (0, "", ""))
 
 
+def run_py(script):
+    """The hooks.json command that runs `script` with the plugin's launcher.
+
+    sh reads the backtick part as an empty command substitution and execs the launcher,
+    so nothing after it runs. PowerShell reads `# as a literal # and <# ... #> as a block
+    comment, so it skips the sh part and calls the launcher's cmd.exe half instead.
+    """
+    launcher = '"${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd"'
+    return (f"set x `# <#` ; exec sh {launcher} {script} ; #> ; "
+            f"& {launcher} {script}; exit $LASTEXITCODE")
+
+
 class TestHooksJson(unittest.TestCase):
     def test_hooks_json_commands(self):
         data = json.loads((HOOKS / "hooks.json").read_text())["hooks"]
@@ -171,8 +183,8 @@ class TestHooksJson(unittest.TestCase):
             for entry in entries:
                 for hook in entry["hooks"]:
                     cmd = hook["command"]
-                    fname = cmd.split("/hooks/")[1].rstrip('"')
-                    self.assertEqual(cmd, f'python3 "${{CLAUDE_PLUGIN_ROOT}}/hooks/{fname}"')
+                    fname = cmd.split(" hooks/")[1].split()[0]
+                    self.assertEqual(cmd, run_py(f"hooks/{fname}"))
                     self.assertTrue((HOOKS / fname).is_file(), fname)
                     wired.add((fname, event, entry.get("matcher")))
         self.assertEqual(wired, {

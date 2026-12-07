@@ -49,12 +49,21 @@ class TestSkillRefs(unittest.TestCase):
 
     def test_every_referenced_script_exists(self):
         found = 0
+        launched = 0
         for p in skill_files():
-            for rel in re.findall(r"\$\{CLAUDE_SKILL_DIR\}/\.\./\.\./([\w./-]+\.\w+)", p.read_text()):
+            text = p.read_text()
+            for rel in re.findall(r"\$\{CLAUDE_SKILL_DIR\}/\.\./\.\./([\w./-]+\.\w+)", text):
                 found += 1
                 with self.subTest(skill=p.parent.name, ref=rel):
                     self.assertTrue((p.parent / ".." / ".." / rel).resolve().is_file())
+            # The launcher takes its script path relative to the plugin root.
+            for rel in re.findall(r"\$\{CLAUDE_PLUGIN_ROOT\}/([\w./-]+\.\w+)\"(?: ([\w./-]+\.py))?", text):
+                for ref in filter(None, rel):
+                    launched += 1
+                    with self.subTest(skill=p.parent.name, ref=ref):
+                        self.assertTrue((K / ref).is_file())
         self.assertGreater(found, 0)
+        self.assertGreater(launched, 0)
 
     def test_no_project_script_paths(self):
         for p in skill_files():
@@ -142,11 +151,11 @@ class TestSkillRefs(unittest.TestCase):
         self.assertIn("full run only", para)
         self.assertIn("no longer exists", para)
 
-    def test_digest_guard_step_starts_with_python3_and_is_conditional(self):
+    def test_digest_guard_step_uses_the_launcher_and_is_conditional(self):
         text = (SKILLS / "knowledge-route" / "SKILL.md").read_text(encoding="utf-8")
         self.assertNotIn("KNOWLEDGE_REAL_PROJECT", text)
-        self.assertIn('`python3 "${CLAUDE_SKILL_DIR}/../../scripts/test_build_digest.py" --root <repo-root>`',
-                      text)
+        self.assertIn('`sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/test_build_digest.py '
+                      '--root <repo-root>`', text)
         self.assertIn("if `.claude/knowledge/config.yaml` sets `digest_guard`", text)
 
     def test_queue_path_is_local(self):
@@ -157,7 +166,7 @@ class TestSkillRefs(unittest.TestCase):
     def test_kb_learn_calls_run_capture(self):
         text = (SKILLS / "kb" / "SKILL.md").read_text()
         self.assertIn("/knowledge:kb learn", text)
-        self.assertIn('python3 "${CLAUDE_SKILL_DIR}/../../scripts/capture/run_capture.py" '
+        self.assertIn('sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/capture/run_capture.py '
                       '--root {root}', text)
         self.assertTrue((K / "scripts" / "capture" / "run_capture.py").is_file())
         self.assertIn("Auto-captured candidates", text)

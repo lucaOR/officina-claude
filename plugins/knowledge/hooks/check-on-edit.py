@@ -87,10 +87,10 @@ def resolve(file_path, root, marker=None):
             marker = lib.load_config(Path(root))["gate_marker"]
     repo_root = _repo_root(resolved.parent, root)
     if repo_root is None or repo_root == Path(root).resolve():
-        return None, str(rel)
+        return None, rel.as_posix()
     if not _gate_installed(repo_root, marker):
-        return None, str(rel)
-    return repo_root.name, str(resolved.relative_to(repo_root))
+        return None, rel.as_posix()
+    return repo_root.name, resolved.relative_to(repo_root).as_posix()
 
 
 def decide(stdout):

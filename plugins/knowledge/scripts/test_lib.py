@@ -217,7 +217,8 @@ class TestYamlSource(unittest.TestCase):
         self.assertEqual(value, "[1, 2]")
 
     def test_system_yaml_wins_when_importable(self):
-        if not any(Path(p, "yaml").is_dir() for p in sys.path if p):
+        if not any(Path(p, "yaml").is_dir() and Path(p).resolve() != VENDORED.parent.resolve()
+                   for p in sys.path if p):
             self.skipTest("no system PyYAML on this interpreter")
         self.assertFalse(Path(lib.yaml.__file__).is_relative_to(VENDORED.parent))
 

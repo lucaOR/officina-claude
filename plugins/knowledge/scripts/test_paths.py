@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -92,13 +93,13 @@ class TestGitContext(_Base):
 
     def test_cli_git_context_prints_tab_separated(self):
         sup = testkit.make_superproject(self.base, ["svc"])
-        proc = subprocess.run(["python3", str(HERE / "paths.py"), "git-context"],
+        proc = subprocess.run([sys.executable, str(HERE / "paths.py"), "git-context"],
                               cwd=sup / "svc", capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0)
         self.assertEqual(proc.stdout, f"{sup.resolve()}\tsvc\n")
 
     def test_cli_git_context_outside_git_is_silent_exit_1(self):
-        proc = subprocess.run(["python3", str(HERE / "paths.py"), "git-context"],
+        proc = subprocess.run([sys.executable, str(HERE / "paths.py"), "git-context"],
                               cwd=self.base, capture_output=True, text=True)
         self.assertEqual((proc.returncode, proc.stdout), (1, ""))
 

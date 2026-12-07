@@ -37,7 +37,7 @@ class Base(unittest.TestCase):
         self.local = base / "local"
         self.root = testkit.make_project(base, {"api.yaml": ROOT_YAML})
         self.digest = self.root / KDIR / "_digest.md"
-        self.digest.write_text(render(self.root))
+        self.digest.write_text(render(self.root), newline="\n")
         self.hash_file = self.local / "sources.hash"
 
     def tearDown(self):
@@ -108,7 +108,7 @@ class TestRepair(Base):
         svc.parent.mkdir(parents=True)
         svc.write_text(SVC_YAML)
         svc_digest = svc.parent / "_digest.md"
-        svc_digest.write_text(render(self.root / "svc", self.root))
+        svc_digest.write_text(render(self.root / "svc", self.root), newline="\n")
         self.session()
         root_stamp = self.digest.stat().st_mtime_ns
         before = self.hashes()
@@ -121,6 +121,7 @@ class TestRepair(Base):
         self.assertEqual(after[KDIR], before[KDIR])
         self.assertNotEqual(after["svc/.claude/knowledge"], before["svc/.claude/knowledge"])
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX file modes do not exist on Windows")
     def test_repair_keeps_a_readable_mode(self):
         # A devcontainer user with another uid must still read the digest after a repair.
         os.chmod(self.digest, 0o644)
@@ -130,6 +131,7 @@ class TestRepair(Base):
         self.assertEqual(self.digest.stat().st_mode & 0o777, 0o644)
         self.assertEqual(self.hash_file.stat().st_mode & 0o777, 0o644)
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX file modes do not exist on Windows")
     def test_repair_heals_a_0600_left_by_an_earlier_repair(self):
         # Earlier versions replaced the digest and sources.hash with mkstemp's 0600 file.
         self.session()

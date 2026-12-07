@@ -79,8 +79,9 @@ topics, and any extra scope whose digest is rebuilt from a nested directory).
      a long body.
    - Declare edges (`overrides` / `conflicts_with` / `see_also`) with full FQIDs.
 
-4. **Run the focused write-time lint:**
-   `python3 "${CLAUDE_SKILL_DIR}/../../scripts/validate.py" --root <repo-root> --focus <new-fqid>`
+4. **Run the focused write-time lint.** It goes through the plugin's launcher `hooks/run-py.cmd`,
+   which finds a working Python on macOS, Linux and Windows, as do the other scripts below:
+   `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/validate.py --root <repo-root> --focus <new-fqid>`
    - `ERROR` (`dangling_edge`, `override_of_binding`, `duplicate_fqid`,
      `double_override_same_scope`, `scope_mismatch`): MUST fix before writing.
    - `CANDIDATE` (same topic, overlapping `applies_to`, undeclared): read the named
@@ -94,15 +95,15 @@ topics, and any extra scope whose digest is rebuilt from a nested directory).
 
 5. **Write + regenerate** (on user confirm): add the entry to the target YAML, then
    rebuild the affected digest:
-   - root scope: `python3 "${CLAUDE_SKILL_DIR}/../../scripts/build_digest.py" --root <repo-root>`
-   - service:  `python3 "${CLAUDE_SKILL_DIR}/../../scripts/build_digest.py" --root <repo-root>/<service>`
-   - a scope in a nested directory (an `extra_scopes` match): `python3 "${CLAUDE_SKILL_DIR}/../../scripts/build_digest.py" --root <repo-root>/<scope dir>`
+   - root scope: `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/build_digest.py --root <repo-root>`
+   - service:  `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/build_digest.py --root <repo-root>/<service>`
+   - a scope in a nested directory (an `extra_scopes` match): `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/build_digest.py --root <repo-root>/<scope dir>`
    Re-run `validate.py` (no `--focus`): the graph is healthy when there are no `ERROR`
    lines and it exits 0 — `WARN` lines are advisory and expected, not a sign anything is
    wrong.
    After regenerating, if `.claude/knowledge/config.yaml` sets `digest_guard`, RUN the
    digest guard — do not eyeball it:
-   `python3 "${CLAUDE_SKILL_DIR}/../../scripts/test_build_digest.py" --root <repo-root>`
+   `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/test_build_digest.py --root <repo-root>`
    (plain unittest, no pytest needed). It must print `OK`. Without a `digest_guard` key
    the project pins no numbers, so there is nothing to run: skip the guard.
    Two guards run over the real root digest, one per tier, and they mean different

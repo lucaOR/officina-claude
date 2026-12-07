@@ -22,7 +22,7 @@ In Claude Code:
 /plugin install knowledge@officina-claude
 ```
 
-The plugin needs `python3` on `PATH`. A bundled copy of PyYAML is vendored, so nothing else is installed. Linux, macOS and WSL are supported.
+The plugin needs Python 3 on `PATH`: `python3` on Linux and macOS, and the `py` launcher or `python` on Windows. A bundled copy of PyYAML is vendored, so nothing else is installed. Linux, macOS, WSL and native Windows are supported.
 
 ## Setup
 

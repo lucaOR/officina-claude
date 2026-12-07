@@ -1,4 +1,5 @@
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,7 +24,7 @@ class TestEntrypoints(unittest.TestCase):
             for name in SCRIPTS:
                 with self.subTest(script=name):
                     proc = subprocess.run(
-                        ["python3", str(HERE / f"{name}.py"), "--root", str(root),
+                        [sys.executable, str(HERE / f"{name}.py"), "--root", str(root),
                          *EXTRA.get(name, [])],
                         capture_output=True, text=True, cwd=tmp)
                     self.assertEqual(proc.returncode, 0, proc.stderr)

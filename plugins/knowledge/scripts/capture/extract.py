@@ -1,6 +1,7 @@
 """Run the Haiku extractor over prepared text and keep only verifiable rows."""
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -45,10 +46,11 @@ def extract(text, vocab, *, user_text, runner=subprocess.run, log=None):
         if len(text) > MAX_INPUT_CHARS:
             text = text[-MAX_INPUT_CHARS:]
             text = text.split("\n", 1)[1] if "\n" in text else text
-        stdin = (PROMPT.read_text().rstrip("\n") + "\nKNOWN THEMES: "
+        stdin = (PROMPT.read_text(encoding="utf-8").rstrip("\n") + "\nKNOWN THEMES: "
                  + ", ".join(vocab) + "\n" + text)
         env = dict(os.environ, KNOWLEDGE_EXTRACT="1")
-        proc = runner(["claude", "-p", "--model", "haiku", "--tools", "",
+        # By full path: an npm install on Windows is claude.cmd, which a bare "claude" misses.
+        proc = runner([shutil.which("claude") or "claude", "-p", "--model", "haiku", "--tools", "",
                        "--no-session-persistence", "--strict-mcp-config"],
                       input=stdin, capture_output=True, text=True,
                       timeout=TIMEOUT, env=env, cwd="/")

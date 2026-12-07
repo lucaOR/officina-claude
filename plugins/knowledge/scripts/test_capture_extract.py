@@ -1,6 +1,7 @@
 import json
 import subprocess
 import unittest
+from pathlib import Path
 
 from capture import extract
 
@@ -34,8 +35,9 @@ class TestExtract(unittest.TestCase):
             return FakeProc(JSON_OK)
         rows = extract.extract("USER: use shrink-0", ["flex-icon-shrink"], user_text="USER: use shrink-0", runner=runner)
         cmd, kw = calls[0]
-        self.assertEqual(cmd[:8], ["claude", "-p", "--model", "haiku", "--tools", "",
-                                   "--no-session-persistence", "--strict-mcp-config"])
+        self.assertEqual(Path(cmd[0]).stem, "claude")
+        self.assertEqual(cmd[1:8], ["-p", "--model", "haiku", "--tools", "",
+                                  "--no-session-persistence", "--strict-mcp-config"])
         self.assertEqual(kw["cwd"], "/")
         self.assertEqual(kw["env"]["KNOWLEDGE_EXTRACT"], "1")
         self.assertEqual(kw["timeout"], 150)

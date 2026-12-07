@@ -35,8 +35,9 @@ facts, not a proposed YAML entry — routing and wording are the scribe's job, n
 ## `/knowledge:kb learn` — capture this session's learnings (any session)
 
 Runs the capture extractor on the current session by hand, whatever `scribe.capture` says. In
-this file `{root}` is the project root. Call
-`python3 "${CLAUDE_SKILL_DIR}/../../scripts/capture/run_capture.py" --root {root} --session "${CLAUDE_SESSION_ID}"`.
+this file `{root}` is the project root. Scripts run through the plugin's launcher
+`hooks/run-py.cmd`, which finds a working Python on macOS, Linux and Windows. Call
+`sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/capture/run_capture.py --root {root} --session "${CLAUDE_SESSION_ID}"`.
 With `--session` and no `--transcript` it reads `~/.claude/projects/<slug>/<session>.jsonl`
 (the slug is the project root with every non-alphanumeric character replaced by `-`), so it
 captures exactly that session. Only when neither `--session` nor `--transcript` is given does it
@@ -58,7 +59,7 @@ what blocks a typed or Skill-tool `run` outside the scribe session, and inside a
 scribe is a session agent; spawned as a subagent it is refused too).
 
 **Lease (before step 0).** Take the run lease:
-`python3 "${CLAUDE_SKILL_DIR}/../../scripts/kb/kb_lease.py" acquire --session "${CLAUDE_SESSION_ID}"`.
+`sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/kb/kb_lease.py acquire --session "${CLAUDE_SESSION_ID}"`.
 It prints the **run id**; keep it for the whole run and pass it everywhere below.
 
 - Exit 3: another run's lease is fresh (refreshed within `scribe.lease_minutes`, default 60). The
@@ -74,7 +75,7 @@ It prints the **run id**; keep it for the whole run and pass it everywhere below
   `diff`, `exists_at_head`, `rollback`). Only a call carrying the matching run id refreshes the lease, so
   pushes, git hooks and other sessions can never keep a dead run's lease alive.
 - Any refusal or abort below, and step 10, ends with
-  `python3 "${CLAUDE_SKILL_DIR}/../../scripts/kb/kb_lease.py" release --lease <run id>`.
+  `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/kb/kb_lease.py release --lease <run id>`.
 
 **Without git.** First check whether the project is a git work tree
 (`git -C <repo-root> rev-parse --is-inside-work-tree` prints `true`). When it is not, the run
@@ -99,14 +100,14 @@ Everything else, the lease and the queue included, works the same.
 2. Read the working diff (uncommitted changes against HEAD) and run `knowledge:knowledge-check` over it —
    in addition to, not instead of, the per-edit `check-on-edit.py` hook. Violations fold in as
    further candidates alongside the queue rows. Then run the health sweep's plan:
-   `python3 "${CLAUDE_SKILL_DIR}/../../scripts/kb/kb_audit.py" plan --lease <run id>` (add `--force`
+   `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/kb/kb_audit.py plan --lease <run id>` (add `--force`
    for `run --audit`). It always runs `validate.py`, and when the sweep is due (`scribe.audit_every_days`,
    default 7, `0` = every run) also `report.py`. It prints `{"full": bool, "findings": [...]}`; findings
    the user kept as-is are already filtered out while the rules behind them are unchanged.
 3. Present **one** combined ROUTE/MEMORY/DROP/ASK plan (queue rows + folded-in violations
    together; `source=auto` rows go under "Auto-captured candidates" per the scribe agent: score
    at least 0.35 listed with quote and score, the rest counted as held; get the scores by running
-   `python3 "${CLAUDE_SKILL_DIR}/../../scripts/capture/confidence.py" --root {root}`, which prints
+   `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/capture/confidence.py --root {root}`, which prints
    one JSON line per auto row with `score` and `listed`, and never compute a score by hand), per `knowledge:knowledge-capture`'s iron law, followed by a **Health** section that
    lists the `plan` findings grouped by category and triaged per "Health triage" below. Read-only —
    nothing written to the KB, the queue, or git yet.
@@ -119,7 +120,7 @@ Everything else, the lease and the queue included, works the same.
    stay `consumed=false` for the next run, same as an unread row. Each Health finding gets one of:
    an accepted fix (a YAML edit, step 5), **keep as-is** (the user judged the finding acceptable),
    or left for the next run. Keep as-is runs
-   `python3 "${CLAUDE_SKILL_DIR}/../../scripts/kb/kb_audit.py" keep --category <C> --fqid <X> [--fqid <Y> ...] --lease <run id>`
+   `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/kb/kb_audit.py keep --category <C> --fqid <X> [--fqid <Y> ...] --lease <run id>`
    right away: it persists nothing in git, and the finding stays hidden until one of its rules
    changes (an `ERROR` is never hidden).
 5. For each ROUTE item: invoke `knowledge:knowledge-route`, which writes the YAML entry (scope × kind
@@ -136,7 +137,7 @@ Everything else, the lease and the queue included, works the same.
    abort but are surfaced alongside the commit confirmation at step 8, since there is no
    commit-time enforcement for them at the repo root.
 7. Rebuild the digest of each scope step 5 wrote to
-   (`"${CLAUDE_SKILL_DIR}/../../scripts/build_digest.py" --root <scope dir> --lease <run id>`, one scope per call). This is itself a write inside the commit pathspec, so
+   (`sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/build_digest.py --root <scope dir> --lease <run id>`, one scope per call). This is itself a write inside the commit pathspec, so
    it must happen **before** the commit-guard's "after" snapshot, not after it.
 8. Run `kb_commit_guard`: diff (`kb_commit_guard.diff(..., root=<root>, lease=<run id>)`) the post-step-7 pathspec snapshot (normalized) against exactly
    what steps 5 and 7 wrote. Anything extra aborts the run — nothing commits, nothing gets marked
@@ -184,7 +185,7 @@ Everything else, the lease and the queue included, works the same.
     DROPs were already consumed at step 4). In `stage` mode the staged files stay uncommitted
     inside the pathspec, so the next run's step 0 refuses until the user commits them (or
     unstages them); say so when the run ends. If the `plan` was full, then run
-    `python3 "${CLAUDE_SKILL_DIR}/../../scripts/kb/kb_audit.py" mark-full --lease <run id>`, so the
+    `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/kb/kb_audit.py mark-full --lease <run id>`, so the
     next sweep is due `scribe.audit_every_days` from now; a run that aborted never marks it. Then
     **release the lease** (`kb_lease.py release --lease <run id>`). Marking
     consumed before the commit lands would let an abort at step 8/9 or a commit failure discard a

@@ -6,6 +6,7 @@ import argparse
 import functools
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,9 +22,30 @@ _OPS = {">": lambda a, b: a > b, "<": lambda a, b: a < b, ">=": lambda a, b: a >
         "<=": lambda a, b: a <= b, "==": lambda a, b: a == b, "!=": lambda a, b: a != b}
 
 
+@functools.lru_cache(maxsize=None)
+def _windows_bash() -> str | None:
+    """Git for Windows' bash.exe, or None. Rule checks are sh command lines, which cmd.exe cannot
+    run. Looked up the way Claude Code finds its own shell: CLAUDE_CODE_GIT_BASH_PATH, then next
+    to the git on PATH, then the default install folders. Not shutil.which("bash"), because on
+    Windows that can be System32\\bash.exe, which starts WSL."""
+    candidates = [os.environ.get("CLAUDE_CODE_GIT_BASH_PATH")]
+    git = shutil.which("git")
+    if git:
+        # <Git>\cmd\git.exe, <Git>\bin\git.exe or <Git>\mingw64\bin\git.exe: two or three up.
+        parents = Path(git).resolve().parents
+        candidates += [str(p / "bin" / "bash.exe") for p in list(parents)[1:3]]
+    for base in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        if os.environ.get(base):
+            sub = ("Programs", "Git") if base == "LOCALAPPDATA" else ("Git",)
+            candidates.append(str(Path(os.environ[base], *sub, "bin", "bash.exe")))
+    return next((c for c in candidates if c and os.path.isfile(c)), None)
+
+
 def _run_count(cmd: str, root: Path):
     """Run a shell command; return its numeric stdout as int, or None if non-numeric."""
-    proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, cwd=str(root))
+    bash = _windows_bash() if sys.platform == "win32" else None
+    argv = [bash, "-c", cmd] if bash else cmd
+    proc = subprocess.run(argv, shell=bash is None, capture_output=True, text=True, cwd=str(root))
     try:
         return int(proc.stdout.strip())
     except ValueError:
@@ -76,10 +98,12 @@ def _build_cmd(shell: str, targets: list, scope: str, project_root: Path) -> str
     """Substitute {root} (the project root, also in a service check that runs in the
     service's directory — for tooling/rule-file paths like ast-grep rules), then
     {file}/{files}."""
-    shell = shell.replace("{root}", str(project_root))
+    # Forward slashes: on Windows the command runs in Git bash, which eats backslashes.
+    posix = [t.replace(os.sep, "/") for t in targets]
+    shell = shell.replace("{root}", project_root.as_posix())
     if scope == "project":
-        return shell.replace("{files}", " ".join(targets))
-    return shell.replace("{file}", targets[0])
+        return shell.replace("{files}", " ".join(posix))
+    return shell.replace("{file}", posix[0])
 
 
 def _baseline_count(check: dict, root: Path, label_paths: list, ref: str, project_root: Path):

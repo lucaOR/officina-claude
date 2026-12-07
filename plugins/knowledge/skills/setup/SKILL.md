@@ -16,10 +16,11 @@ primary working directory. Substitute it before running a command.
 
 ## 1. Discover the sources
 
-Run the discovery helper:
+Run the discovery helper. It goes through the plugin's launcher `hooks/run-py.cmd`, which finds
+a working Python on macOS, Linux and Windows, as do the other scripts below:
 
 ```
-python3 "${CLAUDE_SKILL_DIR}/../../scripts/seed/sources.py" --root <repo-root>
+sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/seed/sources.py --root <repo-root>
 ```
 
 It prints JSON with `kb_exists`, `memory` (Claude memory files), `instructions` (CLAUDE.md,
@@ -67,10 +68,10 @@ option first, labelled "(Recommended)":
 Run only the helpers the answers call for. Each prints JSON, and a non-zero exit carries a
 message to relay to the user instead of retrying.
 
-- Commit setting: `python3 "${CLAUDE_SKILL_DIR}/../../scripts/seed/config_write.py" --root <repo-root> --commit commit` (or `stage`). It exits 1 and changes nothing when the config writes `scribe:` inline (flow style); relay its message.
-- Registration: `python3 "${CLAUDE_SKILL_DIR}/../../scripts/seed/register.py" --root <repo-root>`. When its output says no known marketplace was found, tell the user that only the plugin was enabled and the marketplace entry must be added by hand.
-- Git gate: `"${CLAUDE_SKILL_DIR}/../../githooks/install-git-hooks.sh" <repo-root>`. It exits 1 and changes nothing when a foreign `pre-commit` or `post-commit` hook exists, or when `core.hooksPath` points inside the work tree, so report its message and move on.
-- Shortcut: `python3 "${CLAUDE_SKILL_DIR}/../../scripts/seed/shortcut.py"`. It exits 1 when `~/.local/bin/ccscribe` already exists and never overwrites it. Tell the user that `~/.local/bin` must be on their `PATH` for `ccscribe` to run.
+- Commit setting: `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/seed/config_write.py --root <repo-root> --commit commit` (or `stage`). It exits 1 and changes nothing when the config writes `scribe:` inline (flow style); relay its message.
+- Registration: `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/seed/register.py --root <repo-root>`. When its output says no known marketplace was found, tell the user that only the plugin was enabled and the marketplace entry must be added by hand.
+- Git gate: `sh "${CLAUDE_PLUGIN_ROOT}/githooks/install-git-hooks.sh" <repo-root>`. It exits 1 and changes nothing when a foreign `pre-commit` or `post-commit` hook exists, or when `core.hooksPath` points inside the work tree, so report its message and move on.
+- Shortcut: `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/seed/shortcut.py`. It exits 1 when `~/.local/bin/ccscribe` already exists and never overwrites it. Tell the user that `~/.local/bin` must be on their `PATH` for `ccscribe` to run.
 
 ## 4. Seed the rules
 
@@ -94,8 +95,8 @@ Skip this section when the user ticked no sources or `kb_exists` is true.
    each batch to a subagent that follows steps 1 to 3, so one context does not carry them all.
 5. Copy `${CLAUDE_SKILL_DIR}/../../templates/_index.md` to `.claude/knowledge/_index.md` when
    that file is missing, and never overwrite an existing one.
-6. Build the digest with `python3 "${CLAUDE_SKILL_DIR}/../../scripts/build_digest.py" --root <repo-root>`,
-   then run `python3 "${CLAUDE_SKILL_DIR}/../../scripts/validate.py" --root <repo-root>` and fix
+6. Build the digest with `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/build_digest.py --root <repo-root>`,
+   then run `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/validate.py --root <repo-root>` and fix
    what it reports.
 
 ## 5. Report and retire
@@ -107,7 +108,7 @@ original passages and memory files were copied into rules. Tell the user to revi
 Then ask once whether to retire the copied originals, with the options yes, no or pick:
 
 - A copied memory file is retired with
-  `python3 "${CLAUDE_SKILL_DIR}/../../scripts/seed/retire.py" --root <repo-root> --memory-file <name>`,
+  `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/seed/retire.py --root <repo-root> --memory-file <name>`,
   which moves it under `.retired/<date>/` in the memory directory and removes its `MEMORY.md` line.
 - A copied markdown passage is removed from its file with Edit, taking out only the copied
   passage and leaving the rest of the file untouched.

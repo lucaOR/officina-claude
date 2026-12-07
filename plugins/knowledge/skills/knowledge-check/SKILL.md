@@ -24,14 +24,15 @@ NO "DONE" WITHOUT A FRESH knowledge:knowledge-check RUN ON THE ACTUAL DIFF.
    service repo: `git -C <service> diff --name-only HEAD` (plus staged/untracked
    as relevant). Paths are relative to the service root.
 
-2. Run the engine (per service touched):
-   `python3 "${CLAUDE_SKILL_DIR}/../../scripts/check.py" --root <repo-root> --source skill --baseline HEAD --service <service> <file> [<file> ...]`
+2. Run the engine (per service touched). It goes through the plugin's launcher
+   `hooks/run-py.cmd`, which finds a working Python on macOS, Linux and Windows:
+   `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/check.py --root <repo-root> --source skill --baseline HEAD --service <service> <file> [<file> ...]`
    For cross-service-only files, omit `--service`.
 
    `--service <name>` alone evaluates the files under `<repo-root>/<name>`. When a
    scope's files are checked out somewhere else, pass that directory, relative to the
    root, as `--eval-root <dir>`:
-   `python3 "${CLAUDE_SKILL_DIR}/../../scripts/check.py" --root <repo-root> --source skill --baseline HEAD --service <name> --eval-root <dir> <file> [<file> ...]`
+   `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/check.py --root <repo-root> --source skill --baseline HEAD --service <name> --eval-root <dir> <file> [<file> ...]`
    `--eval-root` is where the CHECKED FILES live, a separate concern from where the
    registry lives (the engine already finds that through the config's
    `registry_fallbacks`). The project's `_index.md` names any scope that needs it.
