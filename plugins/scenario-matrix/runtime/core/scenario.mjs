@@ -1,13 +1,14 @@
 // The wrapper every compiled script runs inside. Owns: staleness gate, reset,
-// timing, evidence-on-KO, an opt-in per-row KO retry, and the exit contract.
-// A script body never calls process.exit itself.
+// a Stage of actors per attempt, timing, evidence-on-failure, an opt-in per-row
+// retry, and the exit contract. A script body never calls process.exit itself.
 import { basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildResult, emit, evidenceDir, exitCodeFor } from './result.mjs';
 import { loadRegistry } from './registry.mjs';
-import { markLogSlice, captureLogs } from './observe.mjs';
+import { markLogSlice, captureLogs, ReadLogs } from './observe.mjs';
 import { Ko, Blocked, Inconclusive } from './errors.mjs';
-import { hook, contributions } from './ext.mjs';
+import { hook, hookValue, contributions } from './ext.mjs';
+import { Stage, Cast, TakeNotes, arrange } from './screenplay.mjs';
 import { timed, takeTimings } from './timing.mjs';
 
 // Re-exported so scenario.mjs stays the one place a script (or a test) has to
@@ -95,8 +96,8 @@ async function safe(fn) {
 // registration order, and returns the new high-water mark. Slicing by mark
 // like this — rather than mutating ctx.cleanups, and rather than always
 // running the whole array — is what lets a retry (the loop in scenario()
-// below) restore each attempt's own state (closing that attempt's browser,
-// restoring a SIGKILLed queue worker) BEFORE the next attempt starts, while
+// below) restore each attempt's own state (what that attempt faulted or
+// opened) BEFORE the next attempt starts, while
 // every cleanup still runs exactly once: a later drain only sees what was
 // registered after the mark it was handed. ctx.cleanups itself is never
 // mutated, so a script or test that inspects it after scenario() returns
@@ -110,11 +111,27 @@ async function drainCleanupsFrom(ctx, from) {
   return ctx.cleanups.length;
 }
 
+// A Stage for one attempt. The cast and the scope hooks are read here, so a
+// project that defines neither still gets an empty cast and no scope. Every
+// actor gets one ReadLogs shared across the attempt and its own notepad.
+function newStage(reg, row) {
+  const readLogs = ReadLogs.using(reg);
+  return new Stage({
+    row,
+    reg,
+    cast: hookValue('cast', null) ?? Cast.of({}),
+    scopeOf: hook('scope', () => null),
+    environment: contributions('environment').map(({ owner, fn }) => ({ fn, adapter: owner })),
+    coreAbilities: () => [readLogs, TakeNotes.usingAnEmptyNotepad()],
+  });
+}
+
 export async function scenario(id, fn, deps = {}) {
   const {
     metaUrl,
     compiledFrom,
     reset = async () => {},
+    // Leaves in Task 11, when the browser adapter's evidence moves into an ability.
     captureEvidence = async () => null,
     // Same TEST SEAM convention as onCtx below: no compiled script passes it.
     captureServerLogs = captureLogs,
@@ -129,7 +146,15 @@ export async function scenario(id, fn, deps = {}) {
 
   const epic = deps.epic ?? epicFromScript(metaUrl);
   const started = performance.now(); // monotonic: Date.now() can step backwards when WSL2 resyncs its clock
-  const ctx = { epic, id, page: null, browser: null, cleanups: [] };
+  // Leaves in Task 11: ctx.page and ctx.browser stay while the browser adapter still sets them.
+  const ctx = { epic, id, row: null, reg: null, page: null, browser: null, cleanups: [], arrange };
+  // The current attempt's Stage. ctx.actorCalled forwards to it, so a script
+  // asks for an actor by name and never sees the Stage itself.
+  let stage = null;
+  ctx.actorCalled = name => {
+    if (!stage) throw new Inconclusive(`actorCalled(${JSON.stringify(name)}) is only available while an attempt runs`);
+    return stage.actorCalled(name);
+  };
 
   let result = 'OK';
   let why;
@@ -140,15 +165,17 @@ export async function scenario(id, fn, deps = {}) {
   let cleanupMark = 0;
   let reg = null;
 
-  // The screenshot first, then every service's log slice beside it without a
-  // compiled script having to ask for it, then whatever each adapter adds.
-  // Each has its own safe(): a capture that fails must never cost the
-  // screenshot, another capture or the verdict. The log captures need the
-  // registry, which a gate failure never loaded.
+  // The actors' evidence first, then every service's log slice beside it
+  // without a compiled script having to ask for it, then whatever each adapter
+  // adds. Each has its own safe(): a capture that fails must never cost
+  // another capture or the verdict. The log captures need the registry, which
+  // a gate failure never loaded.
   const captureAll = async () => {
-    evidence = await safe(() => captureEvidence(ctx, evidenceDir(epic, id, today())));
-    if (!reg) return;
     const dir = evidenceDir(epic, id, today());
+    evidence = await safe(() => stage?.evidence(dir)) ?? null;
+    // Leaves in Task 11, with the captureEvidence dep.
+    evidence ??= await safe(() => captureEvidence(ctx, dir));
+    if (!reg) return;
     await safe(() => captureServerLogs(reg, dir));
     for (const { fn: capture } of contributions('evidence')) await safe(() => capture(reg, dir));
   };
@@ -162,6 +189,8 @@ export async function scenario(id, fn, deps = {}) {
       // process uncaught the way calling it ahead of the pipeline would.
       onCtx(ctx);
       reg = registry(epic);
+      ctx.reg = reg;
+      ctx.row = reg.row(id);
       await checkStale(compiledFrom, reg, id);
       await checkRequires(reg, id, ctx);
 
@@ -202,10 +231,10 @@ export async function scenario(id, fn, deps = {}) {
   // number of attempts can ever change, so retrying it is waste with zero
   // chance of converging. BLOCKED nominally means "the environment could not
   // honour the call", which sounds equally durable, but in practice its
-  // single most common source is assertMarker() (login.mjs) timing out on the
-  // post-login dashboard marker -- a real timing race, not an outage, and
-  // exactly the kind of flake a fresh reset+relogin on the next attempt can
-  // clear (rows are seen going BLOCKED on one replay and OK on the next). A
+  // single most common source is arranging: an actor's set-up waiting on
+  // something that is a moment late -- a real timing race, not an outage, and
+  // exactly the kind of flake a fresh reset and a fresh set-up on the next
+  // attempt can clear (rows are seen going BLOCKED on one replay and OK on the next). A
   // service that is genuinely down will still report BLOCKED on
   // every attempt and exhaust maxAttempts same as it would have with one --
   // the wasted attempts cost a few seconds, not correctness.
@@ -216,7 +245,11 @@ export async function scenario(id, fn, deps = {}) {
     // not see a previous attempt's already-closed browser/page.
     ctx.page = null;
     ctx.browser = null;
+    // A fresh Stage per attempt, so each attempt's actors and the abilities
+    // they hold start clean and are dismissed before the next attempt begins.
+    stage = null;
     try {
+      stage = newStage(reg, ctx.row);
       // Before reset(), not after: a stdout log source is sliced by time, and
       // reset() itself can make a service log. Each adapter's beforeAttempt
       // then runs ahead of reset, so a throw from either is classified alike.
@@ -233,8 +266,8 @@ export async function scenario(id, fn, deps = {}) {
       why = err?.message ?? String(err);
     }
 
-    // Evidence must be captured while THIS attempt's browser/page context is
-    // still alive, so this happens before this attempt's cleanups run below.
+    // Evidence must be captured while THIS attempt's actors and what they hold
+    // are still alive, so this happens before this attempt's cleanups run below.
     // Each capture overwrites the last, so whatever is on disk once the loop
     // ends is always the LAST attempt that failed — never an earlier
     // failure's evidence left behind to be mistaken for why a scenario that
@@ -242,23 +275,26 @@ export async function scenario(id, fn, deps = {}) {
     // passing attempt leaves no evidence at all (see below), even if an
     // earlier attempt in the same run captured some.
     //
-    // BLOCKED as well as KO: assertMarker() (login.mjs) throws Blocked, and it
-    // is the gate every browser scenario passes through, so a failed login —
-    // the single most common browser failure — is a BLOCKED. A screenshot is
-    // exactly what diagnoses it (which screen did the login actually land on),
-    // and capturing only on KO left that case with an empty evidence
-    // directory. INCONCLUSIVE, STALE, and SKIPPED get none: none of the three
+    // BLOCKED as well as KO: a failure while arranging is a BLOCKED, and
+    // arranging is the step every scenario passes through, so it is the single
+    // most common failure. What the actors can show is exactly what diagnoses
+    // it (what state set-up actually left behind), and capturing only on KO
+    // left that case with an empty evidence directory. INCONCLUSIVE, STALE,
+    // and SKIPPED get none: none of the three
     // reached the environment in a state worth photographing.
     const failing = result === 'KO' || result === 'BLOCKED';
     evidence = null;
     if (failing) await timed('evidence', () => captureAll());
 
     // This attempt's own cleanups — restoring whatever it faulted or opened
-    // (a queue worker, a browser) BEFORE the next attempt gets a turn, rather
-    // than leaving them stranded until the whole scenario ends, which would
-    // make attempt 2 start from attempt 1's leftover state instead of a
-    // clean one.
+    // BEFORE the next attempt gets a turn, rather than leaving them stranded
+    // until the whole scenario ends, which would make attempt 2 start from
+    // attempt 1's leftover state instead of a clean one.
     cleanupMark = await timed('cleanup', () => drainCleanupsFrom(ctx, cleanupMark));
+
+    // The actors go last: a cleanup may still need an ability an actor holds.
+    // Dismissing never throws, but safe() keeps the verdict out of its reach.
+    await timed('dismiss', () => safe(() => stage?.dismiss()));
 
     if ((result !== 'KO' && result !== 'BLOCKED') || attempt === maxAttempts) break;
     if (retryDelayMs) await timed('retryDelay', () => new Promise(r => setTimeout(r, retryDelayMs * attempt)));

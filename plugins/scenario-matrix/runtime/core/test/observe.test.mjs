@@ -4,7 +4,8 @@ import http from 'node:http';
 import { existsSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { logs, noLog, captureLogs, mail, mailCount, mailMessage, stub, scnFetch, markLogSlice } from '../observe.mjs';
+import { logs, noLog, captureLogs, mail, mailCount, mailMessage, stub, scnFetch, markLogSlice, ReadLogs, LogLines, NoLogLine } from '../observe.mjs';
+import { Actor } from '../screenplay.mjs';
 import { __setForTest } from '../ext.mjs';
 import { Ko, Blocked } from '../errors.mjs';
 
@@ -110,6 +111,20 @@ test('noLog throws Ko when the pattern matches the slice, and resolves silently 
 test('noLog surfaces a driver failure as an error, not a vacuous pass', async (t) => {
   withFake(t, { read: async () => { throw new Blocked('no log to read'); } });
   await assert.rejects(() => noLog(fakeReg({ api: { kind: 'fake' } }), 'api', /x/), Blocked);
+});
+
+test("LogLines.of answers what logs() returns through the ability's registry", async (t) => {
+  withFake(t, { read: async () => 'alpha 1\nbeta 2\n' });
+  const actor = new Actor('admin').whoCan(ReadLogs.using(fakeReg({ api: { kind: 'fake' } })));
+  assert.deepEqual(await actor.answer(LogLines.of('api')), ['alpha 1', 'beta 2']);
+  assert.deepEqual(await actor.answer(LogLines.of('api', { grep: 'beta' })), ['beta 2']);
+});
+
+test('NoLogLine.in throws what noLog() throws', async (t) => {
+  withFake(t, { read: async () => 'ok line\nERROR boom\n' });
+  const actor = new Actor('admin').whoCan(ReadLogs.using(fakeReg({ api: { kind: 'fake' } })));
+  await actor.attemptsTo(NoLogLine.in('api', 'absent'));
+  await assert.rejects(() => actor.attemptsTo(NoLogLine.in('api', /ERROR/)), err => err instanceof Ko && /got 1: ERROR boom/.test(err.message));
 });
 
 test('captureLogs writes one file per log source and survives a failing driver', async (t) => {

@@ -10,7 +10,7 @@
 
 3. What deterministic marker shows it processed something?
 
-   A line in the container's log. `logs(reg, service, { grep })` returns the lines `docker logs` holds since the current attempt began, and `noLog(reg, service, pattern)` asserts that none matches. Print a unique token from the code path under test and grep for it, rather than counting lines.
+   A line in the container's log. `LogLines.of(service, { grep })` answers the lines `docker logs` holds since the current attempt began, and `NoLogLine.in(service, pattern)` asserts that none matches. Print a unique token from the code path under test and grep for it, rather than counting lines.
 
 4. How do you force it to fail and undo that?
 
@@ -38,8 +38,8 @@ infra:
 
 | Lever | Signature | Notes |
 | --- | --- | --- |
-| `logs` | `logs(reg, service, { grep })` | Lines since the attempt began, merged from stdout and stderr, ANSI colour removed, sorted by timestamp. |
-| `noLog` | `noLog(reg, service, pattern)` | Ko when a line matches. |
+| `LogLines` | `LogLines.of(service, { grep })` | A question. Lines since the attempt began, merged from stdout and stderr, ANSI colour removed, sorted by timestamp. |
+| `NoLogLine` | `NoLogLine.in(service, pattern)` | An interaction. Ko when a line matches. |
 | `dbFault` | `dbFault(reg, container, opts)` | Pauses. `restore()` unpauses. |
 | `stopFault` | `stopFault(ctx, reg, container, opts)` | Stops. `restore()` starts and waits for readiness. |
 

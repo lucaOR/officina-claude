@@ -8,14 +8,14 @@ Every export below is available from the project's `index.mjs`. A compiled scrip
 
 ### Scenario wrapper (`scenario.mjs`)
 
-`scenario(id, fn, deps = {})` runs one row. `fn` receives a context `{ epic, id, page, browser, cleanups }`. The wrapper checks that the compiled script is not stale, applies `requirementGate`, runs the `reset` it was given, runs `fn`, and then runs the registered cleanups in reverse order, each one guarded so that a throwing cleanup never changes the verdict. It reports the typed outcome as one result record.
+`scenario(id, fn, deps = {})` runs one row. `fn` receives a context `{ epic, id, row, reg, actorCalled, arrange, cleanups, page, browser }`. `row` and `reg` are filled once the gate has loaded the registry. `actorCalled(name)` returns the named actor of the current attempt, built from the project's `cast` hook the first time it is asked for. `arrange(fn)` runs set-up work and turns a `Ko` or untyped throw from it into a `Blocked`. The wrapper checks that the compiled script is not stale, applies `requirementGate`, and then for each attempt builds a fresh Stage of actors, runs the `reset` it was given, runs `fn`, collects evidence when the attempt is KO or BLOCKED, runs that attempt's registered cleanups in reverse order, each one guarded so that a throwing cleanup never changes the verdict, and last dismisses the attempt's actors, which discards every ability they hold once. It reports the typed outcome as one result record.
 
 A compiled script passes these members of `deps`:
 
 - `metaUrl: import.meta.url`, always. The wrapper takes the epic from the name of the script's parent directory, `_scripts/<epic>/`, so a script never hardcodes it.
 - `compiledFrom: '<hash>'`, always, with the same hash as the script's header line. It is the only input of the runtime staleness gate. When it is absent, the gate is skipped without a warning, and a stale script runs as if it were fresh.
 - `reset: ctx => reset(loadRegistry(ctx.epic))`, when the row needs the environment in its known state. The wrapper calls it before each attempt. When it is absent, the wrapper resets nothing.
-- `captureEvidence`, when an adapter provides an evidence capture, such as the browser adapter's `screenshot`. The wrapper calls it after a KO or BLOCKED attempt, with the context and the evidence directory. When it is absent, no such evidence is captured.
+- `captureEvidence`, when an adapter provides an evidence capture, such as the browser adapter's `screenshot`. The wrapper calls it after a KO or BLOCKED attempt, with the context and the evidence directory, only when no actor's ability produced evidence. When it is absent, no such evidence is captured.
 
 The other members, `captureServerLogs`, `today`, `registry`, `onCtx` and `epic`, are test seams that compiled scripts never pass.
 
@@ -54,9 +54,12 @@ The core models a scenario as actors performing activities, following the names 
 - `Question.about(description, actor => value)` makes a question, which `actor.answer` resolves.
 - `Cast.of({ [name]: (actor, { row, reg, scope }) => actor })` maps actor names to the entries that give an actor its abilities. An entry must return the actor it was given, not a promise.
 - `TakeNotes.usingAnEmptyNotepad()` is the ability that holds notes, and `notes()` returns `{ get(key), set(key, value) }`, a question and an interaction on the performing actor's notes. Reading a note that was never taken is `Inconclusive`.
+- The wrapper builds a Stage per attempt. Preparing an actor, which runs the `scope` hook, the cast entry, each adapter's `environment` contribution and the core abilities, is arranging: a `Ko` or untyped throw from it is `Blocked`, while `Blocked` and `Inconclusive` keep their type. The project's `cast` export is a `Cast.of({...})` and its `scope({ row, actorName })` hook returns the value that decides which actors share an ability. An adapter's `environment(scope, { reg, row }) -> Ability | null` is shared by every actor with an equal scope, and the Stage discards it once.
 - `Ensure.that(questionOrValue, expectation)` is an activity that throws a `Ko` reading `<description>: expected <expectation>, got <actual>` when the expectation fails. The expectations are `equals(x)` (deep equality), `includes(x)` (strings and arrays), `matches(re)` and `isTrue()`.
 
 ### Observation (`observe.mjs`)
+
+`ReadLogs.using(reg)` is the ability to read log sources, and every actor holds the attempt's one instance. `LogLines.of(source, opts)` is a question that answers the lines the source's driver reads, filtered by `opts.grep` when it is given, and `NoLogLine.in(source, pattern, opts)` is an interaction that throws a `Ko` when a line matches. Both reach the same `logSource.<kind>` drivers the adapters contribute.
 
 `scnFetch(url, { method, body, headers, servername })` is a request helper over Node's own `http` and `https` modules. It does not follow redirects, because a lever that silently followed one would be judging a page it never asked for. It accepts any certificate, honours a `Host` header and a TLS `servername`, and resolves to `{ ok, status, text(), json() }`. A transport failure rejects with a `Blocked`.
 
@@ -70,7 +73,7 @@ The core models a scenario as actors performing activities, following the names 
 
 ## Facade functions
 
-Some names in the project's `index.mjs`, such as `logs`, `noLog`, `mail`, `mailCount`, `mailMessage`, `stub`, `routeFault`, `stubFault`, `dbFault`, `stopFault` and `schemaFreeze`, are facades. A facade is exported only when an installed adapter drives it. A project that has no adapter for a facade does not see the name in its index at all, and the generated `PROVIDERS` map records which catalog adapters can drive each one.
+Some names in the project's `index.mjs`, such as `mail`, `mailCount`, `mailMessage`, `stub`, `routeFault`, `stubFault`, `dbFault`, `stopFault` and `schemaFreeze`, are facades. A facade is exported only when an installed adapter drives it. A project that has no adapter for a facade does not see the name in its index at all, and the generated `PROVIDERS` map records which catalog adapters can drive each one.
 
 Calling a fault facade whose driver is missing throws a `Blocked` that names the adapter to add, and the command to add it with. For what a facade does, its arguments and its markers, read the api.md section of the adapter that drives it.
 

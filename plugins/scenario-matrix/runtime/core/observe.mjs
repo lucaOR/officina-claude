@@ -16,6 +16,7 @@ import { isAbsolute, join } from 'node:path';
 import { driver } from './ext.mjs';
 import { REPO } from './paths.mjs';
 import { Ko, Blocked } from './errors.mjs';
+import { Ability, Interaction, Question } from './screenplay.mjs';
 
 // A stdout-style log source cannot be truncated between rows, so its slice is
 // time-based: scenario() records the start of each attempt through
@@ -55,6 +56,26 @@ export async function noLog(reg, service, pattern, opts = {}) {
     throw new Ko(`expected no log line matching ${pattern}, got ${hits.length}: ${hits[0].slice(0, 200)}`);
   }
 }
+
+// The ability to read log sources. It carries the registry, so a script names
+// only the source: `LogLines.of('api')` and `NoLogLine.in('api', /ERROR/)`.
+export class ReadLogs extends Ability {
+  static using(reg) { return new ReadLogs(reg); }
+
+  constructor(reg) {
+    super();
+    this.reg = reg;
+  }
+}
+
+export const LogLines = {
+  of: (source, opts) => Question.about(`the log lines of ${source}`, actor => logs(ReadLogs.as(actor).reg, source, opts)),
+};
+
+export const NoLogLine = {
+  in: (source, pattern, opts) => Interaction.where(`check ${source} holds no log line matching ${pattern}`,
+    actor => noLog(ReadLogs.as(actor).reg, source, pattern, opts)),
+};
 
 // Every registered log source's slice, written to <dir>/logs/<service>.log on
 // a failing attempt, so a KO or BLOCKED row carries the server side of the

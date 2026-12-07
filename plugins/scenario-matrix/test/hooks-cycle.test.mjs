@@ -43,7 +43,7 @@ function cycleLib(t) {
   const cli = (file, args) => spawnSync(process.execPath, [join(libDir, file), ...args], {
     encoding: 'utf8', timeout: 30000, env: { ...process.env, SCN_MATRIX_DIR: matrices },
   });
-  return { cli };
+  return { cli, libDir };
 }
 
 test('the hash CLI finishes when the project hooks import lint.mjs', (t) => {
@@ -56,4 +56,13 @@ test('the lint CLI finishes when the project hooks import lint.mjs, and runs the
   const r = cycleLib(t).cli('lint.mjs', ['probe']);
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stdout, /A-01: cycle probe rule ran/);
+});
+
+test('a hooks.mjs that builds its cast at top level loads from a script entry', (t) => {
+  const { libDir } = cycleLib(t);
+  writeFileSync(join(libDir, 'hooks.mjs'), "import { Cast } from './screenplay.mjs';\nexport const cast = Cast.of({ admin: actor => actor });\n");
+  writeFileSync(join(libDir, 'probe.mjs'), "import './index.mjs';\nconsole.log((await import('./hooks.mjs')).cast.names().join());\n");
+  const r = spawnSync(process.execPath, [join(libDir, 'probe.mjs')], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), 'admin');
 });

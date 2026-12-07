@@ -12,7 +12,6 @@
   ],
   "files": ["docker.mjs", "adapter-docker.mjs"],
   "exports": {
-    "observe.mjs": ["logs", "noLog"],
     "fault.mjs": ["dbFault", "stopFault"]
   },
   "drivers": ["logSource.docker", "dbFault", "stopFault"],

@@ -10,7 +10,7 @@
 
 3. What deterministic marker shows it processed something?
 
-   A line in `storage/logs`. `logs(reg, service, { grep })` returns the lines every `laravel-*.log` file holds, and `noLog(reg, service, pattern)` asserts that none matches. Reset empties those files, so the slice is exactly what the current attempt wrote. For a job, print or log a unique token from the code path under test and grep for it, rather than counting lines. A service that has never written a log file is Blocked, not an empty slice, so a wrong workdir cannot make `noLog` pass vacuously.
+   A line in `storage/logs`. `LogLines.of(service, { grep })` answers the lines every `laravel-*.log` file holds, and `NoLogLine.in(service, pattern)` asserts that none matches. Reset empties those files, so the slice is exactly what the current attempt wrote. For a job, print or log a unique token from the code path under test and grep for it, rather than counting lines. A service that has never written a log file is Blocked, not an empty slice, so a wrong workdir cannot make `NoLogLine` pass vacuously.
 
 4. How do you force it to fail and undo that?
 
@@ -31,7 +31,7 @@
 | `odsFromCsv` | `odsFromCsv(reg, service, csvText, opts)` | Returns the bytes of an `.ods` written by the application's own spreadsheet library. |
 | `workbook` | `workbook(reg, service, sheets, { format })` | Returns the bytes of an `.xlsx` or `.ods` with named sheets. `sheets` is `[{ name, rows }]`. |
 
-`tenant` is passed through to the hooks below and never interpreted. `tinker` and `artisan` read it from the option named by the config's `tenantKey`. `logs` and `noLog` are the shared log readers, which this adapter backs for a service named in `exec`.
+`tenant` is passed through to the hooks below and never interpreted. `tinker` and `artisan` read it from the option named by the config's `tenantKey`. `LogLines` and `NoLogLine` are the core's log readers, which this adapter backs for a service named in `exec`.
 
 The connection guard checks every query that runs through the framework's connections, including a connection the body switches to or causes to be created, and a refusal is Blocked. It has two limits: a statement sent through the raw PDO handle bypasses it, and it checks the prefix of the database name but not the host, so a prefixed database on another server passes.
 

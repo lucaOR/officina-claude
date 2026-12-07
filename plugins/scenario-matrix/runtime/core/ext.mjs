@@ -30,7 +30,7 @@ export function adapters() {
   return Object.entries(installed).map(([name, mod]) => ({ name, mod }));
 }
 
-const WRAPPED_FN = new Set(['beforeAttempt', 'evidence', 'httpClient']);
+const WRAPPED_FN = new Set(['beforeAttempt', 'evidence', 'environment', 'httpClient']);
 
 // Flat list of what each installed adapter contributes under `kind`. Function
 // kinds come back as { owner, fn }, string kinds as { owner, pattern }, arrays

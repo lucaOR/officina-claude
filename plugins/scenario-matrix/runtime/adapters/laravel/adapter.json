@@ -11,8 +11,7 @@
   ],
   "files": ["php.mjs", "adapter-laravel.mjs"],
   "exports": {
-    "php.mjs": ["artisan", "tinker", "queueWorkerFault", "extraQueueWorker", "odsFromCsv", "workbook"],
-    "observe.mjs": ["logs", "noLog"]
+    "php.mjs": ["artisan", "tinker", "queueWorkerFault", "extraQueueWorker", "odsFromCsv", "workbook"]
   },
   "drivers": ["logSource.laravel"],
   "npm": {},
