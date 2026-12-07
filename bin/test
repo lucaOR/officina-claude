@@ -7,8 +7,21 @@ cd "$(dirname "$0")/.."
 unset KNOWLEDGE_LOCAL_DIR
 # The run gets a temp dir of its own, removed at the end, so that a test which forgets to remove its temp dirs
 # leaves nothing in /tmp.
-run_tmp=$(mktemp -d "${TMPDIR:-/tmp}/officina-test.XXXXXX")
+# On macOS TMPDIR ends in a slash and sits under /var, a symlink to /private/var. The tests compare
+# their temp paths with what getcwd, realpath and path.join report, so the dir is given with one
+# slash and with symlinks resolved.
+tmp_base=${TMPDIR:-/tmp}
+run_tmp=$(mktemp -d "${tmp_base%/}/officina-test.XXXXXX")
 trap 'rm -rf "$run_tmp"' EXIT
+run_tmp=$(cd "$run_tmp" && pwd -P)
+# On Windows (Git Bash) /tmp maps to an 8.3 short name such as C:\Users\RUNNER~1\..., which
+# Python's resolve() expands and Node's path functions keep, so the dir is given as a long Windows
+# path (a POSIX spelling would map back through the /tmp mount to the short one). Node's
+# os.tmpdir() reads TEMP and TMP there, not TMPDIR, so those point at the run dir too.
+if command -v cygpath >/dev/null 2>&1; then
+  run_tmp=$(cygpath -w -l "$run_tmp")
+  export TEMP=$run_tmp TMP=$run_tmp
+fi
 export TMPDIR=$run_tmp
 # PYTHON picks the interpreter: on Windows `python3` is often the Microsoft Store alias, so CI
 # passes PYTHON=python there.
