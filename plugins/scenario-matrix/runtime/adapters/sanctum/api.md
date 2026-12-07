@@ -38,4 +38,4 @@ When this adapter is installed, every client `apiClient` builds gains:
 
 ### Other contributions
 
-- Lint: `raw-request` rejects `context.request.<verb>(` and `page.request.<verb>(` in compiled scripts. Use `apiRequest`. A mention in a comment is not flagged.
+- Lint: `raw-request` rejects `context.request.<verb>(` and `page.request.<verb>(` in compiled scripts. Use `Send.a(...)` through an actor that can `CallAnApi`, or `apiRequest` from a project task. A mention in a comment is not flagged.

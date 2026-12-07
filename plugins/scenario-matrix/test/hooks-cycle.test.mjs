@@ -29,10 +29,10 @@ scenarios:
     behaviour: probe row
 `;
 
-function cycleLib(t) {
+function cycleLib(t, adapters = 'none') {
   const dest = mkdtempSync(join(tmpdir(), 'scn-hooks-cycle-'));
   t.after(() => rmSync(dest, { recursive: true, force: true }));
-  const { repo, libDir } = assemble(dest, { adapters: 'none' });
+  const { repo, libDir } = assemble(dest, { adapters });
   writeFileSync(join(libDir, 'hooks.mjs'), HOOKS);
   const matrices = join(dest, 'matrices');
   mkdirSync(matrices);
@@ -65,4 +65,21 @@ test('a hooks.mjs that builds its cast at top level loads from a script entry', 
   const r = spawnSync(process.execPath, [join(libDir, 'probe.mjs')], { encoding: 'utf8', timeout: 30000 });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), 'admin');
+});
+
+test('a cast that gives CallAnApi from http.mjs loads from a script entry and from the hash CLI', (t) => {
+  const { libDir, cli } = cycleLib(t, ['http']);
+  writeFileSync(join(libDir, 'hooks.mjs'), [
+    "import { Cast } from './screenplay.mjs';",
+    "import { CallAnApi } from './http.mjs';",
+    "export const cast = Cast.of({ api: (actor, { reg, scope }) => actor.whoCan(CallAnApi.at(reg, { scope })) });",
+    '',
+  ].join('\n'));
+  writeFileSync(join(libDir, 'probe.mjs'), "import './index.mjs';\nconsole.log((await import('./hooks.mjs')).cast.names().join());\n");
+  const entry = spawnSync(process.execPath, [join(libDir, 'probe.mjs')], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(entry.status, 0, entry.stderr);
+  assert.equal(entry.stdout.trim(), 'api');
+  const hash = cli('hash.mjs', ['probe', 'A-01']);
+  assert.equal(hash.status, 0, hash.stderr);
+  assert.match(hash.stdout.trim(), /^[0-9a-f]{12}$/);
 });

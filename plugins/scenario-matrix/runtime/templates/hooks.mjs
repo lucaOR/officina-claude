@@ -42,11 +42,12 @@
 // validate runs after loading. Absent: only the adapters' accessors and checks apply.
 // export function registry(raw, opts) { return {}; }
 
-// resolveHost(alias, { tenant, reg, use }) -> string
+// resolveHost(alias, { scope, reg, use }) -> string
 // Called wherever an alias is resolved: by login.mjs (browser adapter) and http.mjs (http adapter);
-// use is 'marker', 'navigate' or 'http'.
+// use is 'marker', 'navigate' or 'http'. The http adapter passes `scope`; the adapters not yet
+// converted still pass `tenant` in its place.
 // Absent: reg.host(alias), with https:// added for 'navigate' when the value has no scheme.
-// export function resolveHost(alias, { tenant, reg, use }) { return alias; }
+// export function resolveHost(alias, { scope, reg, use }) { return alias; }
 
 // requirementGate(row, reg, ctx) -> string | null
 // Called by the scenario wrapper (scenario.mjs) before a row that declares `requires`; a string skips
@@ -71,10 +72,10 @@
 // Absent: the context is used as created.
 // export const browser = { async prepareContext(browserContext) {} };
 
-// http.extendClient(client, { reg, tenant, opts }) -> void
+// http.extendClient(client, { reg, scope, opts }) -> void
 // Called by http.mjs on every client it builds, to add project members; opts are the options the client
 // was built with. Absent: the client is left as built.
-// export const http = { extendClient(client, { reg, tenant, opts }) {} };
+// export const http = { extendClient(client, { reg, scope, opts }) {} };
 
 // reset.baseline({ reg }) -> Promise<void>
 // Called by reset.mjs, and by the default warmUp, to put the project's data in its known state.

@@ -61,8 +61,6 @@ The core models a scenario as actors performing activities, following the names 
 
 `ReadLogs.using(reg)` is the ability to read log sources, and every actor holds the attempt's one instance. `LogLines.of(source, opts)` is a question that answers the lines the source's driver reads, filtered by `opts.grep` when it is given, and `NoLogLine.in(source, pattern, opts)` is an interaction that throws a `Ko` when a line matches. Both reach the same `logSource.<kind>` drivers the adapters contribute.
 
-`scnFetch(url, { method, body, headers, servername })` is a request helper over Node's own `http` and `https` modules. It does not follow redirects, because a lever that silently followed one would be judging a page it never asked for. It accepts any certificate, honours a `Host` header and a TLS `servername`, and resolves to `{ ok, status, text(), json() }`. A transport failure rejects with a `Blocked`.
-
 ### Faults and concurrency (`fault.mjs`)
 
 `race(n, fn)` runs `fn(0)` to `fn(n - 1)` at the same time and resolves to a list of `{ ok: true, value }` or `{ ok: false, error }`, in index order. It never rejects.
@@ -108,13 +106,13 @@ On every KO or BLOCKED attempt, the scenario wrapper also writes a slice of each
 
 `registry(raw, opts) -> { accessors?(reg): object, validate?(): void }` is called by `registry.mjs` while a matrix loads. The accessors it returns are added to the registry object, and `validate` runs once loading is done. Absent, only the core and adapter accessors exist.
 
-`resolveHost(alias, { tenant, reg, use }) -> string` turns a host alias into the host or URL a caller needs. It is called by every module that resolves an alias, and `use` says what the caller will do with the value:
+`resolveHost(alias, { scope, reg, use }) -> string` turns a host alias into the host or URL a caller needs. It is called by every module that resolves an alias, and `use` says what the caller will do with the value:
 
 - `'marker'`: the value is substituted into a marker pattern, as a host name.
 - `'navigate'`: the value is opened as a page, so it must be a URL.
 - `'http'`: the value is the target of a request client, as a host name or base URL.
 
-Absent, the default returns `reg.host(alias)`, with `https://` added for `'navigate'` when the value carries no scheme. `tenant` is read from the option named by `tenantKey` in `scenarios.config.json`, and is `null` when no such key is set.
+Absent, the default returns `reg.host(alias)`, with `https://` added for `'navigate'` when the value carries no scheme. The http adapter passes the opaque `scope` its client was built with, which is `null` when the cast gave none. The adapters not yet converted still pass `{ tenant }`, read from the option named by `tenantKey` in `scenarios.config.json`, and `null` when no such key is set.
 
 `requirementGate(row, reg, ctx) -> string | null` is called by the scenario wrapper before a row that declares `requires`. A string skips the row with that reason, and `null` lets it run. A row with no `requires` never reaches the hook. When a row declares `requires` and the project defines no gate, the row is BLOCKED rather than run unchecked, because nothing could have checked it.
 
@@ -129,7 +127,7 @@ Absent, the default returns `reg.host(alias)`, with `https://` added for `'navig
 
 ### Clients
 
-`http.extendClient(client, { reg, tenant, opts }) -> void` is called on every request client the harness builds, so a project can add its own members to it. `opts` are the options the client was built with. Absent, the client is left as built.
+`http.extendClient(client, { reg, scope, opts }) -> void` is called on every request client the harness builds, so a project can add its own members to it. `opts` are the options the client was built with. Absent, the client is left as built.
 
 ### Reset
 

@@ -4,9 +4,9 @@
 //
 // A stub is any server that answers a control plane under `/__scn/`: `GET` and `DELETE`
 // `/__scn/requests` for its journal, `POST` and `DELETE` `/__scn/fail` for its faults. Every call
-// goes through core's `scnFetch`, so the adapter needs no other adapter.
+// goes through the http adapter's `scnFetch`, so the adapter requires http.
 import { Blocked } from './errors.mjs';
-import { scnFetch } from './observe.mjs';
+import { scnFetch } from './http.mjs';
 
 export const name = 'stub';
 

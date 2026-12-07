@@ -62,6 +62,17 @@ test('the adapter contributes an httpClient function and a csrf cookie path', ()
   assert.equal(sanctumAdapter.CSRF_COOKIE_PATH, '/sanctum/csrf-cookie');
 });
 
+test('the sanctum client extension receives the scope', (t) => {
+  let got;
+  t.after(__setForTest({
+    adapters: { sanctum: { ...sanctumAdapter, httpClient: (client, ctx) => { got = ctx; sanctumAdapter.httpClient(client, ctx); } } },
+    hooks: {}, providers: {}, config: {},
+  }));
+  const r = reg();
+  apiClient(r, { scope: 'acme', transport: fakeTransport().agents });
+  assert.deepEqual(got, { reg: r, scope: 'acme' });
+});
+
 test('csrf() lands both cookies in the jar and the next call replays them', async (t) => {
   withSanctum(t);
   const tr = fakeTransport([CSRF_OK, { status: 200, body: '[]' }]);

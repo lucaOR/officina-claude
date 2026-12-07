@@ -7,7 +7,7 @@
 //   established by driving the real UI. It is unusable for a row that never opens a browser at
 //   all: there is no context to take a jar from.
 //
-//   observe.mjs's scnFetch() is browser-free but keeps NO jar and discards the response headers.
+//   This module's scnFetch() is browser-free but keeps NO jar and discards the response headers.
 //   Both things a headless login leg has to read live in those discarded headers: Set-Cookie (the
 //   session an OAuth `state` is stored against) and Location (the redirect carrying the
 //   authorization code).
@@ -33,7 +33,8 @@
 import http from 'node:http';
 import https from 'node:https';
 import { Blocked, Inconclusive } from './errors.mjs';
-import { hook, contributions, tenantOf } from './ext.mjs';
+import { hook, contributions } from './ext.mjs';
+import { Ability, Interaction, Question } from './screenplay.mjs';
 
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']);
 
@@ -198,16 +199,16 @@ const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 // reg:  the loaded registry. Only `host(alias)` and, for viaStub, `raw.stubs` and `stubInternal` are read.
 // opts: `transport` replaces the node agents (tests). Every other key is for the project: the
-//       tenant is read from it under the configured `tenantKey` and handed to `resolveHost` and to
-//       `http.extendClient`, which also receives `opts` itself, so a member the project adds can
+//       `scope` is an opaque value the project's `scope` hook chose, handed to `resolveHost`, to
+//       the `httpClient` contributions and to `http.extendClient`, which also receives `opts` itself, so a member the project adds can
 //       honour the same transport.
 //
-// Returns { tenant, jar, token, setToken, hostOf, addRequestHeaders, request, viaStub }, plus
+// Returns { scope, jar, token, setToken, hostOf, addRequestHeaders, request, viaStub }, plus
 // whatever the installed adapters' `httpClient` contributions and the project's `http.extendClient`
 // hook add.
 export function apiClient(reg, opts = {}) {
   const { transport } = opts;
-  const tenant = tenantOf(opts);
+  const scope = opts.scope ?? null;
   const jar = new CookieJar();
   const headerFns = [];
   let bearer = null;
@@ -217,13 +218,13 @@ export function apiClient(reg, opts = {}) {
   // An alias resolved to its base URL and the host the jar keys on. A resolved value with a scheme
   // (`http://localhost:8000`) is the base URL as given, and a bare host gets `https://`.
   const resolve = (kind) => {
-    const resolved = String(hook('resolveHost', defaultResolveHost)(kind, { tenant, reg, use: 'http' }));
+    const resolved = String(hook('resolveHost', defaultResolveHost)(kind, { scope, reg, use: 'http' }));
     const base = HAS_SCHEME.test(resolved) ? resolved.replace(/\/+$/, '') : `https://${resolved}`;
     return { base, host: new URL(base).host };
   };
 
   const client = {
-    tenant,
+    scope,
     jar,
     get token() { return bearer; },
 
@@ -328,8 +329,8 @@ export function apiClient(reg, opts = {}) {
     },
   };
 
-  for (const { fn } of contributions('httpClient')) fn(client, { reg, tenant });
-  hook('http.extendClient', () => {})(client, { reg, tenant, opts });
+  for (const { fn } of contributions('httpClient')) fn(client, { reg, scope });
+  hook('http.extendClient', () => {})(client, { reg, scope, opts });
 
   return client;
 }
@@ -345,3 +346,121 @@ export function redirectTarget(res, { base = null } = {}) {
   }
   return base ? new URL(location, base) : new URL(location);
 }
+
+// A TRANSPORT failure is Blocked on both schemes. node:http and node:https do
+// not reject on an HTTP status — a 500 resolves normally and the caller judges
+// it — so a rejection here can only mean the socket never carried a request:
+// the target is not running, its port is not published, or its certificate
+// could not be negotiated. That is the environment, and it used to reach KO.
+const asTransportFailure = (method, url, err) => new Blocked(
+  `${method} ${url} did not connect: ${err?.message ?? String(err)}`, { cause: err },
+);
+
+// Route every control-plane call through this helper instead of a bare fetch()
+// so https:// targets get rejectUnauthorized: false -- scoped to exactly this
+// one request, not a process-wide NODE_TLS_REJECT_UNAUTHORIZED override. The
+// built-in fetch() cannot verify a self-signed certificate and fails with a
+// bare "fetch failed".
+//
+// `headers` and `servername` exist for a target selected by the REQUEST rather
+// than by DNS: connecting to a published address while overriding what the
+// request claims to be talking to, as curl's --connect-to does, which moves
+// BOTH the Host header and the TLS SNI name. They are kept separate because
+// they are separately load-bearing: a server routes on the Host header, and one
+// that virtual-hosts on SNI needs the other.
+//
+// `text()` exists for callers that judge an HTML page, not JSON. The body is
+// read once and both views are served from that single string, so text() does
+// not spend json(). Both schemes go through node's http modules rather than the
+// built-in fetch(), because undici drops a `Host` header SILENTLY, which would
+// leave a lever's most important option ignored on one scheme.
+//
+// node:http does NOT follow redirects, where fetch() did: a lever that
+// silently followed a redirect would be judging a page it never asked for.
+export function scnFetch(url, { method = 'GET', body, headers, servername } = {}) {
+  const secure = url.startsWith('https:');
+  return new Promise((resolve, reject) => {
+    const options = { method };
+    if (secure) options.rejectUnauthorized = false;
+    if (headers) options.headers = headers;
+    if (secure && servername) options.servername = servername;
+    const req = (secure ? https : http).request(url, options, (res) => {
+      let chunks = '';
+      res.on('data', (d) => (chunks += d));
+      res.on('end', () => resolve({
+        ok: res.statusCode >= 200 && res.statusCode < 300,
+        status: res.statusCode,
+        text: async () => chunks,
+        json: async () => JSON.parse(chunks || 'null'),
+      }));
+    });
+    req.on('error', err => reject(asTransportFailure(method, url, err)));
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
+// --- the Screenplay surface --------------------------------------------------
+
+// The ability to call an API through the http client. A cast gives it to a persona, with the
+// scope the project's `scope` hook chose for that persona.
+export class CallAnApi extends Ability {
+  static adapter = 'http';
+
+  static at(reg, { scope = null, transport } = {}) { return new CallAnApi(reg, { scope, transport }); }
+
+  #reg;
+  #opts;
+  #client = null;
+  #last = null;
+
+  constructor(reg, { scope = null, transport } = {}) {
+    super();
+    this.#reg = reg;
+    this.#opts = { scope, transport };
+  }
+
+  // Built on first use, once, so a persona that never calls an API builds nothing.
+  client() {
+    this.#client ??= apiClient(this.#reg, this.#opts);
+    return this.#client;
+  }
+
+  store(response) {
+    this.#last = response;
+    return response;
+  }
+
+  lastResponse() {
+    if (!this.#last) throw new Inconclusive('no request has been sent yet: Send a request before asking about LastResponse');
+    return this.#last;
+  }
+}
+
+const requestOf = method => ({ to: (alias, path, opts = {}) => ({ method, alias, path, opts }) });
+export const GetRequest = requestOf('GET');
+export const PostRequest = requestOf('POST');
+export const PutRequest = requestOf('PUT');
+export const PatchRequest = requestOf('PATCH');
+export const DeleteRequest = requestOf('DELETE');
+
+export const Send = {
+  a: ({ method, alias, path, opts }) => Interaction.where(`send ${method} ${path} to ${alias}`, async (actor) => {
+    const api = CallAnApi.as(actor);
+    api.store(await api.client().request(alias, path, { ...opts, method }));
+  }),
+  viaStub: (name, url, opts) => Interaction.where(`send to ${url} via the ${name} stub`, async (actor) => {
+    const api = CallAnApi.as(actor);
+    api.store(await api.client().viaStub(name, url, opts));
+  }),
+};
+
+export const LastResponse = {
+  status: () => Question.about('the status of the last response', actor => CallAnApi.as(actor).lastResponse().status),
+  body: () => Question.about('the body of the last response', actor => CallAnApi.as(actor).lastResponse().body),
+  json: () => Question.about('the JSON of the last response', actor => CallAnApi.as(actor).lastResponse().json()),
+  header: name => Question.about(`the ${name} header of the last response`, (actor) => {
+    const headers = CallAnApi.as(actor).lastResponse().headers ?? {};
+    return headers[String(name).toLowerCase()];
+  }),
+};

@@ -1,5 +1,5 @@
 // Backend observation: log slices, mail, stub request journals. Core keeps what
-// names no technology: the HTTP helper, the slice mark, the source lookup, the
+// names no technology: the slice mark, the source lookup, the
 // grep filtering and the negative assert. Reading a source is a driver, one per
 // source kind (`logSource.<kind>`), and mail and stubs are drivers of their
 // own, all contributed by adapters. A driver `logSource.<kind>` is an object:
@@ -9,8 +9,6 @@
 //
 // `src` is what the registry returns for the service, plus `service`, on both
 // objects passed to read() and capture(). `opts` reach the driver untouched.
-import http from 'node:http';
-import https from 'node:https';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { driver } from './ext.mjs';
@@ -106,56 +104,3 @@ export const mail = async (reg, filter = {}, opts = {}) => driver('mail')(reg, f
 export const mailCount = async (reg, opts = {}) => driver('mailCount')(reg, opts);
 export const mailMessage = async (reg, id, opts = {}) => driver('mailMessage')(reg, id, opts);
 export const stub = (reg, name) => driver('stub')(reg, name);
-
-// A TRANSPORT failure is Blocked on both schemes. node:http and node:https do
-// not reject on an HTTP status — a 500 resolves normally and the caller judges
-// it — so a rejection here can only mean the socket never carried a request:
-// the target is not running, its port is not published, or its certificate
-// could not be negotiated. That is the environment, and it used to reach KO.
-const asTransportFailure = (method, url, err) => new Blocked(
-  `${method} ${url} did not connect: ${err?.message ?? String(err)}`, { cause: err },
-);
-
-// Route every control-plane call through this helper instead of a bare fetch()
-// so https:// targets get rejectUnauthorized: false -- scoped to exactly this
-// one request, not a process-wide NODE_TLS_REJECT_UNAUTHORIZED override. The
-// built-in fetch() cannot verify a self-signed certificate and fails with a
-// bare "fetch failed".
-//
-// `headers` and `servername` exist for a target selected by the REQUEST rather
-// than by DNS: connecting to a published address while overriding what the
-// request claims to be talking to, as curl's --connect-to does, which moves
-// BOTH the Host header and the TLS SNI name. They are kept separate because
-// they are separately load-bearing: a server routes on the Host header, and one
-// that virtual-hosts on SNI needs the other.
-//
-// `text()` exists for callers that judge an HTML page, not JSON. The body is
-// read once and both views are served from that single string, so text() does
-// not spend json(). Both schemes go through node's http modules rather than the
-// built-in fetch(), because undici drops a `Host` header SILENTLY, which would
-// leave a lever's most important option ignored on one scheme.
-//
-// node:http does NOT follow redirects, where fetch() did: a lever that
-// silently followed a redirect would be judging a page it never asked for.
-export function scnFetch(url, { method = 'GET', body, headers, servername } = {}) {
-  const secure = url.startsWith('https:');
-  return new Promise((resolve, reject) => {
-    const options = { method };
-    if (secure) options.rejectUnauthorized = false;
-    if (headers) options.headers = headers;
-    if (secure && servername) options.servername = servername;
-    const req = (secure ? https : http).request(url, options, (res) => {
-      let chunks = '';
-      res.on('data', (d) => (chunks += d));
-      res.on('end', () => resolve({
-        ok: res.statusCode >= 200 && res.statusCode < 300,
-        status: res.statusCode,
-        text: async () => chunks,
-        json: async () => JSON.parse(chunks || 'null'),
-      }));
-    });
-    req.on('error', err => reject(asTransportFailure(method, url, err)));
-    if (body !== undefined) req.write(body);
-    req.end();
-  });
-}

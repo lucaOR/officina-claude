@@ -1,20 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import { existsSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { logs, noLog, captureLogs, mail, mailCount, mailMessage, stub, scnFetch, markLogSlice, ReadLogs, LogLines, NoLogLine } from '../observe.mjs';
+import { logs, noLog, captureLogs, mail, mailCount, mailMessage, stub, markLogSlice, ReadLogs, LogLines, NoLogLine } from '../observe.mjs';
 import { Actor } from '../screenplay.mjs';
 import { __setForTest } from '../ext.mjs';
 import { Ko, Blocked } from '../errors.mjs';
-
-function listen(server) {
-  return new Promise((resolve, reject) => {
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => resolve(server));
-  });
-}
 
 // A fake adapter that provides one log source kind.
 function withFake(t, { read, capture }) {
@@ -170,82 +162,6 @@ test('captureLogs writes nothing when the registry cannot list its sources', asy
     assert.equal(existsSync(join(dir, 'logs')), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-// --- scnFetch ---------------------------------------------------------------
-
-async function closedPort() {
-  const server = await listen(http.createServer(() => {}));
-  const port = server.address().port;
-  await new Promise(resolve => server.close(resolve));
-  return port;
-}
-
-test('scnFetch reports a refused plain-http connection as Blocked, not as a product KO', async () => {
-  const port = await closedPort();
-  await assert.rejects(
-    () => scnFetch(`http://127.0.0.1:${port}/__scn/requests`),
-    err => err instanceof Blocked && /did not connect/.test(err.message),
-  );
-});
-
-test('scnFetch reports a refused https connection as Blocked too', async () => {
-  const port = await closedPort();
-  await assert.rejects(
-    () => scnFetch(`https://127.0.0.1:${port}/v1.0/thing`),
-    err => err instanceof Blocked && /did not connect/.test(err.message),
-  );
-});
-
-test('scnFetch sends caller headers, so a Host override selects the target over plain http', async () => {
-  let seen = null;
-  const server = await listen(http.createServer((req, res) => {
-    seen = req.headers.host;
-    res.writeHead(200, { 'content-type': 'text/plain' });
-    res.end('ok');
-  }));
-  const port = server.address().port;
-  try {
-    await scnFetch(`http://127.0.0.1:${port}/login`, { headers: { Host: 'app.example.test' } });
-    assert.equal(seen, 'app.example.test');
-  } finally {
-    server.close();
-  }
-});
-
-test('scnFetch exposes text(), and text() does not spend json()', async () => {
-  const server = await listen(http.createServer((req, res) => {
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end('{"tenant":"one"}');
-  }));
-  const port = server.address().port;
-  try {
-    const res = await scnFetch(`http://127.0.0.1:${port}/x`);
-    assert.equal(await res.text(), '{"tenant":"one"}');
-    assert.deepEqual(await res.json(), { tenant: 'one' });
-    assert.equal(res.status, 200);
-    assert.equal(res.ok, true);
-  } finally {
-    server.close();
-  }
-});
-
-test('scnFetch sends the method and body, and reports a non-2xx status without rejecting', async () => {
-  let seen = null;
-  const server = await listen(http.createServer((req, res) => {
-    let b = '';
-    req.on('data', d => { b += d; });
-    req.on('end', () => { seen = { method: req.method, b }; res.writeHead(500); res.end(); });
-  }));
-  const port = server.address().port;
-  try {
-    const res = await scnFetch(`http://127.0.0.1:${port}/x`, { method: 'POST', body: 'payload' });
-    assert.deepEqual(seen, { method: 'POST', b: 'payload' });
-    assert.equal(res.ok, false);
-    assert.equal(res.status, 500);
-  } finally {
-    server.close();
   }
 });
 
