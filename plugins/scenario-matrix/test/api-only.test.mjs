@@ -80,7 +80,7 @@ const matrixText = (port, ids) => [
 // matrix and compiled scripts for `rows` ([[id, behaviour]]).
 async function apiOnlyProject(port, rows) {
   const repo = tempDir('scn-api-only-');
-  const setup = verb => node([SETUP, verb, repo, '--adapters', 'http']);
+  const setup = verb => node([SETUP, verb, repo, '--adapters', 'http', '--no-stack']);
   for (const verb of ['plan', 'apply']) {
     const r = await setup(verb);
     assert.equal(r.status, 0, `${verb}: ${r.stderr}${r.stdout}`);
@@ -89,9 +89,7 @@ async function apiOnlyProject(port, rows) {
   symlinkSync(join(PLUGIN, 'node_modules'), join(repo, 'node_modules'), 'junction');
   const lib = join(repo, '.claude', 'scenarios', '_lib');
   for (const f of ['hooks.mjs', 'sign-in.mjs', 'project-exports.mjs']) cpSync(join(FIXTURES, f), join(lib, f));
-  // The API is already running, so the project's stack scripts, which setup seeds as refusing
-  // placeholders, have nothing to start, stop or restore.
-  for (const f of ['up.sh', 'down.sh', 'baseline.sh']) writeFileSync(join(repo, '.claude', 'scenarios', '_infra', f), '#!/usr/bin/env bash\nexit 0\n');
+  // The API is already running, so setup ran with --no-stack and leaves the lifecycle null.
   const regen = await setup('regen');
   assert.equal(regen.status, 0, `regen: ${regen.stderr}${regen.stdout}`);
 

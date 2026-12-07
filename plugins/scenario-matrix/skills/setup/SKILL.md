@@ -26,6 +26,21 @@ Run every command as `node ${CLAUDE_SKILL_DIR}/scripts/setup.mjs <subcommand> <r
 
 - No argument: run steps 1 to 6 below.
 - `--upgrade`: run `upgrade`, and handle exit 5. `upgrade` runs the offline `verify` itself and prints its table, so step 6 is only needed for `--live`. When the newer plugin needs an npm dependency that `package.json` lacks, `upgrade` adds it (it never changes or removes a pin), names it in its output, and reruns `install` before the verify; tell the user which dependencies were added.
+
+  An upgrade from 0.2.x to 0.3.0 also needs the migration below, because a leftover name is not always refused. Every compiled script must be recompiled as well, since the row hash now covers `actor`, so each 0.2.x script reads STALE. Rename each old name to its new home:
+
+  | 0.2.x | 0.3.0 |
+  |---|---|
+  | `env_registry.login` | `env_registry.flows` (the browser adapter's check refuses the old key) |
+  | `env_registry.markers` | `env_registry.screens` (the browser adapter's check refuses the old key) |
+  | `hooks.mjs` export `login.ops` | `browser.flowOps` |
+  | `hooks.mjs` export `login.transformRecipe` | `browser.transformFlow` |
+  | top-level `dbPrefix` in `scenarios.config.json` | `dbPrefix` in the database adapter's block under `adapters` (the config loader refuses the old key) |
+  | `tenantKey` and `check.noIdentityRecipes` in the config | removed (the config loader refuses them) |
+  | a hook that reads `tenant` (`resolveHost`, `http.extendClient` and the like) | read `scope`, the value the project's `scope` hook returns |
+  | a row's `login:` op | a cast entry and a sign-in task the script performs in `arrange`, for a browser flow `Flow.called` (the browser adapter's check refuses the op) |
+
+  A hook exported under an old group name is not read any more and nothing refuses it, so check each hook export against the table. Then write the project's cast and tasks, as "Adopt" step 4 says.
 - `--add <adapter>`: run `add <repo> <adapter>`, handle exit 5, then step 6.
 
 `upgrade` and `add` need an existing `.plugin-manifest.json`. If they fail for lack of one, tell the user to run `/scenario-matrix:setup` with no argument first.
@@ -51,6 +66,10 @@ Then ask the user to confirm or edit the table. Write nothing, and run no `apply
 Run `plan <repo> --adapters a,b` and read it. Then run `apply <repo> --adapters a,b`.
 
 The plan tells you what `apply` writes. Fresh mode copies the core and the chosen adapters, and generates `adapters.mjs`, `index.mjs` and `harness-api.md`. It seeds `hooks.mjs`, `project-exports.mjs`, `project-api.md`, the config and the docs from templates, and never overwrites one that already exists. Then fill the seeded `hooks.mjs` from the inventory: uncomment the hooks the project needs, and leave a comment wherever the inventory found nothing, as the template shows.
+
+Fresh mode also needs the project's cast and sign-in task, because `check` refuses every row that names an `actor` while no cast exists. Export `cast = Cast.of({ name: prepare })` from `hooks.mjs`, write the sign-in task in a file under `_lib/` and export it through `project-exports.mjs`, as "Adopt" step 4 describes. A project whose rows only observe can write rows without an `actor` instead.
+
+When the project does not start the system under test, because it tests a server that is already running or a staging one, run `plan` and `apply` with `--no-stack`. Setup then writes no `_infra/up.sh`, `down.sh` or `baseline.sh`, and `lifecycle.up`, `lifecycle.down` and `reset.baseline` stay null, so nothing refuses to start a stack. Say so to the user. Without the flag, those three placeholders are wired and refuse to run until the project edits them.
 
 ### Adopt
 

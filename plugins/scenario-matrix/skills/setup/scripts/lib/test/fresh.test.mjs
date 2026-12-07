@@ -145,6 +145,16 @@ test('fresh setup wires the lifecycle to the placeholder infra scripts, and up.s
   assert.match(baseline.stderr, /baseline\.sh is a placeholder/);
 });
 
+test('fresh setup with stack: false writes no infra placeholder and leaves the lifecycle null', () => {
+  const repo = freshRepo();
+  apply(repo, plan(repo, { adapters: PROPOSED, mode: 'fresh', stack: false }));
+  assert.equal(existsSync(infraOf(repo)), false);
+  const config = JSON.parse(readFileSync(join(libOf(repo), 'scenarios.config.json'), 'utf8'));
+  assert.equal(config.lifecycle.up, null);
+  assert.equal(config.lifecycle.down, null);
+  assert.equal(config.reset.baseline, null);
+});
+
 test('a fresh plan leaves the adopt fields empty and merges system packages per distro', () => {
   const repo = freshRepo();
   const p = plan(repo, { adapters: [...PROPOSED, 'browser'], mode: 'fresh' });

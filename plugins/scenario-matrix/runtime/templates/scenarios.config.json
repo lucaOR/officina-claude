@@ -13,6 +13,6 @@
   },
   "reset": { "baseline": null },
   "selftest": { "defaultEpic": null },
-  "check": { "artifactKinds": ["seed"], "forbiddenArtifactPaths": [], "reaches": [] },
+  "check": { "artifactKinds": [], "forbiddenArtifactPaths": [], "reaches": [] },
   "adapters": {}
 }

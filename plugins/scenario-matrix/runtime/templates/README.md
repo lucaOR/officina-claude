@@ -35,7 +35,7 @@ The scenarios run against a dedicated environment that is reset to a known basel
 
    The plugin's setup prints the system packages an adapter needs. Installing them is your call, and setup never does it.
 
-2. Write the bring-up. `_infra/up.sh` is a placeholder that refuses to run until you edit it: it must start the environment and wait until it is ready on a real signal, never a fixed sleep. Then fill in `_infra/down.sh`, and `_infra/baseline.sh`, whose placeholder also refuses, so every row is BLOCKED until it restores the data.
+2. Write the bring-up. If the project does not start the environment itself (it tests a server that is already running), setup was run with `--no-stack`: there are no `_infra` scripts, `lifecycle.up`, `lifecycle.down` and `reset.baseline` in `scenarios.config.json` are null, and this step needs nothing. Otherwise `_infra/up.sh` is a placeholder that refuses to run until you edit it: it must start the environment and wait until it is ready on a real signal, never a fixed sleep. Then fill in `_infra/down.sh`, and `_infra/baseline.sh`, whose placeholder also refuses, so every row is BLOCKED until it restores the data.
 
 3. Check the install. From `.claude/scenarios`, `npm test` in `_lib` must pass, and for each matrix:
 

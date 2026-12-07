@@ -69,7 +69,10 @@ export function installNeeds(chosen) {
 // relative to the repo, and `from` is a file inside the plugin. `owner` says who owns the file once
 // written: 'plugin' files are recorded in the manifest, 'project' files are seeded once and never
 // overwritten. `kind` is 'copy' unless apply merges the content ('config', 'package').
-export function plan(repo, { adapters, mode, pluginRoot = PLUGIN_ROOT }) {
+// `stack: false` is for a project that does not start the system under test (a staging server, a dev
+// server that is already running): it writes no up, down or baseline placeholder, so the config's
+// lifecycle.up, lifecycle.down and reset.baseline keep their null defaults and nothing refuses.
+export function plan(repo, { adapters, mode, stack = true, pluginRoot = PLUGIN_ROOT }) {
   if (mode !== 'fresh') throw new Error(`mode ${mode} is not supported yet: only fresh is`);
   const catalog = loadCatalog(pluginRoot);
   const chosen = resolveAdapters(catalog, adapters);
@@ -91,7 +94,7 @@ export function plan(repo, { adapters, mode, pluginRoot = PLUGIN_ROOT }) {
   const projectPackage = exists(lib('package.json')) ? JSON.parse(readFileSync(join(repo, lib('package.json')), 'utf8')) : {};
   const npmAdd = missingNpm(catalog, chosen, projectPackage);
 
-  const infra = INFRA_SCRIPTS.filter(f => !exists(join(INFRA_DIR, f))).map(f => ({ path: join(INFRA_DIR, f), from: join(templates, 'infra', f) }));
+  const infra = (stack ? INFRA_SCRIPTS : []).filter(f => !exists(join(INFRA_DIR, f))).map(f => ({ path: join(INFRA_DIR, f), from: join(templates, 'infra', f) }));
   return {
     mode,
     adapters: chosen.map(a => a.name),
