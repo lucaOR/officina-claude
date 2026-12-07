@@ -4,18 +4,18 @@
 // and multi-statement code work.
 //
 // Three things in here are project specifics and come from hooks instead of from this file:
-//   laravel.preamble({ service, tenant, reg }) -> string           PHP run before every tinker body
-//   laravel.writeTargets({ service, args, tenant, reg }) -> Promise<string[]>
+//   laravel.preamble({ service, scope, reg }) -> string            PHP run before every tinker body
+//   laravel.writeTargets({ service, args, scope, reg }) -> Promise<string[]>
 //                                                                   the databases an artisan command writes to
-//   laravel.worker(service, { tenant, reg }) -> { pattern, processRegex, start(log) }
+//   laravel.worker(service, { scope, reg }) -> { pattern, processRegex, start(log) }
 //                                                                   the queue worker's process and start command
-// The tenant is passed through, never interpreted.
+// The scope is the opaque value of the project's `scope` hook, passed through, never read.
 import { spawnSync } from 'node:child_process';
 import { dockerRun } from './docker.mjs';
 import { Blocked } from './errors.mjs';
 import { adapterConfig, fill } from './config.mjs';
 import { dbPrefix } from './db.mjs';
-import { hook, tenantOf } from './ext.mjs';
+import { hook } from './ext.mjs';
 import { armRecovery, defaultReraiseSignal } from './adapter-docker.mjs';
 import { timed } from './timing.mjs';
 
@@ -107,16 +107,16 @@ foreach (app('db')->getConnections() as $__scnExisting) {
 
 // The project's PHP, run after the guard is armed and before the body. A project uses it to put
 // the process in the state a real entry point would have set up, for example selecting a
-// tenant's connection or seeding a context value the queue payload reads. `opts` are the
+// scope's connection or seeding a context value the queue payload reads. `opts` are the
 // options of the tinker call (or of the lever that called tinker) other than the `run` seam, so a
 // project option such as a host to select a connection by reaches the hook unchanged.
-function preambleFor({ service, tenant, reg, opts }) {
-  const text = String(hook('laravel.preamble', () => '')({ service, tenant, reg, opts }) ?? '');
+function preambleFor({ service, scope, reg, opts }) {
+  const text = String(hook('laravel.preamble', () => '')({ service, scope, reg, opts }) ?? '');
   return text === '' || text.endsWith('\n') ? text : `${text}\n`;
 }
 
-export function tinkerScript(body, { service, tenant, reg, opts = {} } = {}) {
-  return `<?php\n${guardPreamble()}${preambleFor({ service, tenant, reg, opts })}${body}\n`;
+export function tinkerScript(body, { service, scope, reg, opts = {} } = {}) {
+  return `<?php\n${guardPreamble()}${preambleFor({ service, scope, reg, opts })}${body}\n`;
 }
 
 // --- artisan write-target guard ---------------------------------------------------
@@ -176,13 +176,12 @@ function assertTargetsNamed(service, args, targets) {
 // PHP script in the service the same way the default probe does (through tinker, behind the
 // connection guard and the preamble). A project that has to ask the container which databases a
 // command binds uses it rather than reaching for docker itself.
-async function resolveWriteTargets(reg, service, args, tenant, probe, probeOpts) {
+async function resolveWriteTargets(reg, service, args, scope, probe, probeOpts) {
   const named = hook('laravel.writeTargets', null);
-  if (named === null) {
-    return parseWriteTargets(await probe(reg, service, defaultTargetsScript(), probeOpts));
-  }
-  const runProbe = script => probe(reg, service, script, probeOpts);
-  const targets = await named({ service, args, tenant, reg, opts: probeOpts, probe: runProbe });
+  // The probe is a tinker call of its own, so it carries the scope the preamble hook receives.
+  const runProbe = script => probe(reg, service, script, scope === null ? probeOpts : { ...probeOpts, scope });
+  if (named === null) return parseWriteTargets(await runProbe(defaultTargetsScript()));
+  const targets = await named({ service, args, scope, reg, opts: probeOpts, probe: runProbe });
   if (!Array.isArray(targets) || !targets.every(t => typeof t === 'string')) {
     throw new Blocked(`refusing artisan on ${service}: laravel.writeTargets must return a list of database names, got ${JSON.stringify(targets)}`);
   }
@@ -208,6 +207,7 @@ async function runArtisan(reg, service, args, {
   touchesNoDatabase = false,
   probe = tinker,
   run = dockerRun,
+  scope = null,
   ...rest
 } = {}) {
   const target = reg.execTarget(service);
@@ -227,7 +227,7 @@ async function runArtisan(reg, service, args, {
     );
   }
   if (!claimOption) {
-    const targets = await resolveWriteTargets(reg, service, args, tenantOf(rest), probe, rest);
+    const targets = await resolveWriteTargets(reg, service, args, scope, probe, rest);
     assertTargetsNamed(service, args, targets);
     assertPrefixedTargets(service, targets);
   }
@@ -240,7 +240,8 @@ async function runArtisan(reg, service, args, {
 // KO. Only the guard's own refusal, recognised by the marker it writes to stderr, becomes
 // Blocked, because a refusal means nothing ran and nothing was learned.
 //
-// `run` is the testing seam; real callers pass nothing, or the tenant key's option.
+// `run` is the testing seam; real callers pass nothing. `scope` is the other option read here:
+// the opaque value handed to the hooks.
 //
 // Timed as a `tinker` span (timing.mjs).
 export function tinker(reg, service, body, opts = {}) {
@@ -248,12 +249,11 @@ export function tinker(reg, service, body, opts = {}) {
 }
 
 async function runTinker(reg, service, body, opts) {
-  const { run = dockerRun, ...callOpts } = opts;
-  const tenant = tenantOf(opts);
+  const { run = dockerRun, scope = null, ...callOpts } = opts;
   const target = reg.execTarget(service);
   const { container, workdir } = target;
   const path = `/tmp/scn-tinker-${process.pid}-${Math.trunc(process.hrtime()[1])}.php`;
-  const script = tinkerScript(body, { service, tenant, reg, opts: callOpts });
+  const script = tinkerScript(body, { service, scope, reg, opts: callOpts });
   await run(['exec', '-i', container, 'sh', '-c', `cat > ${path}`], script);
   try {
     return await run(laravelExec(
@@ -285,7 +285,7 @@ function defaultWorker() {
   };
 }
 
-const workerFor = (service, tenant, reg) => hook('laravel.worker', defaultWorker)(service, { tenant, reg });
+const workerFor = (service, scope, reg) => hook('laravel.worker', defaultWorker)(service, { scope, reg });
 
 const startWorker = (run, target, worker, log) =>
   run(laravelExec(target, worker.start(log), { detach: true, user: adapterConfig('laravel').workerUser }));
@@ -319,14 +319,14 @@ async function untilTrue(check, timeoutMs, pollMs) {
 // Gated behind SCN_ALLOW_CONTAINER_FAULT for the same reason dbFault() and stopFault() are: this
 // manipulates process lifecycle inside the perimeter, and it must never fire by accident in an
 // unattended run.
-export async function queueWorkerFault(ctx, reg, service, tenant, {
+export async function queueWorkerFault(ctx, reg, service, scope, {
   run = dockerRun,
   readyTimeoutMs = 30000,
 } = {}) {
   requireWorkerOptIn('queueWorkerFault');
   const target = reg.execTarget(service);
   const { container } = target;
-  const worker = workerFor(service, tenant, reg);
+  const worker = workerFor(service, scope, reg);
   const PATTERN = worker.pattern;
 
   const isRunning = async () => {
@@ -393,7 +393,7 @@ function defaultKillSync(container, pids) {
   spawnSync('docker', ['exec', container, 'sh', '-c', `kill -9 ${pids.join(' ')} 2>/dev/null || true`]);
 }
 
-export async function extraQueueWorker(ctx, reg, service, tenant, {
+export async function extraQueueWorker(ctx, reg, service, scope, {
   run = dockerRun,
   killSync = defaultKillSync,
   reraiseSignal = defaultReraiseSignal,
@@ -404,7 +404,7 @@ export async function extraQueueWorker(ctx, reg, service, tenant, {
   requireWorkerOptIn('extraQueueWorker');
   const target = reg.execTarget(service);
   const { container } = target;
-  const worker = workerFor(service, tenant, reg);
+  const worker = workerFor(service, scope, reg);
 
   const workerPids = async () => {
     const out = String(await run(['exec', container, 'sh', '-c',

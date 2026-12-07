@@ -11,10 +11,11 @@
   ],
   "files": ["php.mjs", "adapter-laravel.mjs"],
   "exports": {
-    "php.mjs": ["artisan", "tinker", "queueWorkerFault", "extraQueueWorker", "odsFromCsv", "workbook"]
+    "php.mjs": ["artisan", "tinker", "queueWorkerFault", "extraQueueWorker", "odsFromCsv", "workbook"],
+    "adapter-laravel.mjs": ["RunInTheApp", "Artisan", "Tinker", "StopQueueWorker", "StartExtraQueueWorker"]
   },
   "drivers": ["logSource.laravel"],
-  "rawLevers": [],
+  "rawLevers": ["artisan", "tinker", "queueWorkerFault", "extraQueueWorker"],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},
