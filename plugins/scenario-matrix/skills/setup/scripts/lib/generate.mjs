@@ -22,7 +22,10 @@ export function adaptersModule(chosen, catalog) {
   const adapters = chosen.length ? `{\n${entries}}` : '{}';
   const sorted = Object.fromEntries(Object.entries(providers).sort(([x], [y]) => x.localeCompare(y)));
   const prov = Object.keys(sorted).length ? JSON.stringify(sorted, null, 2) : '{}';
-  return `${HEADER}${imports}\nexport const ADAPTERS = ${adapters};\nexport const PROVIDERS = ${prov};\n`;
+  const levers = {};
+  for (const a of chosen) for (const n of a.rawLevers ?? []) levers[n] = a.name;
+  const raw = Object.keys(levers).length ? JSON.stringify(levers, null, 2) : '{}';
+  return `${HEADER}${imports}\nexport const ADAPTERS = ${adapters};\nexport const PROVIDERS = ${prov};\nexport const RAW_LEVERS = ${raw};\n`;
 }
 
 // project-exports.mjs may hold only `export { a, b as c } from './x.mjs';` statements.

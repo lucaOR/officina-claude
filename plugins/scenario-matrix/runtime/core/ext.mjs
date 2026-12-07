@@ -2,13 +2,14 @@
 // key. Imports are static because loadRegistry is synchronous. Hook defaults
 // live at the call sites, so core never names a technology.
 import * as projectHooks from './hooks.mjs';
-import { ADAPTERS, PROVIDERS } from './adapters.mjs';
+import { ADAPTERS, PROVIDERS, RAW_LEVERS } from './adapters.mjs';
 import { Blocked } from './errors.mjs';
 import { config, __setConfigForTest } from './config.mjs';
 
 let hooks = projectHooks;
 let installed = ADAPTERS;
 let providers = PROVIDERS;
+let levers = RAW_LEVERS;
 
 function lookup(path) {
   return String(path).split('.').reduce((node, key) => (node == null ? undefined : node[key]), hooks);
@@ -28,6 +29,11 @@ export function hookValue(path, fallback) {
 
 export function adapters() {
   return Object.entries(installed).map(([name, mod]) => ({ name, mod }));
+}
+
+// Lever name -> adapter name, for every lever an installed adapter keeps out of compiled scripts.
+export function rawLevers() {
+  return levers;
 }
 
 const WRAPPED_FN = new Set(['beforeAttempt', 'evidence', 'environment', 'httpClient']);
@@ -83,13 +89,14 @@ export function tenantOf(opts) {
 }
 
 export function __setForTest(o = {}) {
-  const prev = { hooks, installed, providers };
+  const prev = { hooks, installed, providers, levers };
   if ('hooks' in o) hooks = o.hooks;
   if ('adapters' in o) installed = o.adapters;
   if ('providers' in o) providers = o.providers;
+  if ('rawLevers' in o) levers = o.rawLevers;
   const restoreConfig = 'config' in o ? __setConfigForTest(o.config) : null;
   return () => {
-    ({ hooks, installed, providers } = prev);
+    ({ hooks, installed, providers, levers } = prev);
     restoreConfig?.();
   };
 }

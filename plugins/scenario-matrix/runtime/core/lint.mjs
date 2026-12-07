@@ -14,6 +14,10 @@
 //   - import-surface: a specifier under `_lib/` whose tail is not `index.mjs`
 //     is refused, because the lever surface index.mjs re-exports is the only
 //     sanctioned way in.
+//   - actor: a row that names an `actor` must have its script call
+//     `actorCalled('<actor>')`, so the script stays inside the row's stage.
+//   - raw-lever: a name an adapter lists in its `rawLevers` may not be imported
+//     from index.mjs by a compiled script; a task in the project's _lib calls it.
 //   - ip-literal: a raw `host:port` IP endpoint written into the script.
 //   - undeclared: a SCREAMING_SNAKE name used but never declared. An unexpected
 //     Error classifies KO, so an authoring typo would read as a PRODUCT failure.
@@ -36,7 +40,7 @@
 // Lint-clean means "no known bypass shape is present", never "this script
 // cannot reach the environment". Reviewing the script is still the guarantee.
 import { existsSync, readFileSync } from 'node:fs';
-import { contributions, hook } from './ext.mjs';
+import { contributions, hook, rawLevers } from './ext.mjs';
 import { compiledFrom } from './hash.mjs';
 import { SCRIPTS, isMain } from './paths.mjs';
 
@@ -270,6 +274,30 @@ export const CORE_RULES = [
     msg: 'import bypasses _lib/index.mjs — import the lever from index.mjs (re-export it there if missing)',
   },
   {
+    id: 'actor', owner: 'core', kind: 'source',
+    check(source, { row }) {
+      const actor = row?.actor;
+      if (!actor) return [];
+      const quoted = String(actor).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`\\bactorCalled\\(\\s*(['"])${quoted}\\1`).test(stripComments(source).code)) return [];
+      return [`row names actor "${actor}" but the script never calls actorCalled('${actor}')`];
+    },
+  },
+  {
+    id: 'raw-lever', owner: 'core', kind: 'source',
+    check(source) {
+      const levers = rawLevers();
+      const out = [];
+      for (const m of stripComments(source).code.matchAll(/^import\s*\{([^}]*)\}\s*from\s*['"][^'"]*index\.mjs['"]/gm)) {
+        for (const item of m[1].split(',')) {
+          const name = item.trim().split(/\s+as\s+/)[0];
+          if (Object.hasOwn(levers, name)) out.push(`${name} is a raw lever of the ${levers[name]} adapter: call it from a task in the project's _lib, not from a compiled script`);
+        }
+      }
+      return out;
+    },
+  },
+  {
     id: 'undeclared', owner: 'core', kind: 'source',
     check: source => undeclaredIdentifiers(source).map(name => `${name} is used but never imported or declared — would throw ReferenceError at run time, `
       + 'which the classifier reports as KO (a product failure)'),
@@ -288,7 +316,7 @@ export function allRules(ctx = {}) {
   return [...CORE_RULES, ...contributions('lint'), ...hook('lint.rules', () => [])(ctx)];
 }
 
-export function lintScript(source, { id, hash, ctx = {}, rules = allRules(ctx) } = {}) {
+export function lintScript(source, { id, hash, row = null, ctx = {}, rules = allRules(ctx) } = {}) {
   const problems = [];
   const lines = source.split('\n');
   const codeLines = stripComments(source).code.split('\n');
@@ -315,7 +343,7 @@ export function lintScript(source, { id, hash, ctx = {}, rules = allRules(ctx) }
     if (rule.kind === 'raw' || rule.kind === 'code') { run.push(rule); continue; }
     if (rule.kind !== 'source') continue; // matrix rules belong to the CLI
     flush();
-    problems.push(...rule.check(source, { id, hash, ctx }));
+    problems.push(...rule.check(source, { id, hash, ctx, row }));
   }
   flush();
   return problems;
@@ -332,7 +360,7 @@ export function lintEpic(reg, { epic = reg.epic, only, ctx = {}, rules = allRule
     if (only && row.id !== only) continue;
     const path = `${scriptsDir}/${epic}/${row.id}.mjs`;
     if (!existsSync(path)) continue;
-    const problems = lintScript(readFileSync(path, 'utf8'), { id: row.id, hash: compiledFrom(row), ctx, rules });
+    const problems = lintScript(readFileSync(path, 'utf8'), { id: row.id, hash: compiledFrom(row), row: reg.row(row.id) ?? null, ctx, rules });
     for (const p of problems) out.push(`${row.id}: ${p}`);
   }
   return out;

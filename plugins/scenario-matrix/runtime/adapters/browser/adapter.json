@@ -15,6 +15,7 @@
     "fault.mjs": ["routeFault"]
   },
   "drivers": ["routeFault"],
+  "rawLevers": [],
   "npm": { "playwright": "1.61.1" },
   "postInstall": ["npx playwright install chromium"],
   "systemPackages": { "debian": ["libasound2t64"] },

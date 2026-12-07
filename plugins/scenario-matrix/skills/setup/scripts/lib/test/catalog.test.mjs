@@ -73,3 +73,16 @@ test('two sources that would write the same lib path are refused, naming both', 
   assert.throws(() => pluginFiles({ core }, [src('c', ['run.mjs'], [])]), /run\.mjs/);
   assert.equal(pluginFiles({ core }, [src('d', ['z.mjs'], ['z.test.mjs'])]).length, 4);
 });
+
+test('a rawLevers entry the adapter does not export is refused', () => {
+  const dir = tempDir('scn-raw-');
+  mkdirSync(join(dir, 'runtime', 'core'), { recursive: true });
+  writeFileSync(join(dir, 'runtime', 'core', 'core.json'), '{"files":[],"exports":{},"tests":[]}');
+  mkdirSync(join(dir, 'runtime', 'adapters', 'web'), { recursive: true });
+  const write = rawLevers => writeFileSync(join(dir, 'runtime', 'adapters', 'web', 'adapter.json'),
+    JSON.stringify({ name: 'web', exports: { 'w.mjs': ['one'] }, drivers: [], rawLevers }));
+  write(['one']);
+  assert.deepEqual(loadCatalog(dir).adapters.get('web').rawLevers, ['one']);
+  write(['two']);
+  assert.throws(() => loadCatalog(dir), /web: rawLevers names two, which it does not export/);
+});

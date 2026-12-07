@@ -23,6 +23,10 @@ export function loadCatalog(pluginRoot) {
       if (adapter.name !== entry.name) {
         throw new Error(`runtime/adapters/${entry.name}/adapter.json names "${adapter.name}": an adapter's name must equal its directory`);
       }
+      const exported = new Set([...Object.values(adapter.exports ?? {}).flat(), ...(adapter.drivers ?? [])]);
+      for (const lever of adapter.rawLevers ?? []) {
+        if (!exported.has(lever)) throw new Error(`${adapter.name}: rawLevers names ${lever}, which it does not export`);
+      }
       adapters.set(entry.name, { ...adapter, dir });
     }
   }

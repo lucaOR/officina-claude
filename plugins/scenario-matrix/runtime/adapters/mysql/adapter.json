@@ -15,6 +15,7 @@
     "fault.mjs": ["schemaFreeze"]
   },
   "drivers": ["sql.mysql", "schemaFreeze"],
+  "rawLevers": [],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},

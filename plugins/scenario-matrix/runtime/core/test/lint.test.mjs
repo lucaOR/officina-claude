@@ -247,7 +247,7 @@ test('a name also spelled inside a string reads as used — the documented miss,
 
 test('the core rules carry the ids the extension contract names, all owned by core', () => {
   assert.deepEqual(CORE_RULES.map(r => r.id).sort(),
-    ['header', 'import-surface', 'ip-literal', 'shebang', 'undeclared', 'unterminated-comment', 'unused', 'wrapper']);
+    ['actor', 'header', 'import-surface', 'ip-literal', 'raw-lever', 'shebang', 'undeclared', 'unterminated-comment', 'unused', 'wrapper']);
   assert.ok(CORE_RULES.every(r => r.owner === 'core'));
 });
 
@@ -317,7 +317,7 @@ test('matrix rules run once per invocation', (t) => {
     const src = `#!/usr/bin/env node\n// scenario: ${row.id} compiled_from: ${compiledFrom(row)}\nawait scenario('${row.id}', async () => {});\n`;
     writeFileSync(join(dir, 'e', `${row.id}.mjs`), src);
   }
-  const reg = { epic: 'e', rows };
+  const reg = { epic: 'e', rows, row: id => rows.find(r => r.id === id) };
   const seen = [];
   const rules = [
     ...CORE_RULES,
@@ -334,7 +334,8 @@ test('lintEpic prefixes script problems with the row id, honours `only`, and ski
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'e'));
   writeFileSync(join(dir, 'e', 'A-01.mjs'), 'console.log(1);\n');
-  const reg = { epic: 'e', rows: [{ id: 'A-01' }, { id: 'A-02' }] };
+  const rows = [{ id: 'A-01' }, { id: 'A-02' }];
+  const reg = { epic: 'e', rows, row: id => rows.find(r => r.id === id) };
   const all = lintEpic(reg, { scriptsDir: dir, rules: CORE_RULES });
   assert.ok(all.length > 0 && all.every(p => p.startsWith('A-01: ')));
   assert.deepEqual(lintEpic(reg, { scriptsDir: dir, rules: CORE_RULES, only: 'A-02' }), []);
@@ -384,4 +385,42 @@ test('the CLI names a matrix it cannot load in one line and exits 1, with no sta
   assert.equal(r.status, 1);
   assert.match(r.stderr, /matrix not found: .*no-such-epic\.yaml/);
   assert.doesNotMatch(r.stderr, /^\s+at /m);
+});
+
+// The actor rule holds a script to its row; raw-lever keeps adapter levers out of compiled scripts.
+
+const ACTING = `${HEAD}import { scenario } from '../../_lib/index.mjs';\nawait scenario('B-06', async ctx => { await ctx.actorCalled('ann'); });\n`;
+
+test('the actor rule fails a script whose row actor is never called', () => {
+  const problems = lint(ACTING, { row: { id: 'B-06', actor: 'bob' } });
+  assert.ok(problems.some(p => p.includes(`row names actor "bob" but the script never calls actorCalled('bob')`)), problems.join('\n'));
+});
+
+test('the actor rule passes when the actor is called, ignores rows without one, and allows other actors', () => {
+  assert.deepEqual(lint(ACTING, { row: { id: 'B-06', actor: 'ann' } }).filter(p => /actorCalled/.test(p)), []);
+  assert.deepEqual(lint(ACTING.replace("'ann'", '"ann"'), { row: { id: 'B-06', actor: 'ann' } }).filter(p => /row names actor/.test(p)), []);
+  assert.deepEqual(lint(ACTING, { row: { id: 'B-06' } }).filter(p => /row names actor/.test(p)), []);
+  assert.deepEqual(lint(ACTING, { row: null }).filter(p => /row names actor/.test(p)), []);
+  const other = `${ACTING}await ctx.actorCalled('bob');\n`;
+  assert.deepEqual(lint(other, { row: { id: 'B-06', actor: 'ann' } }).filter(p => /row names actor/.test(p)), []);
+});
+
+test('raw-lever fails a script importing a raw lever and names its adapter', (t) => {
+  t.after(__setForTest({ rawLevers: { rawLever: 'widgets' } }));
+  const src = `${HEAD}import { scenario, rawLever, other } from '../../_lib/index.mjs';\nawait scenario('B-06', async () => { await rawLever(other); });\n`;
+  const problems = lint(src);
+  assert.ok(problems.some(p => p.includes("rawLever is a raw lever of the widgets adapter: call it from a task in the project's _lib, not from a compiled script")), problems.join('\n'));
+  assert.ok(!problems.some(p => /other is a raw lever/.test(p)));
+  assert.deepEqual(lint(GOOD).filter(p => /raw lever/.test(p)), []);
+});
+
+test('lintEpic hands each row to the source rules', (t) => {
+  const seen = [];
+  const dir = mkdtempSync(join(tmpdir(), 'scn-lint-row-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'E'), { recursive: true });
+  const row = { id: 'B-06', actor: 'ann' };
+  writeFileSync(join(dir, 'E', 'B-06.mjs'), GOOD);
+  lintEpic({ epic: 'E', rows: [row], row: id => (id === row.id ? row : null) }, { epic: 'E', scriptsDir: dir, rules: [{ id: 'see', owner: 'x', kind: 'source', check: (s, a) => { seen.push(a.row); return []; } }] });
+  assert.deepEqual(seen, [row]);
 });

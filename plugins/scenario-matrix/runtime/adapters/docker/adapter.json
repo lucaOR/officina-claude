@@ -15,6 +15,7 @@
     "fault.mjs": ["dbFault", "stopFault"]
   },
   "drivers": ["logSource.docker", "dbFault", "stopFault"],
+  "rawLevers": [],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},

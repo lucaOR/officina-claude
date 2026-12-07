@@ -12,6 +12,7 @@
     "fault.mjs": ["stubFault"]
   },
   "drivers": ["stub", "stubFault"],
+  "rawLevers": [],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},

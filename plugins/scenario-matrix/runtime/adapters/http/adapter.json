@@ -11,6 +11,7 @@
     "http.mjs": ["apiClient", "redirectTarget", "rawRequest"]
   },
   "drivers": [],
+  "rawLevers": [],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},

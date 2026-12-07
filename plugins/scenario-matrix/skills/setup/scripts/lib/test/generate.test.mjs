@@ -72,3 +72,13 @@ test('harnessApi joins the core page, each chosen adapter page and the project p
   assert.ok(doc.indexOf('# a api') < doc.indexOf('# b api'));
   assert.ok(doc.indexOf('# b api') < doc.indexOf('PROJ'));
 });
+
+test('adapters.mjs carries RAW_LEVERS for the chosen adapters only', async () => {
+  const c = catalog();
+  c.adapters.get('a').rawLevers = ['aOnly'];
+  c.adapters.get('b').rawLevers = ['race'];
+  const raw = src => JSON.parse(/export const RAW_LEVERS = (\{[\s\S]*?\});\n/.exec(src)[1]);
+  assert.deepEqual(raw(adaptersModule(resolveAdapters(c, ['a']), c)), { aOnly: 'a' });
+  assert.deepEqual(raw(adaptersModule(resolveAdapters(c, ['b']), c)), { aOnly: 'a', race: 'b' });
+  assert.match(adaptersModule([], { core: c.core, adapters: new Map() }), /export const RAW_LEVERS = \{\};/);
+});
