@@ -25,7 +25,7 @@ Run every command as `node ${CLAUDE_SKILL_DIR}/scripts/setup.mjs <subcommand> <r
 ## Routing
 
 - No argument: run steps 1 to 6 below.
-- `--upgrade`: run `upgrade`, and handle exit 5. `upgrade` runs the offline `verify` itself and prints its table, so step 6 is only needed for `--live`. When the newer plugin needs an npm dependency that `package.json` lacks, `upgrade` adds it (it never changes or removes a pin), names it in its output, and reruns `install` before the verify; tell the user which dependencies were added.
+- `--upgrade`: run `upgrade`, and handle exit 5. `upgrade` runs the offline `verify` itself and prints its table, so step 6 is only needed for `--live`. When the newer plugin needs an npm dependency that `package.json` lacks, `upgrade` adds it (it never changes or removes a pin), names it in its output, and reruns `install` before the verify; tell the user which dependencies were added. It also prints, once each, the old `index.mjs` names that 0.3.0 removed on purpose with their new homes, and drops them from the manifest; an old name that is neither provided nor removed on purpose still stops it with exit 4, before any write.
 
   An upgrade from 0.2.x to 0.3.0 also needs the migration below, because a leftover name is not always refused. Every compiled script must be recompiled as well, since the row hash now covers `actor`, so each 0.2.x script reads STALE. Rename each old name to its new home:
 

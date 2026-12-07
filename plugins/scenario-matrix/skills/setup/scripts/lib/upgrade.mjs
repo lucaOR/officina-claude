@@ -3,10 +3,11 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadCatalog, resolveAdapters, PLUGIN_ROOT } from './catalog.mjs';
 import { SetupError } from './errors.mjs';
-import { regenAdopt } from './adopt.mjs';
+import { checkExports, regenAdopt } from './adopt.mjs';
 import { mergeAdapterConfig, mergePackage, placeFiles, pluginVersion } from './apply.mjs';
 import { defaultRun, install } from './install.mjs';
 import { readManifest, sha256, writeManifest } from './manifest.mjs';
+import { REMOVED_EXPORTS } from './removed-exports.mjs';
 import { GENERATED, LIB_DIR, installNeeds, missingNpm, pluginFiles } from './plan.mjs';
 import { verify } from './verify.mjs';
 
@@ -59,6 +60,11 @@ export function upgrade(repo, { take = [], keep = [], pluginRoot = PLUGIN_ROOT }
   const keeps = new Set(keep);
 
   const edited = classifyEdits(libDir, entries, manifest, { take, keep });
+  // A name the plugin removed on purpose is reported and forgotten. Any other name nothing provides
+  // stops the run with exit 4 now, before a file is written.
+  const removed = (manifest.previousExports ?? []).filter(name => name in REMOVED_EXPORTS);
+  const previousExports = manifest.previousExports && manifest.previousExports.filter(name => !(name in REMOVED_EXPORTS));
+  checkExports(libDir, chosen, catalog, previousExports ?? []);
   const kept = edited.filter(p => !takes.has(p));
   const replace = entries.filter(e => !kept.includes(e.path));
   const files = placeFiles(libDir, replace);
@@ -68,8 +74,9 @@ export function upgrade(repo, { take = [], keep = [], pluginRoot = PLUGIN_ROOT }
   const dropped = Object.keys(manifest.files).filter(p => !shipped.has(p) && existsSync(join(libDir, p)));
   for (const p of dropped) files[p] = manifest.files[p];
 
-  writeManifest(libDir, { version: pluginVersion(pluginRoot), adapters: manifest.adapters, files, generated: [...GENERATED], previousExports: manifest.previousExports, kept });
+  writeManifest(libDir, { version: pluginVersion(pluginRoot), adapters: manifest.adapters, files, generated: [...GENERATED], previousExports, kept });
   regenAdopt(repo, { pluginRoot });
+  for (const name of removed) out(`removed in 0.3.0, no longer exported: ${name}, now ${REMOVED_EXPORTS[name]}`);
   for (const p of dropped) out(`no longer shipped by the plugin, left in place: ${p}`);
   const npmAdded = mergeMissingNpm(libDir, catalog, chosen);
   if (Object.keys(npmAdded).length) {
@@ -77,7 +84,7 @@ export function upgrade(repo, { take = [], keep = [], pluginRoot = PLUGIN_ROOT }
     install(repo, installNeeds(chosen), { run, out });
   }
   const result = verify(repo, { live: false }, { run, out });
-  return { replaced: replace.map(e => e.path), edited, kept, dropped, npmAdded, verify: result };
+  return { replaced: replace.map(e => e.path), edited, kept, dropped, removed, npmAdded, verify: result };
 }
 
 // Copies one more adapter, and any requirement the lib lacks, into an existing lib; merges only its
