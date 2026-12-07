@@ -11,6 +11,7 @@ import {
 import * as browserAdapter from '../adapter-browser.mjs';
 import { __setForTest } from '../ext.mjs';
 import { loadRegistryFromPath } from '../registry.mjs';
+import { checkMatrix } from '../check.mjs';
 import { Blocked, Inconclusive } from '../errors.mjs';
 import { tempDir } from './support/tmp.mjs';
 import { takeTimings } from '../timing.mjs';
@@ -507,4 +508,76 @@ test('login reports its time as a login span', async () => {
   takeTimings();
   await login({ ...REG, recipe: () => ['navigate {app}'] }, recordingPage(), 'r');
   assert.deepEqual(Object.keys(takeTimings()), ['login']);
+});
+
+// --- the matrix check the adapter contributes ---
+
+const matrix = () => ({
+  epic: 'demo',
+  perimeter: { in: [], out: [] },
+  infra: {
+    env_registry: {
+      login: {
+        markers: { home: 'url:/home' },
+        sso: ['navigate {app}', 'expect-screen home'],
+        service: ['mint'],
+      },
+    },
+  },
+  scenarios: [{
+    id: 'A-01', behaviour: 'b', reach: 'ui', priority: 'P1', expected: 'e', status: 'open',
+    setup: [{ login: { recipe: 'sso', stop_at: 'home' } }],
+  }],
+});
+
+test('a matrix the browser check accepts has no problem', () => {
+  assert.deepEqual(checkMatrix(matrix()), []);
+});
+
+test('the browser check still refuses an unknown recipe, an unknown stop_at and an unknown marker', () => {
+  const d = matrix();
+  d.scenarios[0].setup[0].login.recipe = 'nope';
+  assert.deepEqual(checkMatrix(d), ["A-01 setup: login recipe 'nope' not in env_registry.login ['service', 'sso']"]);
+  delete d.scenarios[0].setup[0].login.recipe;
+  assert.deepEqual(checkMatrix(d), ['A-01 setup: login op missing recipe']);
+
+  const e = matrix();
+  e.scenarios[0].setup[0].login.stop_at = 'away';
+  assert.deepEqual(checkMatrix(e), ["A-01 setup: stop_at 'away' not in login.markers ['home']"]);
+
+  const f = matrix();
+  f.infra.env_registry.login.sso = ['expect-screen away'];
+  assert.deepEqual(checkMatrix(f), ["login recipe 'sso': expect-screen 'away' not in login.markers ['home']"]);
+});
+
+test('the browser check reads login ops under steps too', () => {
+  const d = matrix();
+  d.scenarios[0].steps = [{ login: { recipe: 'nope' } }];
+  assert.deepEqual(checkMatrix(d), ["A-01 steps: login recipe 'nope' not in env_registry.login ['service', 'sso']"]);
+});
+
+test('a login op needs no id: the row names its actor instead', () => {
+  const d = matrix();
+  d.scenarios[0].steps = [{ login: { recipe: 'service' } }];
+  assert.deepEqual(checkMatrix(d), []);
+});
+
+test('the login registry key is validated by the adapter', () => {
+  const a = matrix();
+  a.infra.env_registry.login.sso = 'open-login';
+  assert.deepEqual(checkMatrix(a), ['env_registry.login: sso must be a list of lines']);
+
+  const b = matrix();
+  b.infra.env_registry.login.markers = { home: '' };
+  assert.deepEqual(checkMatrix(b), ['env_registry.login: markers.home must start with dom: or url:']);
+
+  const c = matrix();
+  c.infra.env_registry.login = 'x';
+  assert.deepEqual(checkMatrix(c), ['env_registry.login: must be a mapping of recipe name to a list of lines, plus an optional markers mapping']);
+});
+
+test('the browser check skips what needs a login map that is absent', () => {
+  const d = matrix();
+  delete d.infra.env_registry.login;
+  assert.deepEqual(checkMatrix(d), []);
 });

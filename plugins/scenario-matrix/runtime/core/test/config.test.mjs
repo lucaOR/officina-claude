@@ -68,3 +68,15 @@ test('repoPath resolves against the repository root', () => {
 test('fill replaces known placeholders and leaves unknown ones as they are', () => {
   assert.equal(fill('compile {epic} {id} {nope}', { epic: 'demo', id: 'A-01' }), 'compile demo A-01 {nope}');
 });
+
+test('check.noIdentityRecipes is refused as removed in 0.3.0', () => {
+  const path = join(tmp(), 'scenarios.config.json');
+  writeFileSync(path, JSON.stringify({ check: { noIdentityRecipes: ['x'] } }));
+  const refused = e => e instanceof Blocked && /check\.noIdentityRecipes was removed in 0\.3\.0/.test(e.message);
+  assert.throws(() => loadConfig(path), refused);
+  assert.throws(() => __setConfigForTest({ check: { noIdentityRecipes: [] } }), refused);
+});
+
+test('check.reaches defaults to an empty list', () => {
+  assert.deepEqual(config().check.reaches, []);
+});

@@ -69,5 +69,6 @@ The login tenant is read from the option named by the config's `tenantKey` and i
 ### Other contributions
 
 - Driver: `routeFault`.
+- Check: `check.ops` reports a `login:` op that names no recipe, a recipe the login map does not define, a `stop_at` or `expect-screen` that names no marker. Whether a login op may omit its identity is not checked: the row's `actor` field says who acts.
 - Detection: a `playwright.config.*` file, a `playwright` or `@playwright/test` dependency in a `package.json`, or a `login` key in the registry.
 - Install: `playwright` through npm, `npx playwright install chromium`, and the Debian package `libasound2t64`.

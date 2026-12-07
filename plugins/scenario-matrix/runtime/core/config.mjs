@@ -23,7 +23,7 @@ export const DEFAULTS = Object.freeze({
   },
   reset: { baseline: null },
   selftest: { defaultEpic: null },
-  check: { artifactKinds: ['seed'], forbiddenArtifactPaths: [], noIdentityRecipes: [] },
+  check: { artifactKinds: ['seed'], forbiddenArtifactPaths: [], reaches: [] },
   adapters: {},
 });
 
@@ -40,9 +40,26 @@ function merge(base, over) {
   return out;
 }
 
+// Keys a 0.2.x config may still carry, each mapped to its new home, or to null when it was
+// removed. A config that sets one is refused, because ignoring it would change behaviour silently.
+const LEFTOVERS = Object.freeze({
+  'check.noIdentityRecipes': null,
+});
+
+function leftover(cfg, where) {
+  for (const [path, home] of Object.entries(LEFTOVERS)) {
+    const present = path.split('.').reduce((node, key) => (isPlain(node) && Object.hasOwn(node, key) ? node[key] : undefined), cfg);
+    if (present === undefined) continue;
+    throw new Blocked(home === null
+      ? `${where}: ${path} was removed in 0.3.0`
+      : `${where}: ${path} moved to ${home} in 0.3.0`);
+  }
+}
+
 // An empty prefix matches every database name, so it would turn off every prefix guard at once,
 // in the core and in every adapter. It is refused instead.
 function checked(cfg, where) {
+  leftover(cfg, where);
   if (typeof cfg.dbPrefix !== 'string' || cfg.dbPrefix.trim() === '') {
     throw new Blocked(`${where}: dbPrefix must be a non-empty string, got ${JSON.stringify(cfg.dbPrefix)}; it is what keeps every guard on the scenario databases`);
   }

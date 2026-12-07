@@ -43,6 +43,10 @@ The scenarios run against a dedicated environment that is reset to a known basel
         node _lib/lint.mjs <epic>
         node _lib/run.mjs <epic> --plan
 
+## Naming the reaches
+
+Each matrix row has a `reach`, the way it gets at the system. `check.reaches` in `scenarios.config.json` is the list of names your project allows, for example `["ui", "api", "jobs"]`. The shipped file leaves it empty, which enforces nothing: the check then accepts any non-empty string. Once you list names, the check refuses every other `reach`.
+
 ## Running
 
     cd .claude/scenarios

@@ -10,11 +10,10 @@ import { config } from './config.mjs';
 import { adapters, contributions, hookValue } from './ext.mjs';
 import { isMain } from './paths.mjs';
 
-const REACH = ['browser', 'wiring', 'auth', 'be-only', 'ops'];
 const PRIORITY = ['P1', 'P2', 'P3'];
 const STATUS = ['open', 'verified', 'drift', 'blocked'];
 const REQUIRED = ['id', 'behaviour', 'reach', 'priority', 'expected', 'status'];
-const CORE_KEYS = new Set(['hosts', 'login']);
+const CORE_KEYS = new Set(['hosts']);
 
 const isMap = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const orMap = v => (isMap(v) ? v : {});
@@ -36,8 +35,6 @@ function repr(v) {
   return String(v);
 }
 
-const sortedRepr = names => repr([...names].sort());
-
 function knownKinds() {
   const kinds = new Set(config().check.artifactKinds);
   for (const { mod } of adapters()) for (const k of mod.artifactKinds ?? []) kinds.add(k);
@@ -54,22 +51,6 @@ function checkRegistry(reg, out) {
   if (present(reg, 'hosts')) {
     const h = reg.hosts;
     if (!(isMap(h) && Object.values(h).every(isStr))) out.push('env_registry.hosts must be a map of alias -> string');
-  }
-  if (present(reg, 'login')) {
-    const lg = reg.login;
-    if (!isMap(lg)) {
-      out.push('env_registry.login must be a map');
-    } else {
-      for (const [k, v] of Object.entries(lg)) {
-        if (k === 'markers') {
-          if (!(isMap(v) && Object.values(v).every(x => isStr(x) && x))) {
-            out.push('env_registry.login.markers must be a map of marker -> literal assertion string');
-          }
-        } else if (!Array.isArray(v)) {
-          out.push(`env_registry.login recipe ${repr(k)} must be a step list`);
-        }
-      }
-    }
   }
   // Every other key belongs to an adapter or the project; unknown keys pass.
   const validators = new Map();
@@ -110,7 +91,9 @@ export function checkMatrix(data, { path } = {}) {
   const store = path ? resolve(dirname(resolve(path)), '_artifacts', String(epic)) : null;
   const kinds = knownKinds();
   const forbidden = cfg.check.forbiddenArtifactPaths;
-  const noIdentity = cfg.check.noIdentityRecipes;
+  const reaches = cfg.check.reaches;
+  const cast = hookValue('cast', null);
+  const castNames = cast ? cast.names() : null;
 
   function checkArtifact(where, art) {
     if (!isMap(art)) { out.push(`${where}: artifact must be a map`); return; }
@@ -142,42 +125,6 @@ export function checkMatrix(data, { path } = {}) {
     else out.push('infra.env_registry must be a mapping');
   }
 
-  // Login recipes and markers need a login map; without one these checks are skipped.
-  const login = isMap(reg) && isMap(reg.login) ? reg.login : null;
-  const markers = new Set(isMap(login?.markers) ? Object.keys(login.markers) : []);
-  const recipes = new Set(login ? Object.keys(login).filter(k => k !== 'markers') : []);
-  if (login && markers.size) {
-    for (const [name, steps] of Object.entries(login)) {
-      if (name === 'markers' || !Array.isArray(steps)) continue;
-      for (const st of steps) {
-        if (isStr(st) && st.startsWith('expect-screen ')) {
-          const mk = st.split(/\s+/).filter(Boolean).slice(1).join(' ').trim();
-          if (!markers.has(mk)) {
-            out.push(`login recipe ${repr(name)}: expect-screen ${repr(mk)} not in login.markers ${sortedRepr(markers)}`);
-          }
-        }
-      }
-    }
-  }
-
-  function checkLogin(where, op) {
-    const r = orMap(op).recipe;
-    if (!(isStr(r) && r)) {
-      out.push(`${where}: login op missing recipe`);
-    } else {
-      if (recipes.size && !recipes.has(r)) {
-        out.push(`${where}: login recipe ${repr(r)} not in env_registry.login ${sortedRepr(recipes)}`);
-      }
-      if (!present(orMap(op), 'id') && !noIdentity.includes(r)) {
-        out.push(`${where}: browser login recipe ${repr(r)} needs an id`);
-      }
-    }
-    const sa = orMap(op).stop_at;
-    if (sa !== undefined && sa !== null && markers.size && !markers.has(sa)) {
-      out.push(`${where}: stop_at ${repr(sa)} not in login.markers ${sortedRepr(markers)}`);
-    }
-  }
-
   const rowFields = Object.entries(hookValue('check.rowFields', {}));
   const seen = new Set();
   let sawDbTarget = false;
@@ -187,7 +134,13 @@ export function checkMatrix(data, { path } = {}) {
     if (seen.has(sid)) out.push(`duplicate id ${sid}`);
     seen.add(sid);
     for (const k of REQUIRED) if (!present(s, k)) out.push(`scenario ${sid} missing required field ${k}`);
-    if (present(s, 'reach') && !REACH.includes(s.reach)) out.push(`${sid}: bad reach`);
+    if (present(s, 'reach') && !(reaches.length ? reaches.includes(s.reach) : isStr(s.reach) && s.reach)) {
+      out.push(`${sid}: bad reach`);
+    }
+    if (present(s, 'actor')) {
+      if (!castNames) out.push(`${sid}: actor ${JSON.stringify(s.actor)} but hooks.mjs exports no cast`);
+      else if (!castNames.includes(s.actor)) out.push(`${sid}: actor ${JSON.stringify(s.actor)} is not in the cast [${castNames.join(', ')}]`);
+    }
     if (present(s, 'priority') && !PRIORITY.includes(s.priority)) out.push(`${sid}: bad priority`);
     if (present(s, 'status') && !STATUS.includes(s.status)) out.push(`${sid}: bad status`);
     if (s.expected === 'OPEN' && s.status !== 'open') out.push(`${sid}: expected OPEN must pair with status open`);
@@ -199,7 +152,6 @@ export function checkMatrix(data, { path } = {}) {
         if (!(isStr(target) && target.startsWith(prefix))) out.push(`${sid}: unsafe db target ${target}`);
       }
       if (orMap(op).artifact) checkArtifact(`${sid} setup`, op.artifact);
-      if (orMap(op).login) checkLogin(`${sid} setup`, op.login);
     }
     for (const step of (s.steps || [])) {
       const mutate = orMap(orMap(step).mutate);
@@ -209,7 +161,6 @@ export function checkMatrix(data, { path } = {}) {
         if (!(isStr(target) && target.startsWith(prefix))) out.push(`${sid}: unsafe mutate target ${target}`);
       }
       if (mutate.artifact) checkArtifact(`${sid} mutate`, mutate.artifact);
-      if (orMap(step).login) checkLogin(`${sid} steps`, step.login);
     }
     for (const [field, fn] of rowFields) {
       if (!present(s, field)) continue;
@@ -227,6 +178,8 @@ export function checkMatrix(data, { path } = {}) {
       }
     }
   }
+  // What the matrix means for an op is the adapter's to say; each installed adapter reports its own.
+  for (const { value } of contributions('check')) out.push(...(value.ops?.(data) ?? []));
   return out;
 }
 

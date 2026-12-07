@@ -27,6 +27,56 @@ function validateLogin(value) {
   return null;
 }
 
+// --- check: the login ops and what they name ---
+
+const quote = v => `'${String(v).replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
+const list = names => `[${[...names].sort().map(quote).join(', ')}]`;
+const asMap = v => (isMapping(v) ? v : {});
+
+// Reports what a matrix says about login that cannot hold: a recipe or marker it never defines.
+// A login map that is missing, or whose shape is wrong, is the registry validator's to report.
+function checkLoginOps(data) {
+  const out = [];
+  const reg = asMap(asMap(data?.infra).env_registry);
+  const login = isMapping(reg.login) ? reg.login : null;
+  const markers = new Set(isMapping(login?.markers) ? Object.keys(login.markers) : []);
+  const recipes = new Set(login ? Object.keys(login).filter(k => k !== 'markers') : []);
+  if (login && markers.size) {
+    for (const [recipe, steps] of Object.entries(login)) {
+      if (recipe === 'markers' || !Array.isArray(steps)) continue;
+      for (const line of steps) {
+        if (typeof line !== 'string' || !line.startsWith('expect-screen ')) continue;
+        const marker = line.split(/\s+/).filter(Boolean).slice(1).join(' ').trim();
+        if (!markers.has(marker)) {
+          out.push(`login recipe ${quote(recipe)}: expect-screen ${quote(marker)} not in login.markers ${list(markers)}`);
+        }
+      }
+    }
+  }
+
+  function checkOp(where, op) {
+    const recipe = asMap(op).recipe;
+    if (typeof recipe !== 'string' || !recipe) {
+      out.push(`${where}: login op missing recipe`);
+    } else if (recipes.size && !recipes.has(recipe)) {
+      out.push(`${where}: login recipe ${quote(recipe)} not in env_registry.login ${list(recipes)}`);
+    }
+    const stopAt = asMap(op).stop_at;
+    if (stopAt !== undefined && stopAt !== null && markers.size && !markers.has(stopAt)) {
+      out.push(`${where}: stop_at ${quote(stopAt)} not in login.markers ${list(markers)}`);
+    }
+  }
+
+  for (const row of Array.isArray(data?.scenarios) ? data.scenarios : []) {
+    const id = asMap(row).id ?? '?';
+    for (const op of asMap(row).setup ?? []) if (asMap(op).login) checkOp(`${id} setup`, op.login);
+    for (const step of asMap(row).steps ?? []) if (asMap(step).login) checkOp(`${id} steps`, step.login);
+  }
+  return out;
+}
+
+export const check = { ops: checkLoginOps };
+
 export const registry = {
   keys: { login: { validate: validateLogin } },
   accessors: (raw, reg) => ({

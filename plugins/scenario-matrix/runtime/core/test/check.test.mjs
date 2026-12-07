@@ -89,7 +89,7 @@ test('a missing required field fails', () => {
 
 test('a bad reach, priority or status fails', () => {
   const d = valid();
-  Object.assign(d.scenarios[0], { reach: 'x', priority: 'P9', status: 'done' });
+  Object.assign(d.scenarios[0], { reach: '', priority: 'P9', status: 'done' });
   assert.deepEqual(problems(d), ['A-01: bad reach', 'A-01: bad priority', 'A-01: bad status']);
 });
 
@@ -157,49 +157,10 @@ test('a seed artifact target without the prefix fails', () => {
   });
 });
 
-test('a login recipe that is not a step list fails', () => {
-  const d = valid();
-  d.infra.env_registry.login.sso = 'open-login';
-  assert.deepEqual(problems(d), ["env_registry.login recipe 'sso' must be a step list"]);
-});
-
-test('login markers must be a map of marker to literal string', () => {
-  const d = valid();
-  d.infra.env_registry.login.markers = { home: '' };
-  assert.deepEqual(problems(d), ['env_registry.login.markers must be a map of marker -> literal assertion string']);
-});
-
 test('hosts must be a map of alias to string', () => {
   const d = valid();
   d.infra.env_registry.hosts = { app: 3 };
   assert.deepEqual(problems(d), ['env_registry.hosts must be a map of alias -> string']);
-});
-
-test('expect-screen naming an undefined marker fails', () => {
-  const d = valid();
-  d.infra.env_registry.login.sso = ['open-login', 'expect-screen away'];
-  assert.deepEqual(problems(d), ["login recipe 'sso': expect-screen 'away' not in login.markers ['home']"]);
-});
-
-test('a login op names a recipe that exists', () => {
-  const d = valid();
-  d.scenarios[0].setup[1].login.recipe = 'nope';
-  assert.deepEqual(problems(d), ["A-01 setup: login recipe 'nope' not in env_registry.login ['service', 'sso']"]);
-  delete d.scenarios[0].setup[1].login.recipe;
-  assert.deepEqual(problems(d), ['A-01 setup: login op missing recipe']);
-});
-
-test('a browser login without id fails unless the recipe is in noIdentityRecipes', () => {
-  const d = valid();
-  d.scenarios[0].steps = [{ login: { recipe: 'service' } }];
-  assert.deepEqual(problems(d), ["A-01 steps: browser login recipe 'service' needs an id"]);
-  assert.deepEqual(problems(d, { config: { check: { noIdentityRecipes: ['service'] } } }), []);
-});
-
-test('stop_at naming an undefined marker fails', () => {
-  const d = valid();
-  d.scenarios[0].setup[1].login.stop_at = 'away';
-  assert.deepEqual(problems(d), ["A-01 setup: stop_at 'away' not in login.markers ['home']"]);
 });
 
 test('prefixed db ops need infra provisioning, teardown and baseline_restore', () => {
@@ -248,4 +209,63 @@ test('a check.rowFields validator is reported against the row', () => {
   d.scenarios[0].owner = 'x';
   const hooks = { check: { rowFields: { owner: (v, row) => `owner ${v} on ${row.id} is unknown` } } };
   assert.deepEqual(problems(d, { hooks }), ['A-01: owner x on A-01 is unknown']);
+});
+
+test('reach accepts any non-empty string when check.reaches is empty', () => {
+  const d = valid();
+  d.scenarios[0].reach = 'anything-at-all';
+  assert.deepEqual(problems(d), []);
+  d.scenarios[0].reach = 7;
+  assert.deepEqual(problems(d), ['A-01: bad reach']);
+});
+
+test('reach outside a configured check.reaches list is refused', () => {
+  const d = valid();
+  const config = { check: { reaches: ['be-only', 'browser', 'ops'] } };
+  assert.deepEqual(problems(d, { config }), []);
+  d.scenarios[0].reach = 'wiring';
+  assert.deepEqual(problems(d, { config }), ['A-01: bad reach']);
+});
+
+const castOf = (...names) => ({ cast: { names: () => names } });
+
+test('an actor the cast does not name is refused', () => {
+  const d = valid();
+  d.scenarios[0].actor = 'ghost';
+  assert.deepEqual(problems(d, { hooks: castOf('admin') }), ['A-01: actor "ghost" is not in the cast [admin]']);
+  d.scenarios[0].actor = 'admin';
+  assert.deepEqual(problems(d, { hooks: castOf('admin') }), []);
+});
+
+test('an actor with no cast exported is refused', () => {
+  const d = valid();
+  d.scenarios[0].actor = 'admin';
+  assert.deepEqual(problems(d), ['A-01: actor "admin" but hooks.mjs exports no cast']);
+});
+
+test('a row without an actor needs no cast', () => {
+  assert.deepEqual(problems(valid(), { hooks: castOf('admin') }), []);
+});
+
+// An adapter that reports on a `widget` op, the way a shipped adapter reports on its own ops.
+const widgetAdapter = {
+  check: {
+    ops: data => (data.scenarios ?? []).flatMap(s => (s.setup ?? [])
+      .filter(op => op.widget && !op.widget.size).map(() => `${s.id} setup: widget op missing size`)),
+  },
+};
+
+test('the core check validates no op of its own; an adapter\'s check.ops reports it once', () => {
+  const d = valid();
+  d.scenarios[0].setup = [{ widget: {} }];
+  assert.deepEqual(problems(d), []);
+  assert.deepEqual(problems(d, { adapters: { widgets: widgetAdapter } }), ['A-01 setup: widget op missing size']);
+});
+
+test('an installed adapter\'s check.ops problems are reported, in adapter order', () => {
+  const d = valid();
+  d.scenarios[0].setup = [{ widget: {} }];
+  const second = { check: { ops: () => ['second adapter spoke'] } };
+  assert.deepEqual(problems(d, { adapters: { widgets: widgetAdapter, other: second, bare: {} } }),
+    ['A-01 setup: widget op missing size', 'second adapter spoke']);
 });

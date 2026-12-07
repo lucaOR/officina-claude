@@ -21,6 +21,13 @@ test('the hash changes when expected changes', () => {
   assert.notEqual(compiledFrom(row), compiledFrom({ ...row, expected: 'second row imported' }));
 });
 
+test('the actor is hashed: changing it changes compiledFrom', () => {
+  const base = compiledFrom({ ...row, actor: 'admin' });
+  assert.notEqual(base, compiledFrom({ ...row, actor: 'guest' }));
+  assert.notEqual(base, compiledFrom(row));
+  assert.equal(compiledFrom(row), compiledFrom({ ...row, actor: null }));
+});
+
 test('canonical output is key-order independent', () => {
   assert.equal(canonical({ a: 1, b: 2 }), canonical({ b: 2, a: 1 }));
 });
@@ -32,7 +39,7 @@ const run = args => execFileSync(process.execPath, [CLI, ...args], {
 });
 
 test('the CLI prints the hash of a fixture row', () => {
-  assert.equal(run(['neutral-registry', 'A-01']).trim(), '04863aac6839');
+  assert.equal(run(['neutral-registry', 'A-01']).trim(), 'a91c7c9a829d');
 });
 
 test('the CLI exits 2 and names the problem on a missing argument', () => {

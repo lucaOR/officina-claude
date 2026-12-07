@@ -15,6 +15,6 @@
   },
   "reset": { "baseline": null },
   "selftest": { "defaultEpic": null },
-  "check": { "artifactKinds": ["seed"], "forbiddenArtifactPaths": [], "noIdentityRecipes": [] },
+  "check": { "artifactKinds": ["seed"], "forbiddenArtifactPaths": [], "reaches": [] },
   "adapters": {}
 }

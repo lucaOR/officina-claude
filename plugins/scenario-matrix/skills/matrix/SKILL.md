@@ -174,16 +174,18 @@ to carry, and it reads from the project what that check hard-coded: the
 database prefix from config `dbPrefix` (default `scn_`), the artifact kinds
 from config `check.artifactKinds` plus each installed adapter's, the product
 paths an artifact source may not point into from config
-`check.forbiddenArtifactPaths`, the login recipes that take no identity from
-config `check.noIdentityRecipes`, and the extra `env_registry` keys and row
+`check.forbiddenArtifactPaths`, the allowed `reach` names from config `check.reaches`
+(empty accepts any non-empty string), the actor names from the project's
+exported `cast`, and the extra `env_registry` keys and row
 fields from the adapters and from the project's `check.keys` and
 `check.rowFields` hooks. It checks:
 
 - `epic` is a non-empty string; `perimeter.in`, `perimeter.out` and
   `scenarios` are lists.
 - Every scenario has `id`, `behaviour`, `reach`, `priority`, `expected` and
-  `status`, and no id repeats. `reach` is one of
-  `browser`/`wiring`/`auth`/`be-only`/`ops`, `priority` one of `P1`/`P2`/`P3`,
+  `status`, and no id repeats. `reach` is a non-empty string,
+  one of `check.reaches` when that list is set, an optional `actor` names an
+  entry of the cast, `priority` one of `P1`/`P2`/`P3`,
   and `status` one of `open`/`verified`/`drift`/`blocked`. `expected: OPEN`
   must pair with `status: open`.
 - Every `db` target in `setup` and every `db` target under a `mutate` matches
@@ -199,8 +201,7 @@ fields from the adapters and from the project's `check.keys` and
   `expect-screen <marker>` must name a defined marker. Every other key is
   checked by the adapter or the project hook that declares it.
 - A `login:` op names a `recipe`. Once a `login` block exists (membership is
-  only enforced then), the recipe must be one of its keys. A recipe not listed
-  in `check.noIdentityRecipes` needs an `id`. Once markers exist, a `stop_at`
+  only enforced then), the recipe must be one of its keys. Once markers exist, a `stop_at`
   must halt at a defined marker.
 - Each extra row field the project declares passes its `check.rowFields`
   validator.
