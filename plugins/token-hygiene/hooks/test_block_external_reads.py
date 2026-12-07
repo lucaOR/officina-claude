@@ -4,6 +4,7 @@ The hook only resolves paths, it never opens them, so the project, HOME and the 
 world can all be invented paths under /srv. That keeps every "allowed" case allowed for one
 reason only: a temporary directory under /tmp/claude-* would be allowed as a scratchpad too.
 """
+import os
 import sys
 import unittest
 
@@ -89,10 +90,13 @@ class BlockExternalReadsTest(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32", "drive letters and case folding exist only on Windows")
     def test_windows_spellings_of_an_allowed_path_pass(self):
-        self.assertIsNone(self.hook(read("c:\\SRV\\Project\\src\\app.py")))
-        self.assertIsNone(self.hook(read("C:/srv/project/src/app.py")))
-        self.assertIsNone(self.hook(bash("cat /c/srv/project/src/app.py")))
-        self.assertEqual(self.hook(bash("cat C:/srv/outside/notes.txt")), "deny")
+        # PROJECT has no drive, so it lands on the drive of the current directory: C: on a desktop,
+        # D: on a GitHub runner.
+        d = os.path.splitdrive(os.path.abspath(PROJECT))[0][0]
+        self.assertIsNone(self.hook(read(d.lower() + ":\\SRV\\Project\\src\\app.py")))
+        self.assertIsNone(self.hook(read(d.upper() + ":/srv/project/src/app.py")))
+        self.assertIsNone(self.hook(bash("cat /" + d.lower() + "/srv/project/src/app.py")))
+        self.assertEqual(self.hook(bash("cat " + d.upper() + ":/srv/outside/notes.txt")), "deny")
 
 
 if __name__ == "__main__":

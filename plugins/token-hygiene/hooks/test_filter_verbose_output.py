@@ -19,13 +19,15 @@ HOOK = "filter-verbose-output.py"
 
 def find_bash():
     """The bash Claude Code runs commands in. On Windows that is Git Bash, not the WSL launcher
-    that `bash` may resolve to, so look next to the git install."""
+    that `bash` may resolve to, so look in the git install. git.exe sits in Git\\cmd on a desktop
+    PATH and in Git\\mingw64\\bin inside Git Bash, so walk up from it."""
     if sys.platform == "win32":
         git = shutil.which("git")
         if git:
-            candidate = Path(git).resolve().parent.parent / "bin" / "bash.exe"
-            if candidate.exists():
-                return str(candidate)
+            for parent in Path(git).resolve().parents:
+                candidate = parent / "bin" / "bash.exe"
+                if candidate.exists():
+                    return str(candidate)
     return "bash"
 
 
