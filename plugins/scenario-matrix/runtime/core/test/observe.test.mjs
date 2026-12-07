@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { logs, noLog, captureLogs, mail, mailCount, mailMessage, stub, markLogSlice, ReadLogs, LogLines, NoLogLine } from '../observe.mjs';
+import { logs, noLog, captureLogs, markLogSlice, ReadLogs, LogLines, NoLogLine } from '../observe.mjs';
 import { Actor } from '../screenplay.mjs';
 import { __setForTest } from '../ext.mjs';
 import { Ko, Blocked } from '../errors.mjs';
@@ -59,35 +59,10 @@ test('logs surfaces a driver read failure, and the registry lookup failure', asy
   await assert.rejects(() => logs(reg, 'missing'), /unknown log source/);
 });
 
-test('a facade with no driver throws Blocked naming the adapter to add', async (t) => {
-  t.after(__setForTest({ adapters: {}, providers: {
-    stub: ['stubby'], mail: ['mailer', 'other'], 'logSource.pipe': ['piper'],
-  } }));
+test('a log source whose driver is not installed throws Blocked naming the adapter to add', async (t) => {
+  t.after(__setForTest({ adapters: {}, providers: { 'logSource.pipe': ['piper'] } }));
   const reg = fakeReg({ api: { kind: 'pipe' } });
-  await assert.rejects(async () => stub({}, 'x'), err => err instanceof Blocked && /needs the stubby adapter/.test(err.message));
-  await assert.rejects(async () => mail({}), err => err instanceof Blocked && /needs the mailer adapter \(or other\)/.test(err.message));
   await assert.rejects(() => logs(reg, 'api'), err => err instanceof Blocked && /logSource\.pipe needs the piper adapter/.test(err.message));
-  await assert.rejects(async () => mailCount({}), Blocked);
-  await assert.rejects(async () => mailMessage({}, 'a'), Blocked);
-});
-
-test('mail, mailCount, mailMessage and stub forward every argument to their driver', async (t) => {
-  const calls = [];
-  const rec = (name) => (...args) => { calls.push([name, args]); return `${name}-result`; };
-  t.after(__setForTest({
-    adapters: { fake: { drivers: { mail: rec('mail'), mailCount: rec('mailCount'), mailMessage: rec('mailMessage'), stub: rec('stub') } } },
-    providers: {},
-  }));
-  const reg = {};
-  const opts = { run() {} };
-  assert.equal(await mail(reg, { to: 'a' }, opts), 'mail-result');
-  assert.equal(await mailCount(reg, opts), 'mailCount-result');
-  assert.equal(await mailMessage(reg, 'id1', opts), 'mailMessage-result');
-  assert.equal(stub(reg, 'one'), 'stub-result');
-  assert.deepEqual(calls.map(c => c[0]), ['mail', 'mailCount', 'mailMessage', 'stub']);
-  assert.deepEqual(calls[0][1], [reg, { to: 'a' }, opts]);
-  assert.deepEqual(calls[2][1], [reg, 'id1', opts]);
-  assert.deepEqual(calls[3][1], [reg, 'one']);
 });
 
 test('noLog throws Ko when the pattern matches the slice, and resolves silently when none does', async (t) => {
@@ -170,14 +145,6 @@ test('logs with no driver returns a promise that rejects with Blocked, so .catch
   const p = logs(fakeReg({ api: { kind: 'pipe' } }), 'api');
   assert.ok(p instanceof Promise);
   await assert.rejects(p, Blocked);
-  const q = mail({});
-  assert.ok(q instanceof Promise);
-  await q.catch(() => {});
-});
-
-test('stub with no driver throws synchronously, like the synchronous lever it replaces', (t) => {
-  t.after(__setForTest({ adapters: {}, providers: { stub: ['stubby'] } }));
-  assert.throws(() => stub({}, 'x'), Blocked);
 });
 
 test('markLogSlice pulls the mark back one second and returns it as an ISO string', () => {

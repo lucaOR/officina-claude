@@ -10,11 +10,11 @@
 
 3. What deterministic marker shows it processed something?
 
-   The journal. `GET /__scn/requests` returns one entry for each request the stub received, and a row compares the journal before and after the step. `clear()` empties it, because the journal has no per-scenario reset of its own.
+   The journal. `GET /__scn/requests` returns one entry for each request the stub received, and a row compares the journal before and after the step. `ClearStub.named(name)` empties it, because the journal has no per-scenario reset of its own.
 
 4. How do you force it to fail and undo that?
 
-   `stubFault(reg, name).fail({ path, status, times })` posts a fault to `/__scn/fail`, so the stub answers `status` on `path` for the next `times` requests, or for every request when `times` is omitted. `clear()` sends `DELETE /__scn/fail` and is Blocked on a non-2xx answer, because a fault that stays live would break the next scenario in code that is not its own.
+   `FailStub.named(name).with({ path, status, times })` posts a fault to `/__scn/fail`, so the stub answers `status` on `path` for the next `times` requests, or for every request when `times` is omitted. The fault is cleared with `DELETE /__scn/fail` when the actor's ability is discarded, however the attempt ended, and a refused clear is Blocked, because a fault that stays live would break the next scenario in code that is not its own.
 
 5. What does it do that the others don't?
 
@@ -35,10 +35,15 @@ Both keys are mappings of a name to a non-empty URL, validated when the registry
 
 ### Levers
 
-| Lever | Signature | Notes |
+`ControlStubs` is the ability to read and control the stubs. The Stage builds one per scope in each attempt and gives it to every actor with that scope, so a script never builds it. An actor without it throws an `Inconclusive` that names the stub adapter. It keeps a private context whose cleanups its `discard()` runs in reverse order, each in its own try. An unknown stub name is Blocked and says to add it under `stubs`.
+
+| Name | Signature | Notes |
 | --- | --- | --- |
-| `stub` | `stub(reg, name)` | Returns `{ requests(), clear() }`. `requests()` reads the journal. `clear()` empties it. An unknown name is Blocked and says to add it under `stubs`. |
-| `stubFault` | `stubFault(reg, name)` | Returns `{ fail({ path, status = 500, times = Infinity }), clear() }`. |
+| `StubRequests` | `StubRequests.of(name)` | A question. The stub's journal. |
+| `ClearStub` | `ClearStub.named(name)` | An interaction. Empties the journal. |
+| `FailStub` | `FailStub.named(name).with({ path, status = 500, times = Infinity })` | An interaction. Arms the fault and registers its clear on the ability. |
+| `stub` | `stub(reg, name)` | The raw lever. Returns `{ requests(), clear() }`. A project's `_lib` code may call it, a compiled script may not. |
+| `stubFault` | `stubFault(reg, name)` | The raw lever. Returns `{ fail({ path, status, times }), clear() }`. A compiled script may not call it. |
 | `reg.stubInternal` | `reg.stubInternal(name)` | The in-stack address. An unknown name is Blocked and says to add it under `stubs_internal`. |
 
 ### Configuration

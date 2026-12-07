@@ -10,11 +10,11 @@
 
 3. What deterministic marker shows it processed something?
 
-   The `total` and the message list. `mailCount` rises by one for each message the box accepts, and `mail` returns the summaries that match a recipient or a subject. A row that sends mail records `mailCount` before and compares it after.
+   The `total` and the message list. `MailCount` rises by one for each message the box accepts, and `Mail` returns the summaries that match a recipient or a subject. A row that sends mail records `MailCount.total()` before and compares it after.
 
 4. How do you force it to fail and undo that?
 
-   It has no fault of its own. Pausing or stopping the mail container is the docker adapter's `dbFault` driver (`PauseDatabase.container`) and `stopFault`, and a row that does so names the container in `fault_containers`.
+   It has no fault of its own. Pausing or stopping the mail container is the docker adapter's `dbFault` driver (`PauseDatabase.container`) and `StopContainer`, and a row that does so names the container in `fault_containers`.
 
 5. What does it do that the others don't?
 
@@ -34,13 +34,15 @@ Both fields are required and validated when the registry loads.
 
 ### Levers
 
-| Lever | Signature | Notes |
-| --- | --- | --- |
-| `mail` | `mail(reg, { to, subject })` | Message summaries that match. `to` is a substring of `Name <address>`, and a bare address matches on the address alone. `subject` is a substring or a `RegExp`. No filter returns the whole box, up to 500 messages. |
-| `mailCount` | `mailCount(reg)` | The mailbox `total`. The total is shared and only grows, so compare it before and after a send. |
-| `mailMessage` | `mailMessage(reg, id)` | One full message. An `id` that is not alphanumeric is Blocked before docker is reached. |
+`ReadMail` is the ability to read the mailbox. The Stage builds one per scope in each attempt and gives it to every actor with that scope, so a script never builds it. An actor without it throws an `Inconclusive` that names the mailpit adapter. Each lever below is a question on it, and its last argument is an `opts` object that reaches the lever.
 
-Each lever takes an `opts.run` seam as its last argument, used by tests to replace the docker call.
+| Question | Signature | Notes |
+| --- | --- | --- |
+| `Mail` | `Mail.matching({ to, subject }, opts)` | Message summaries that match. `to` is a substring of `Name <address>`, and a bare address matches on the address alone. `subject` is a substring or a `RegExp`. No filter returns the whole box, up to 500 messages. |
+| `MailCount` | `MailCount.total(opts)` | The mailbox `total`. The total is shared and only grows, so compare it before and after a send. |
+| `MailMessage` | `MailMessage.withId(id, opts)` | One full message. An `id` that is not alphanumeric is Blocked before docker is reached. |
+
+`opts.run` is a seam that tests use to replace the docker call.
 
 ### Configuration
 

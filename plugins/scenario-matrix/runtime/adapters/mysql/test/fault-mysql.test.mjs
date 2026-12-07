@@ -1,8 +1,8 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { stopFault } from '../fault.mjs';
 import * as dockerAdapter from '../adapter-docker.mjs';
+const { stopFault } = dockerAdapter;
 import * as sqlAdapter from '../adapter-sql.mjs';
 import * as mysqlAdapter from '../adapter-mysql.mjs';
 const { schemaFreeze } = mysqlAdapter.drivers;

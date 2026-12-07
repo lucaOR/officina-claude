@@ -6,8 +6,6 @@
 import { driver } from './ext.mjs';
 
 export const routeFault = async (...args) => driver('routeFault')(...args);
-export const stubFault = (...args) => driver('stubFault')(...args);
-export const stopFault = async (...args) => driver('stopFault')(...args);
 
 export async function race(n, fn) {
   const settled = await Promise.allSettled(Array.from({ length: n }, (_, i) => fn(i)));

@@ -45,7 +45,7 @@ infra:
       admin: { container: app-web }     # workdir defaults to defaultWorkdir, with {service} filled in
 ```
 
-Every container an `exec` entry names joins the docker adapter's fault perimeter, so `PauseDatabase.container` and `stopFault` may target it.
+Every container an `exec` entry names joins the docker adapter's fault perimeter, so `PauseDatabase.container` and `StopContainer` may target it.
 
 ### Hooks
 

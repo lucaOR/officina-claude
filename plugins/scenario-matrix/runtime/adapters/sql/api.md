@@ -8,7 +8,7 @@ This adapter is internal: detection never proposes it, and it arrives through th
 
 2. How do you know it is ready, without waiting a fixed time?
 
-   The adapter does not wait. Its levers run one statement and either answer or fail. Whether a database container is answering after a fault is the dialect adapter's question: it registers the probe that `stopFault` polls, through the docker adapter's `addReadyProbe`.
+   The adapter does not wait. Its levers run one statement and either answer or fail. Whether a database container is answering after a fault is the dialect adapter's question: it registers the probe that `StopContainer` polls, through the docker adapter's `addReadyProbe`.
 
 3. What deterministic marker shows it processed something?
 
@@ -32,7 +32,7 @@ infra:
       scn_admin: { container: admin_db, client: "<client> -uroot", dialect: <dialect> }   # dialect stated
 ```
 
-A mapping entry takes `client` as a string or a list of arguments. The key `db` is validated when the registry loads, and `reg.dbTarget(name)` returns `{ db, container, client, dialect }`. The containers of the `db` entries count as part of the fault perimeter that `stopFault` checks.
+A mapping entry takes `client` as a string or a list of arguments. The key `db` is validated when the registry loads, and `reg.dbTarget(name)` returns `{ db, container, client, dialect }`. The containers of the `db` entries count as part of the fault perimeter that `StopContainer` checks.
 
 ### Matrix ops
 

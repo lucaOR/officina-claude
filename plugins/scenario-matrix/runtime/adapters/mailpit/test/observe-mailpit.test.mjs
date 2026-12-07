@@ -1,7 +1,8 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mail, mailCount, mailMessage } from '../observe.mjs';
-import { matchMessages, mailPayload, MAIL_LIST_LIMIT } from '../adapter-mailpit.mjs';
+import { mail, mailCount, mailMessage, matchMessages, mailPayload, MAIL_LIST_LIMIT, ReadMail, Mail, MailCount, MailMessage } from '../mail.mjs';
+import { Actor } from '../screenplay.mjs';
+import { Inconclusive } from '../errors.mjs';
 import * as dockerAdapter from '../adapter-docker.mjs';
 import * as mailpitAdapter from '../adapter-mailpit.mjs';
 import { collectProbes } from '../selftest.mjs';
@@ -98,4 +99,36 @@ test('the mailCount probe reads only and needs the enabled flag', async (t) => {
   assert.equal(probes(cfg)[0].missing, undefined);
   installFakeDocker(t, `echo '{"total":3,"messages":[]}'`);
   assert.equal(await probes(cfg)[0].run(REG, cfg), true);
+});
+
+// --- the ReadMail ability ---
+
+const mailer = (reg = REG) => new Actor('Ann').whoCan(ReadMail.using({ reg, row: { id: 'R-01' }, scope: null }));
+
+test('Mail, MailCount and MailMessage answer through an actor', async () => {
+  const seen = [];
+  const run = async (args) => { seen.push(args.at(-1)); return args.at(-1).includes('/message/') ? '{"ID":"aB3"}' : JSON.stringify(PAYLOAD); };
+  const ann = mailer();
+  assert.deepEqual((await ann.answer(Mail.matching({ to: 'b@x.test' }, { run }))).map(m => m.ID), ['cD4']);
+  assert.equal((await ann.answer(Mail.matching({}, { run }))).length, 2);
+  assert.equal(await ann.answer(MailCount.total({ run })), 2);
+  assert.deepEqual(await ann.answer(MailMessage.withId('aB3', { run })), { ID: 'aB3' });
+  assert.equal(seen.at(-1), 'http://127.0.0.1:8025/api/v1/message/aB3');
+});
+
+test('the mail questions keep the levers\' Blocked classification', async () => {
+  const ann = mailer();
+  await assert.rejects(() => ann.answer(MailMessage.withId('../x', { run: async () => { throw new Error('docker reached'); } })), Blocked);
+  await assert.rejects(() => mailer({ raw: {} }).answer(MailCount.total()), e => e instanceof Blocked && /container.*api/s.test(e.message));
+});
+
+test('an actor without ReadMail is told to add the mailpit adapter', async () => {
+  await assert.rejects(() => new Actor('Bob').answer(MailCount.total()),
+    e => e instanceof Inconclusive && /cannot ReadMail \(the mailpit adapter\)/.test(e.message));
+});
+
+test('the adapter hands every actor ReadMail through environment()', () => {
+  const ability = mailpitAdapter.environment(null, { reg: REG, row: { id: 'R-01' } });
+  assert.ok(ability instanceof ReadMail);
+  assert.equal(ability.reg, REG);
 });

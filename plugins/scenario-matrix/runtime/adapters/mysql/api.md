@@ -6,7 +6,7 @@
 
 2. How do you know it is ready, without waiting a fixed time?
 
-   `mysqladmin ping` inside a container answers `mysqld is alive` once the server accepts connections. The adapter registers that probe with the docker adapter, so `stopFault` polls it after `docker start` instead of trusting that the container is merely running. A container named by a `db` entry is pinged directly, with its client's arguments, because a server that denies the ping never answers `alive`. A fault container whose `ready_via` names a `db` container is pinged from that one, with `-h <container>`. Any other container is left to docker.
+   `mysqladmin ping` inside a container answers `mysqld is alive` once the server accepts connections. The adapter registers that probe with the docker adapter, so `StopContainer` polls it after `docker start` instead of trusting that the container is merely running. A container named by a `db` entry is pinged directly, with its client's arguments, because a server that denies the ping never answers `alive`. A fault container whose `ready_via` names a `db` container is pinged from that one, with `-h <container>`. Any other container is left to docker.
 
 3. What deterministic marker shows it processed something?
 

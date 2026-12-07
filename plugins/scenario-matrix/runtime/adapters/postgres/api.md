@@ -6,7 +6,7 @@
 
 2. How do you know it is ready, without waiting a fixed time?
 
-   `pg_isready` inside a container answers `accepting connections` once the server takes connections. The adapter registers that probe with the docker adapter, so `stopFault` polls it after `docker start` instead of trusting that the container is merely running. A container named by a `db` entry is asked directly, with the `-U` role from its client args. A fault container whose `ready_via` names a `db` container is asked from that one, with `-h <container>`. Any other container is left to docker.
+   `pg_isready` inside a container answers `accepting connections` once the server takes connections. The adapter registers that probe with the docker adapter, so `StopContainer` polls it after `docker start` instead of trusting that the container is merely running. A container named by a `db` entry is asked directly, with the `-U` role from its client args. A fault container whose `ready_via` names a `db` container is asked from that one, with `-h <container>`. Any other container is left to docker.
 
 3. What deterministic marker shows it processed something?
 
@@ -14,7 +14,7 @@
 
 4. How do you force it to fail and undo that?
 
-   It does not, in version 1. There is no `schemaFreeze` and no fault lever for this database. A scenario that needs the database unreachable stops its container with the docker adapter's `stopFault` and restores it with the same lever, which waits on the readiness probe above.
+   It does not, in version 1. There is no `schemaFreeze` and no fault lever for this database. A scenario that needs the database unreachable stops its container with the docker adapter's `StopContainer` and restores it with the same lever, which waits on the readiness probe above.
 
 5. What does it do that the others don't?
 

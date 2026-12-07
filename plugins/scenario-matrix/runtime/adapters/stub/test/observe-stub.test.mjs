@@ -1,7 +1,9 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { stub } from '../observe.mjs';
+import { stub, ControlStubs, StubRequests, ClearStub } from '../stubs.mjs';
+import { Actor } from '../screenplay.mjs';
+import { Inconclusive } from '../errors.mjs';
 import * as stubAdapter from '../adapter-stub.mjs';
 import { collectProbes } from '../selftest.mjs';
 import { __setForTest } from '../ext.mjs';
@@ -116,4 +118,35 @@ test('the stub probe reads the journal only, and needs a stub name', async () =>
     assert.equal(await probe(cfg).run(reg, cfg), false, 'a journal that did not grow is a failed probe');
     assert.ok(seen.every(s => !s.url.startsWith('/__scn/') || s.method === 'GET'), 'the probe never writes to the control plane');
   });
+});
+
+// --- the ControlStubs ability ---
+
+const stubActor = base => new Actor('Ann').whoCan(ControlStubs.using({ reg: { epic: 'E1', raw: { stubs: { payments: base } } }, row: { id: 'R-01' }, scope: null }));
+
+test('StubRequests and ClearStub drive the stub journal through an actor', async () => {
+  const journal = [{ method: 'GET', path: '/x', body: '', at: 'now' }];
+  await withServer(answer(200, JSON.stringify(journal)), async (base, seen) => {
+    const ann = stubActor(base);
+    assert.deepEqual(await ann.answer(StubRequests.of('payments')), journal);
+    await ann.attemptsTo(ClearStub.named('payments'));
+    assert.deepEqual(seen, [{ method: 'GET', url: '/__scn/requests' }, { method: 'DELETE', url: '/__scn/requests' }]);
+  });
+});
+
+test('the stub interactions keep the levers\' Blocked typing', async () => {
+  await withServer(answer(500), async (base) => {
+    await assert.rejects(() => stubActor(base).attemptsTo(ClearStub.named('payments')), e => e instanceof Blocked && /journal clear returned 500/.test(e.message));
+  });
+  await assert.rejects(() => stubActor('http://127.0.0.1:1').answer(StubRequests.of('nope')), e => e instanceof Blocked && /unknown stub: nope/.test(e.message));
+});
+
+test('an actor without ControlStubs is told to add the stub adapter', async () => {
+  await assert.rejects(() => new Actor('Bob').answer(StubRequests.of('payments')),
+    e => e instanceof Inconclusive && /cannot ControlStubs \(the stub adapter\)/.test(e.message));
+});
+
+test('the adapter hands every actor ControlStubs through environment()', () => {
+  const ability = stubAdapter.environment(null, { reg: { raw: {} }, row: { id: 'R-01' } });
+  assert.ok(ability instanceof ControlStubs);
 });

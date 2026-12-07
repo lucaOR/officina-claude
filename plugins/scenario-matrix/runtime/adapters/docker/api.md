@@ -6,7 +6,7 @@
 
 2. How do you know it is ready, without waiting a fixed time?
 
-   For a container that was faulted, `stopFault` polls after `docker start` until the container answers. `fault_containers.<container>.ready_via` names the container that probes readiness of the faulted one. Docker itself does not read it: a database adapter registers the probe that does (through `addReadyProbe`), and that probe decides first for the containers it understands. For every other container docker alone judges: a container with a healthcheck is ready when docker reports it `healthy`, and one without is ready when docker reports it `running`. The wait ends at the first ready answer or after 60 seconds, and a container that never answers is Blocked.
+   For a container that was stopped, `StopContainer` polls after `docker start` until the container answers. `fault_containers.<container>.ready_via` names the container that probes readiness of the faulted one. Docker itself does not read it: a database adapter registers the probe that does (through `addReadyProbe`), and that probe decides first for the containers it understands. For every other container docker alone judges: a container with a healthcheck is ready when docker reports it `healthy`, and one without is ready when docker reports it `running`. The wait ends at the first ready answer or after 60 seconds, and a container that never answers is Blocked.
 
 3. What deterministic marker shows it processed something?
 
@@ -14,7 +14,7 @@
 
 4. How do you force it to fail and undo that?
 
-   `PauseDatabase.container(name)`, an interaction a database adapter provides, pauses the container through this adapter's `dbFault` driver, and `stopFault(ctx, reg, container)` stops it. Both return `{ restore }`. `PauseDatabase` registers its restore on the actor's database ability, which undoes it when the attempt ends, and `stopFault` registers its restore on `ctx.cleanups`, which `scenario()` runs on every exit path. A pause leaves the socket bound, so a client connects and then hangs. A stop removes the container from docker's DNS, so the client fails at once. Both are opt-in: the environment variable `SCN_ALLOW_CONTAINER_FAULT=1` must be set, the container must be named in `infra.env_registry` (`fault_containers`, or a container another adapter's registry names), and it must not be listed in `adapters.docker.sharedContainers`. A recovery is armed on process exit, SIGTERM and SIGINT, so a scenario that dies mid-fault does not leave the container paused or stopped.
+   `PauseDatabase.container(name)`, an interaction a database adapter provides, pauses the container through this adapter's `dbFault` driver, and `StopContainer.named(container, opts)` stops it. `PauseDatabase` registers its restore on the actor's database ability and `StopContainer` registers its restore on the actor's `ManageContainers`, and each ability undoes it, in reverse order, when the attempt ends, however it ended. A pause leaves the socket bound, so a client connects and then hangs. A stop removes the container from docker's DNS, so the client fails at once. Both are opt-in: the environment variable `SCN_ALLOW_CONTAINER_FAULT=1` must be set, the container must be named in `infra.env_registry` (`fault_containers`, or a container another adapter's registry names), and it must not be listed in `adapters.docker.sharedContainers`. A recovery is armed on process exit, SIGTERM and SIGINT, so a scenario that dies mid-fault does not leave the container paused or stopped.
 
 5. What does it do that the others don't?
 
@@ -41,7 +41,9 @@ infra:
 | `LogLines` | `LogLines.of(service, { grep })` | A question. Lines since the attempt began, merged from stdout and stderr, ANSI colour removed, sorted by timestamp. |
 | `NoLogLine` | `NoLogLine.in(service, pattern)` | An interaction. Ko when a line matches. |
 | `dbFault` | driver `dbFault(reg, container, opts)` | Pauses. `restore()` unpauses. Reached through `PauseDatabase.container`, not exported to scripts. |
-| `stopFault` | `stopFault(ctx, reg, container, opts)` | Stops. `restore()` starts and waits for readiness. |
+| `ManageContainers` | built by the Stage | The ability to stop containers. The Stage builds one per scope in each attempt and gives it to every actor with that scope, so a script never builds it. An actor without it throws an `Inconclusive` that names the docker adapter. It keeps a private context whose cleanups its `discard()` runs in reverse order, each in its own try. |
+| `StopContainer` | `StopContainer.named(container, opts)` | An interaction. Stops the container. When the ability is discarded the container is started again and waited for until it answers, and a container that never answers is Blocked. No other container command ships. |
+| `stopFault` | `stopFault(ctx, reg, container, opts)` | The lever behind `StopContainer`. It is not exported to scripts. |
 
 A log read with no slice start (the lever was called outside `scenario()`) is Inconclusive, never a whole-history read.
 

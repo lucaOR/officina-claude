@@ -6,13 +6,12 @@
   "detect": [
     { "kind": "registryKey", "key": "stubs" }
   ],
-  "files": ["adapter-stub.mjs"],
+  "files": ["stubs.mjs", "adapter-stub.mjs"],
   "exports": {
-    "observe.mjs": ["stub"],
-    "fault.mjs": ["stubFault"]
+    "stubs.mjs": ["stub", "stubFault", "ControlStubs", "StubRequests", "ClearStub", "FailStub"]
   },
   "drivers": ["stub", "stubFault"],
-  "rawLevers": [],
+  "rawLevers": ["stub", "stubFault"],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},

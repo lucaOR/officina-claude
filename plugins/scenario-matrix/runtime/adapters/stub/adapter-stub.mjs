@@ -1,16 +1,23 @@
 // The stub adapter's contribution module: the `stubs` and `stubs_internal` registry keys, the
 // `stubInternal` accessor, the `stub` (request journal) and `stubFault` drivers, and the selftest
-// probes. The keys of `drivers` equal the `drivers` array of adapter.json.
+// probes. The levers live in stubs.mjs beside the ControlStubs ability. The keys of `drivers` equal
+// the `drivers` array of adapter.json.
 //
 // A stub is any server that answers a control plane under `/__scn/`: `GET` and `DELETE`
 // `/__scn/requests` for its journal, `POST` and `DELETE` `/__scn/fail` for its faults. Every call
 // goes through the http adapter's `scnFetch`, so the adapter requires http.
 import { Blocked } from './errors.mjs';
 import { scnFetch } from './http.mjs';
+import { stub, stubFault, ControlStubs } from './stubs.mjs';
 
 export const name = 'stub';
 
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+// --- environment ---
+
+// Every actor in an attempt gets the ability to control the stubs.
+export const environment = (scope, { reg, row }) => ControlStubs.using({ reg, row, scope });
 
 // --- registry: stubs, stubs_internal ---
 
@@ -46,60 +53,7 @@ export const registry = {
   }),
 };
 
-// --- stub: the request journal ---
-
-function stubJournal(reg, stubName) {
-  const base = reg.raw.stubs?.[stubName];
-  if (!base) throw new Blocked(`unknown stub: ${stubName} (add infra.env_registry.stubs.${stubName})`);
-  return {
-    async requests() {
-      const res = await scnFetch(`${base}/__scn/requests`);
-      if (!res.ok) {
-        throw new Blocked(
-          `stub ${stubName} journal returned ${res.status} — its __scn control plane is not `
-          + `answering at ${base}/__scn/requests`,
-        );
-      }
-      return res.json();
-    },
-    // A script that pushes its own requests against a stub needs to start from an empty journal.
-    // The journal has no per-scenario reset of its own, so an entry left by an earlier solo
-    // rehearsal would otherwise let a later find()-style assert match the wrong run's request.
-    async clear() {
-      const res = await scnFetch(`${base}/__scn/requests`, { method: 'DELETE' });
-      if (!res.ok) {
-        throw new Blocked(
-          `stub ${stubName} journal clear returned ${res.status} — its __scn control plane is not `
-          + `answering DELETE ${base}/__scn/requests`,
-        );
-      }
-    },
-  };
-}
-
-// --- stubFault ---
-
-function stubFault(reg, stubName) {
-  const base = reg.raw.stubs?.[stubName];
-  if (!base) throw new Blocked(`unknown stub: ${stubName}`);
-  return {
-    async fail({ path, status = 500, times = Infinity }) {
-      const res = await scnFetch(`${base}/__scn/fail`, {
-        method: 'POST',
-        body: JSON.stringify({ path, status, times: times === Infinity ? null : times }),
-      });
-      if (!res.ok) throw new Blocked(`stub ${stubName} fault injection returned ${res.status}`);
-    },
-    // Symmetric with fail(): a silently failed clear leaves a fault live for the NEXT scenario,
-    // which then fails in code that is not its own, so a bad response is never swallowed.
-    async clear() {
-      const res = await scnFetch(`${base}/__scn/fail`, { method: 'DELETE' });
-      if (!res.ok) throw new Blocked(`stub ${stubName} fault clear returned ${res.status}`);
-    },
-  };
-}
-
-export const drivers = { stub: stubJournal, stubFault };
+export const drivers = { stub, stubFault };
 
 // --- selftest ---
 
@@ -112,7 +66,7 @@ export const selftest = [
     needs: ['adapters.stub.selftest.name'],
     run: async (reg, cfg) => {
       const stubName = cfg.adapters.stub.selftest.name;
-      const journal = stubJournal(reg, stubName);
+      const journal = stub(reg, stubName);
       const before = (await journal.requests()).length;
       await scnFetch(`${reg.raw.stubs[stubName]}/scn-selftest-ping`).catch(() => {});
       return (await journal.requests()).length > before;

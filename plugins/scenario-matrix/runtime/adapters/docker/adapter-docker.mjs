@@ -9,6 +9,7 @@ import { adapterConfig } from './config.mjs';
 import { contributions, driver } from './ext.mjs';
 import { logs, logSliceStart, markLogSlice } from './observe.mjs';
 import { closePooledShells, dockerRun, registeredReady } from './docker.mjs';
+import { Ability, Interaction, leverContext, drainCleanups } from './screenplay.mjs';
 
 export const name = 'docker';
 
@@ -225,7 +226,7 @@ export async function dbFault(reg, container, {
 // The restore is registered on ctx.cleanups (every scenario.mjs exit path) AND on exit/SIGTERM/
 // SIGINT, because cleanups cover a scenario that fails and signals cover a timeout kill or Ctrl-C,
 // and neither covers the other.
-async function stopFault(ctx, reg, container, {
+export async function stopFault(ctx, reg, container, {
   run = dockerRun,
   startSync = defaultStartSync,
   reraiseSignal = defaultReraiseSignal,
@@ -276,6 +277,41 @@ async function stopFault(ctx, reg, container, {
   await run(['stop', container]);
   return { restore };
 }
+
+// --- the Screenplay surface ---
+
+// The ability to manage the containers inside the fault perimeter. The Stage builds one per scope per
+// attempt and gives it to every actor with that scope. It holds a private lever context, so a
+// container an actor stops is started again, and waited for, when the ability is discarded.
+export class ManageContainers extends Ability {
+  static adapter = 'docker';
+
+  static using({ reg, row }) { return new ManageContainers(reg, row); }
+
+  #reg;
+  #ctx;
+
+  constructor(reg, row) {
+    super();
+    this.#reg = reg;
+    this.#ctx = leverContext({ epic: reg?.epic, id: row?.id });
+  }
+
+  // stopFault registers its restore on the context it is given, which discard() drains.
+  stop(container, opts) { return stopFault(this.#ctx, this.#reg, container, opts); }
+
+  async discard() { await drainCleanups(this.#ctx); }
+}
+
+// The only container command that ships: it has a consumer, and no other does.
+export const StopContainer = {
+  named: (container, opts) => Interaction.where(`stop the ${container} container`, async (actor) => {
+    await ManageContainers.as(actor).stop(container, opts);
+  }),
+};
+
+// Every actor in an attempt gets the ability to manage containers.
+export const environment = (scope, { reg, row }) => ManageContainers.using({ reg, row, scope });
 
 export const drivers = {
   'logSource.docker': logSourceDocker,

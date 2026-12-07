@@ -14,7 +14,7 @@
 
 4. How do you force it to fail and undo that?
 
-   The client has no fault of its own. A row that needs the service down uses a fault from another adapter, such as `stopFault`, and then asserts that `request` throws Blocked at the transport.
+   The client has no fault of its own. A row that needs the service down uses a fault from another adapter, such as `StopContainer`, and then asserts that `request` throws Blocked at the transport.
 
 5. What does it do that the others don't?
 

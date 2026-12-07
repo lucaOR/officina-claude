@@ -72,7 +72,7 @@ The core models a scenario as actors performing activities, following the names 
 
 ## Facade functions
 
-Some names in the project's `index.mjs`, such as `mail`, `mailCount`, `mailMessage`, `stub`, `routeFault`, `stubFault` and `stopFault`, are facades. A facade is exported only when an installed adapter drives it. A project that has no adapter for a facade does not see the name in its index at all, and the generated `PROVIDERS` map records which catalog adapters can drive each one.
+Some names in the project's `index.mjs`, such as `routeFault`, are facades. A facade is exported only when an installed adapter drives it. A project that has no adapter for a facade does not see the name in its index at all, and the generated `PROVIDERS` map records which catalog adapters can drive each one.
 
 Calling a fault facade whose driver is missing throws a `Blocked` that names the adapter to add, and the command to add it with. For what a facade does, its arguments and its markers, read the api.md section of the adapter that drives it.
 

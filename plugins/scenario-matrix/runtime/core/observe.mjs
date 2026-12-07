@@ -1,8 +1,7 @@
-// Backend observation: log slices, mail, stub request journals. Core keeps what
+// Backend observation: log slices. Core keeps what
 // names no technology: the slice mark, the source lookup, the
 // grep filtering and the negative assert. Reading a source is a driver, one per
-// source kind (`logSource.<kind>`), and mail and stubs are drivers of their
-// own, all contributed by adapters. A driver `logSource.<kind>` is an object:
+// source kind (`logSource.<kind>`), contributed by an adapter. A driver `logSource.<kind>` is an object:
 //
 //   read(reg, src, opts)         -> Promise<string>  the source's text
 //   capture(reg, src, dir, opts) -> Promise<void>    writes <dir>/<src.service>.log
@@ -99,8 +98,3 @@ export async function captureLogs(reg, dir, opts = {}) {
   writeFileSync(join(target, '_sources.txt'), `slice since ${sliceStart ?? '(unmarked)'}\n${index.join('\n')}\n`);
   return target;
 }
-
-export const mail = async (reg, filter = {}, opts = {}) => driver('mail')(reg, filter, opts);
-export const mailCount = async (reg, opts = {}) => driver('mailCount')(reg, opts);
-export const mailMessage = async (reg, id, opts = {}) => driver('mailMessage')(reg, id, opts);
-export const stub = (reg, name) => driver('stub')(reg, name);
