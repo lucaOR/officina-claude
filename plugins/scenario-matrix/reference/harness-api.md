@@ -42,7 +42,7 @@ STALE (3) is reported when the row's `compiled_from` hash no longer matches the 
 
 ### Hash (`hash.mjs`)
 
-`compiledFrom(row)` returns the first 12 hex characters of a sha256 over the canonical JSON of the row's `id`, `behaviour`, `reach`, `env`, `setup` and `expected` fields. Other fields, such as `status`, `steps` or `priority`, never change it. A compiled script carries the value in its header line `// scenario: <id> compiled_from: <hash>` and in its `scenario()` call.
+`compiledFrom(row)` returns the first 12 hex characters of a sha256 over the canonical JSON of the row's `id`, `behaviour`, `reach`, `actor`, `env`, `setup` and `expected` fields. Other fields, such as `status`, `steps` or `priority`, never change it. A compiled script carries the value in its header line `// scenario: <id> compiled_from: <hash>` and in its `scenario()` call.
 
 ### Screenplay (`screenplay.mjs`)
 
@@ -145,6 +145,8 @@ Absent, the default returns `reg.host(alias)`, with `https://` added for `'navig
 `selftest.probes(reg, { config }) -> Probe[]` is called by `selftest.mjs` after the adapters' probes are collected, for checks that cross adapters. A probe is `{ name, needs, run(reg, cfg) }`. Absent, the project adds no probes.
 
 ### Check
+
+The core check validates the matrix's structure. A row's `reach` must be a non-empty string, and one of config `check.reaches` when that list is not empty. A row's optional `actor` must name a member of the cast that `hooks.mjs` exports, and is refused when no cast is exported. An adapter may contribute `check = { ops(data) -> string[] }`, which reports problems with the ops it owns; `checkMatrix` appends every installed adapter's problems after its own, in adapter order.
 
 - `check.keys -> { [envRegistryKey]: (value) => string | null }` validates `infra.env_registry` keys that the core and the adapters do not know. A returned string is the error. A key that no adapter and no hook names passes unchecked, so the hook adds validation only for the keys it lists. Absent, every such key passes unchecked.
 - `check.rowFields -> { [field]: (value, row) => string | null }` validates extra row fields. A returned string is the error. A field the hook does not list passes unchecked, and so does a listed field that a row leaves out. Absent, every extra field passes unchecked.

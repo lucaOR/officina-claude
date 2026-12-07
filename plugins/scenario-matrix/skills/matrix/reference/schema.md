@@ -51,7 +51,8 @@ infra:                            # required whenever any scenario uses a scn_* 
 scenarios:
   - id: <family-letter>-<number>  # e.g. B-01; unique within the file
     behaviour: "one line, observable, user- or system-facing"
-    reach: browser                 # browser|wiring|auth|be-only|ops
+    reach: browser                 # a name from the project's check.reaches
+    actor: admin                   # optional; a name in the project's cast
     priority: P1                   # P1|P2|P3
     env: {app: web, authed_as: "scn-admin@example.test"}
     setup:                         # before-state, ordered, typed ops
@@ -67,7 +68,7 @@ scenarios:
     last_run: null                 # date + OK/KO, set by /scenario-matrix:run
     bug_ref: null                  # bug id in a run report, set by /scenario-matrix:run
     script: _scripts/billing/B-06.mjs     # relative to .claude/scenarios/; absent = uncompiled
-    compiled_from: 9f31ac4b2e77           # hash of id+behaviour+reach+env+setup+expected at compile time
+    compiled_from: 9f31ac4b2e77           # hash of id+behaviour+reach+actor+env+setup+expected at compile time
     compiled: "verified 2026-07-29"       # or "pending <reason>"; never set from a KO run
 ```
 
@@ -87,6 +88,13 @@ means `run.mjs --plan` lists the scenario as `uncompiled`.
   `file:line` locator, when useful, goes in the `behaviour` line or a comment.)
 - `expected: OPEN` always pairs with `status: open` and a trailing note
   `"unspecified — needs PO"` appended to `behaviour`.
+- `actor` (optional) names the member of the project's `cast`, exported from
+  `hooks.mjs`, that runs the row. It is hashed into `compiled_from`, and the
+  check refuses a name the cast does not list, or any actor when `hooks.mjs`
+  exports no cast.
+- `reach` is a non-empty string. The allowed names come from the project's
+  config `check.reaches`; when that list is empty, any non-empty string is
+  accepted. The names below are examples only.
 - `reach` picks the levers the compiled script is written against. Every
   reach runs the same way — a Node script under `_scripts/` importing from
   `_lib/index.mjs` — so this is a statement about which levers the script
@@ -118,7 +126,7 @@ means `run.mjs --plan` lists the scenario as `uncompiled`.
 - `script`, `compiled_from`, and `compiled` are written only by `compile` (see
   `compile.md`) — never hand-authored or hand-edited. `compiled_from` is
   computed by `_lib/hash.mjs`'s `compiledFrom()` over the row's
-  `id`/`behaviour`/`reach`/`env`/`setup`/`expected`; editing `steps` or
+  `id`/`behaviour`/`reach`/`actor`/`env`/`setup`/`expected`; editing `steps` or
   `priority` does NOT change it and does NOT mark a compiled script stale.
   The yaml's `compiled_from` is a RECORD of what the script was compiled
   from, not the input to any check: nothing reads it. Both staleness
@@ -200,8 +208,8 @@ mutate files or per-case directories.
   login recipe from `env_registry.login`):
   - `login: {recipe, id?, stop_at?, ...}` — replay a named login recipe from
     `env_registry.login`. `recipe` (required) names the recipe. `id` — login
-    identity (required unless config `check.noIdentityRecipes` lists the
-    recipe, because it cannot be handed an identity). `stop_at` — a recipe
+    identity (optional: the row's `actor` says who acts, and the check no
+    longer requires an `id`). `stop_at` — a recipe
     `expect-screen` marker to halt at, for scenarios asserting a mid-flow
     segment rather than a completed login (omit = run the recipe whole). Any
     other field is a parameter a project login op consumes, as

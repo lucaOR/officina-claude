@@ -196,11 +196,11 @@ fields from the adapters and from the project's `check.keys` and
   product path, and present under `_artifacts/<epic>/`. A `seed` artifact's
   `target` must match `^scn_`.
 - `infra.env_registry` is a mapping. `hosts` must be a map of alias -> string.
-  `login` must be a map of recipe -> step list, plus `markers`, a map of
+  The browser adapter validates `login`: it must be a map of recipe -> step list, plus `markers`, a map of
   marker -> literal assertion string. Once markers exist, every recipe's
   `expect-screen <marker>` must name a defined marker. Every other key is
   checked by the adapter or the project hook that declares it.
-- A `login:` op names a `recipe`. Once a `login` block exists (membership is
+- The browser adapter's `check.ops` checks each `login:` op: it names a `recipe`. Once a `login` block exists (membership is
   only enforced then), the recipe must be one of its keys. Once markers exist, a `stop_at`
   must halt at a defined marker.
 - Each extra row field the project declares passes its `check.rowFields`
