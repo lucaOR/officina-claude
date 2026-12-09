@@ -5,7 +5,7 @@ import { Blocked } from '../errors.mjs';
 import { spawnSync } from 'node:child_process';
 import { cpSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 test('hook returns the project function when defined, else the fallback', (t) => {
   const isWarm = () => true;
@@ -103,7 +103,7 @@ test('loading a project hooks.mjs that exports login fails with the same message
   writeFileSync(join(copy, 'hooks.mjs'), 'export const login = { ops: {} };\n');
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(join(copy, 'ext.mjs'))})`], { encoding: 'utf8', env });
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(join(copy, 'ext.mjs')).href)})`], { encoding: 'utf8', env });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /login\.ops is now browser\.flowOps/);
 });
