@@ -12,10 +12,10 @@
   ],
   "files": ["docker.mjs", "adapter-docker.mjs"],
   "exports": {
-    "observe.mjs": ["logs", "noLog"],
-    "fault.mjs": ["dbFault", "stopFault"]
+    "adapter-docker.mjs": ["ManageContainers", "StopContainer"]
   },
   "drivers": ["logSource.docker", "dbFault", "stopFault"],
+  "rawLevers": [],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},

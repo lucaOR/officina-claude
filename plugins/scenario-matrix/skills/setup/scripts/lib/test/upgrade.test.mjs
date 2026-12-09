@@ -284,3 +284,28 @@ test('add --take overwrites a same-named project file and records it', () => {
   assert.equal(manifest.files['db.mjs'], sha(pluginFile('db.mjs')));
   assert.equal(manifest.kept, undefined);
 });
+
+test('upgrade reports the names 0.3.0 removed with their homes, drops them from previousExports and still verifies', () => {
+  const repo = freshRepo();
+  writeManifestFiles(repo, m => { m.previousExports = ['login', 'mailCount', 'schemaFreeze', 'sql']; });
+  const lines = [];
+  const { run, ran } = seam();
+  const result = upgrade(repo, {}, { run, out: line => lines.push(line) });
+  assert.deepEqual(result.removed, ['login', 'mailCount', 'schemaFreeze']);
+  for (const [name, home] of [['login', 'Flow.called'], ['mailCount', 'MailCount.total'], ['schemaFreeze', 'FreezeSchema.named']]) {
+    assert.equal(lines.filter(l => l.includes(`${name}, now`) && l.includes(home)).length, 1, name);
+  }
+  assert.deepEqual(readManifest(lib(repo)).previousExports, ['sql']);
+  assert.ok(ran.includes('npm test'), 'verify ran');
+  assert.doesNotThrow(() => upgrade(repo, {}, seam()), 'a second upgrade has nothing left to report or refuse');
+  assert.deepEqual(upgrade(repo, {}, seam()).removed, []);
+});
+
+test('upgrade stops with exit 4 before writing when a name is neither provided nor removed on purpose', () => {
+  const repo = freshRepo();
+  ageFile(repo, 'db.mjs');
+  writeManifestFiles(repo, m => { m.previousExports = ['login', 'vanished']; });
+  const before = snapshot(join(repo, SCN));
+  assert.throws(() => upgrade(repo, {}, seam()), err => err.exitCode === 4 && /vanished/.test(err.message) && !/\blogin\b/.test(err.message));
+  assert.deepEqual(snapshot(join(repo, SCN)), before, 'nothing written');
+});

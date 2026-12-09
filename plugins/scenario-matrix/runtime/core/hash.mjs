@@ -4,11 +4,11 @@
 // run order, not behaviour. `steps` is excluded as well: once a scenario is
 // compiled, the script is the authority on HOW — so editing a row's `steps`
 // after compiling it will NEVER mark the compiled script stale. Only a
-// change to id/behaviour/reach/env/setup/expected trips the staleness gate.
+// change to id/behaviour/reach/actor/env/setup/expected trips the staleness gate.
 import { createHash } from 'node:crypto';
 import { isMain } from './paths.mjs';
 
-const FIELDS = ['id', 'behaviour', 'reach', 'env', 'setup', 'expected'];
+const FIELDS = ['id', 'behaviour', 'reach', 'actor', 'env', 'setup', 'expected'];
 
 export function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;

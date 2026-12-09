@@ -6,15 +6,15 @@
 
 2. How do you know it is ready, without waiting a fixed time?
 
-   `mysqladmin ping` inside a container answers `mysqld is alive` once the server accepts connections. The adapter registers that probe with the docker adapter, so `stopFault` polls it after `docker start` instead of trusting that the container is merely running. A container named by a `db` entry is pinged directly, with its client's arguments, because a server that denies the ping never answers `alive`. A fault container whose `ready_via` names a `db` container is pinged from that one, with `-h <container>`. Any other container is left to docker.
+   `mysqladmin ping` inside a container answers `mysqld is alive` once the server accepts connections. The adapter registers that probe with the docker adapter, so `StopContainer` polls it after `docker start` instead of trusting that the container is merely running. A container named by a `db` entry is pinged directly, with its client's arguments, because a server that denies the ping never answers `alive`. A fault container whose `ready_via` names a `db` container is pinged from that one, with `-h <container>`. Any other container is left to docker.
 
 3. What deterministic marker shows it processed something?
 
-   A row. Read the state the code under test should have left with `sql`, `one` or `scalar`. For a reset, the adapter plants a marker table before the baseline restore and checks that it is gone afterwards, which proves the restore actually ran.
+   A row. Read the state the code under test should have left with `Rows`, `OneRow` or `Value`. For a reset, the adapter plants a marker table before the baseline restore and checks that it is gone afterwards, which proves the restore actually ran.
 
 4. How do you force it to fail and undo that?
 
-   `schemaFreeze(reg, schema)` takes a WRITE lock on every base table of one schema from a single long-lived client, so every query against that schema waits while every other schema and service carries on. It returns `{ restore }`, which unlocks and waits for the confirmation. It needs `SCN_ALLOW_CONTAINER_FAULT=1`, and only a database whose name starts with `dbPrefix` can be frozen. The listing, the lock and the recovery all connect with the `db` entry's client. The lock lives as long as the client's connection, so a recovery armed on process exit, SIGTERM and SIGINT issues `KILL <connection id>` through a second connection. A lock that is not confirmed within 15 seconds is Blocked and the client is killed.
+   `FreezeSchema.named(schema)` (from the sql adapter) takes, through this adapter's `schemaFreeze` driver, a WRITE lock on every base table of one schema from a single long-lived client, so every query against that schema waits while every other schema and service carries on. The driver returns `{ restore }`, which unlocks and waits for the confirmation, and the interaction runs it when the actor's database ability is discarded. It needs `SCN_ALLOW_CONTAINER_FAULT=1`, and only a database whose name starts with `dbPrefix` can be frozen. The listing, the lock and the recovery all connect with the `db` entry's client. The lock lives as long as the client's connection, so a recovery armed on process exit, SIGTERM and SIGINT issues `KILL <connection id>` through a second connection. A lock that is not confirmed within 15 seconds is Blocked and the client is killed.
 
 5. What does it do that the others don't?
 
@@ -24,9 +24,9 @@
 
 | Lever | Signature | Notes |
 | --- | --- | --- |
-| `schemaFreeze` | `schemaFreeze(reg, schema, opts)` | Locks every base table of `schema`. `restore()` unlocks. |
+| `schemaFreeze` | driver `schemaFreeze(reg, schema, opts)` | Locks every base table of `schema`. `restore()` unlocks. Reached through `FreezeSchema.named`, not exported to scripts. |
 
-`sql`, `one` and `scalar` come from the sql adapter.
+`Rows`, `OneRow`, `Value`, `Execute` and `FreezeSchema` come from the sql adapter.
 
 ### The setup-SQL rehearsal
 

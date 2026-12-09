@@ -19,7 +19,7 @@ async function captured(fn) {
 test('--only is a prefix match', async () => {
   const ran = [];
   const mk = name => ({ name, owner: 'x', run: async () => { ran.push(name); } });
-  const { value } = await captured(() => runChecks([mk('mail'), mk('mailCount'), mk('sql')], { only: 'mail' }));
+  const { value } = await captured(() => runChecks([mk('mail'), mk('mailCount'), mk('other')], { only: 'mail' }));
   assert.deepEqual(ran, ['mail', 'mailCount']);
   assert.deepEqual(value, { ran: 2, failed: 0, skipped: 0 });
 });
@@ -122,5 +122,5 @@ test('cliArgs takes the epic from the arguments, else from selftest.defaultEpic'
   const some = { selftest: { defaultEpic: 'main' } };
   assert.deepEqual(cliArgs([], none), { epic: undefined, only: undefined });
   assert.deepEqual(cliArgs(['--only=mail'], some), { epic: 'main', only: 'mail' });
-  assert.deepEqual(cliArgs(['other', '--only=sql'], some), { epic: 'other', only: 'sql' });
+  assert.deepEqual(cliArgs(['other', '--only=other'], some), { epic: 'other', only: 'other' });
 });

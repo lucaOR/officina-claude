@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Ko, Blocked, Inconclusive } from '../errors.mjs';
+import { Ability, Cast } from '../screenplay.mjs';
 import { __setForTest } from '../ext.mjs';
 import { runScenario } from './support/run-scenario.mjs';
 import { timed } from '../timing.mjs';
@@ -121,24 +122,71 @@ test('a beforeAttempt throw is classified like a reset throw, and fn never runs'
 
 test('adapter evidence runs after a failure and its throw is swallowed', async (t) => {
   const calls = [];
-  withAdapters(t, {
-    bad: { evidence: () => { calls.push('bad'); throw new Error('evidence blew up'); } },
-    good: { evidence: async (r, dir) => { calls.push(`good:${dir}`); } },
-  });
+  class Camera extends Ability { evidence() { calls.push('shot'); return 'shot-dir'; } }
+  t.after(__setForTest({
+    hooks: { cast: Cast.of({ shooter: actor => actor.whoCan(new Camera()) }) },
+    adapters: {
+      bad: { evidence: () => { calls.push('bad'); throw new Error('evidence blew up'); } },
+      good: { evidence: async (r, dir) => { calls.push(`good:${dir}`); } },
+    },
+    providers: {},
+  }));
   const reg = { row: () => ({ id: 'E-01' }) };
-  const out = await runScenario('E-01', () => { throw new Ko('diverged'); }, {
+  const out = await runScenario('E-01', (ctx) => { ctx.actorCalled('shooter'); throw new Ko('diverged'); }, {
     registry: () => reg,
-    captureEvidence: () => { calls.push('shot'); return 'shot-dir'; },
     captureServerLogs: () => { calls.push('logs'); },
     today: () => '2026-07-29',
   });
   assert.equal(out.result, 'KO');
   assert.equal(out.why, 'diverged');
-  // The existing evidence step first, then the server logs, then each adapter.
+  // The actors' evidence first, then the server logs, then each adapter.
   assert.equal(calls[0], 'shot');
   assert.equal(calls[1], 'logs');
   assert.equal(calls[2], 'bad');
   assert.match(calls[3], /^good:.*E-01$/);
+});
+
+test('the result names the evidence an actor\'s ability gave, and none when no ability had any', async (t) => {
+  class Camera extends Ability { evidence() { return 'from-actor'; } }
+  class Mute extends Ability { evidence() { return null; } }
+  const reg = id => ({ row: () => ({ id }) });
+  withHooks(t, { cast: Cast.of({ shooter: actor => actor.whoCan(new Camera()), mute: actor => actor.whoCan(new Mute()) }) });
+  const body = name => ctx => { ctx.actorCalled(name); throw new Ko('diverged'); };
+  const first = await runScenario('E-05', body('shooter'), { registry: () => reg('E-05') });
+  assert.equal(first.evidence, 'from-actor');
+  const second = await runScenario('E-06', body('mute'), { registry: () => reg('E-06') });
+  assert.equal('evidence' in second, false);
+});
+
+test('the attempt context carries only the core members', async (t) => {
+  withHooks(t, {});
+  let seen;
+  await runScenario('E-07', ctx => { seen = Object.keys(ctx); }, { registry: () => ({ row: () => ({ id: 'E-07' }) }) });
+  assert.deepEqual(seen.sort(), ['actorCalled', 'arrange', 'cleanups', 'epic', 'id', 'reg', 'row']);
+});
+
+test('an environment contribution gives each actor its ability', async (t) => {
+  class Lamp extends Ability {}
+  const seen = [];
+  t.after(__setForTest({
+    hooks: { cast: Cast.of({ admin: actor => actor }), scope: ({ actorName }) => `scope-of-${actorName}` },
+    adapters: { lamps: { environment: (scope, { reg, row }) => { seen.push({ scope, row: row.id, reg }); return new Lamp(); } } },
+    providers: {},
+  }));
+  const reg = { row: () => ({ id: 'V-01' }) };
+  let lamp;
+  const out = await runScenario('V-01', ctx => { lamp = Lamp.as(ctx.actorCalled('admin')); }, { registry: () => reg });
+  assert.equal(out.result, 'OK');
+  assert.ok(lamp instanceof Lamp);
+  assert.deepEqual(seen, [{ scope: 'scope-of-admin', row: 'V-01', reg }]);
+});
+
+test('a row the gate stops has no stage to dismiss', async (t) => {
+  withHooks(t, { requirementGate: () => 'declined' });
+  const reg = { row: () => ({ id: 'V-02', requires: ['feature'] }) };
+  const out = await runScenario('V-02', ctx => ctx.actorCalled('admin'), { registry: () => reg });
+  assert.equal(out.result, 'SKIPPED');
+  assert.equal('dismiss' in out.phases, false);
 });
 
 test('adapter evidence also runs after a BLOCKED attempt', async (t) => {
@@ -171,7 +219,7 @@ test('adapter evidence does not run on OK, INCONCLUSIVE, STALE or SKIPPED', asyn
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-test('the result line says where the row spent its time: gate, reset, body and cleanup', async (t) => {
+test('the result line says where the row spent its time: gate, reset, body, cleanup and dismiss', async (t) => {
   withHooks(t, {});
   const reg = { row: () => ({ id: 'T-01' }) };
   const out = await runScenario('T-01', async ctx => {
@@ -179,7 +227,7 @@ test('the result line says where the row spent its time: gate, reset, body and c
     await sleep(30);
   }, { registry: () => reg, reset: () => sleep(20) });
   assert.equal(out.result, 'OK');
-  assert.deepEqual(Object.keys(out.phases).sort(), ['beforeAttempt', 'body', 'cleanup', 'gate', 'reset']);
+  assert.deepEqual(Object.keys(out.phases).sort(), ['beforeAttempt', 'body', 'cleanup', 'dismiss', 'gate', 'reset']);
   assert.ok(out.phases.body >= 25, `body ${out.phases.body}ms should cover the 30ms the body slept`);
   assert.ok(out.phases.reset >= 15, `reset ${out.phases.reset}ms should cover the 20ms reset`);
   assert.ok(out.phases.cleanup >= 5, `cleanup ${out.phases.cleanup}ms should cover the 10ms cleanup`);
@@ -187,11 +235,11 @@ test('the result line says where the row spent its time: gate, reset, body and c
 });
 
 test('a failing row also reports the time its evidence capture took', async (t) => {
-  withHooks(t, {});
+  class Slow extends Ability { async evidence() { await sleep(15); return null; } }
+  withHooks(t, { cast: Cast.of({ slow: actor => actor.whoCan(new Slow()) }) });
   const reg = { row: () => ({ id: 'T-02' }) };
-  const out = await runScenario('T-02', () => { throw new Ko('wrong'); }, {
+  const out = await runScenario('T-02', (ctx) => { ctx.actorCalled('slow'); throw new Ko('wrong'); }, {
     registry: () => reg,
-    captureEvidence: async () => { await sleep(15); return null; },
   });
   assert.equal(out.result, 'KO');
   assert.ok(out.phases.evidence >= 10, `evidence ${out.phases.evidence}ms should cover the 15ms capture`);
@@ -200,8 +248,8 @@ test('a failing row also reports the time its evidence capture took', async (t) 
 test('a span the body opens is filed under body', async (t) => {
   withHooks(t, {});
   const reg = { row: () => ({ id: 'T-03' }) };
-  const out = await runScenario('T-03', () => timed('sql', () => sleep(5)), { registry: () => reg });
-  assert.equal(typeof out.phases['body/sql'], 'number');
+  const out = await runScenario('T-03', () => timed('work', () => sleep(5)), { registry: () => reg });
+  assert.equal(typeof out.phases['body/work'], 'number');
 });
 
 test('a row the gate stops before any attempt reports only the gate', async (t) => {

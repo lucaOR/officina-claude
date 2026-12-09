@@ -16,6 +16,7 @@ export const CSRF_COOKIE_PATH = '/sanctum/csrf-cookie';
 // sets the header itself (any case) is left alone, so a row can probe a rejected token, and a
 // mutating verb with no token in the jar is refused before the socket is touched: sent anyway, it
 // would answer 500 "CSRF token mismatch" and read as a product defect.
+// The second argument, `{ reg, scope }`, is not needed here: the headers depend on the host alone.
 export function httpClient(client) {
   client.addRequestHeaders(({ verb, host, path, opts }) => {
     const out = { ...statefulHeaders(host) };
@@ -62,7 +63,8 @@ export const lint = [
     id: 'raw-request',
     kind: 'code',
     re: /\b(?:context|page)\.request\.(?:get|post|put|patch|delete|head|fetch)\s*\(/,
-    msg: 'raw context.request — use apiRequest(), which sends the Referer/Origin Sanctum\'s '
-      + 'statefulApi() gate requires (a bare call 401s on a route whose guard would have passed)',
+    msg: 'raw context.request — use Send.a(...) through an actor that can CallAnApi, or apiRequest() from a '
+      + 'project task: both send the Referer/Origin Sanctum\'s statefulApi() gate requires (a bare call 401s '
+      + 'on a route whose guard would have passed)',
   },
 ];

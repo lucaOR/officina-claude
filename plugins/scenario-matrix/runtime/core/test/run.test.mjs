@@ -1,6 +1,6 @@
 // Batch runner: selection, lock, signals, results.json, and the lifecycle hooks
 // it drives. Every path the runner would share with a live run (lock, scripts
-// root, warm marker, runs directory) is a temp path, and the stack is a fake.
+// root, warm file, runs directory) is a temp path, and the stack is a fake.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ import { Blocked } from '../errors.mjs';
 import { __setForTest } from '../ext.mjs';
 
 // One temp root per test file process, removed at the end. main() takes the
-// lock, the scripts root and the warm marker through its deps bag, and the runs
+// lock, the scripts root and the warm file through its deps bag, and the runs
 // directory through config, so nothing here touches a real one.
 const TMP = mkdtempSync(join(tmpdir(), 'scn-run-test-'));
 const LOCK = join(TMP, '.lock');
@@ -261,12 +261,12 @@ test('results.json sums each phase over the rows that reported one', async (t) =
   const script = (row, phases) => writeFileSync(join(dir, `${row.id}.mjs`),
     `// scenario: ${row.id} compiled_from: ${compiledFrom(row)}\n`
     + `console.log(JSON.stringify({ id: '${row.id}', result: 'OK', ms: 1, phases: ${JSON.stringify(phases)} }));\n`);
-  script(a, { reset: 900, body: 100, 'body/login': 60 });
+  script(a, { reset: 900, body: 100, 'body/step': 60 });
   script(b, { reset: 1100, body: 300 });
   const r = await drive(t, 'phases', { rowDefs: [a, b] });
   assert.equal(r.error, undefined);
-  assert.deepEqual(r.written.results[0].phases, { reset: 900, body: 100, 'body/login': 60 }, 'each row keeps its own phases');
-  assert.deepEqual(r.written.timing.phases, { reset: 2000, body: 400, 'body/login': 60 });
+  assert.deepEqual(r.written.results[0].phases, { reset: 900, body: 100, 'body/step': 60 }, 'each row keeps its own phases');
+  assert.deepEqual(r.written.timing.phases, { reset: 2000, body: 400, 'body/step': 60 });
 });
 
 test('with no lifecycle commands and no hooks, a run brings up and tears down nothing', async (t) => {
@@ -354,9 +354,9 @@ test('a non-Blocked bringUp failure is not a refusal and still tears down', asyn
 });
 
 test('the warm path calls warmUp, not bringUp', async (t) => {
-  const marker = join(TMP, '.warm-present');
-  writeFileSync(marker, 'warm\n');
-  t.after(() => rmSync(marker, { force: true }));
+  const warmFile = join(TMP, '.warm-present');
+  writeFileSync(warmFile, 'warm\n');
+  t.after(() => rmSync(warmFile, { force: true }));
   writeScript('__run-warm-path__', okRow, 'OK');
   const seen = [];
   const r = await drive(t, 'warm-path', {
@@ -365,14 +365,14 @@ test('the warm path calls warmUp, not bringUp', async (t) => {
       warmUp: async ({ reg }) => { seen.push(`warmUp:${reg.epic}`); },
       verifyUp: async () => { seen.push('verifyUp'); },
     },
-    deps: { main: { warmMarker: marker } },
+    deps: { main: { warmMarker: warmFile } },
   });
   assert.equal(r.error, undefined);
   assert.deepEqual(seen, ['warmUp:__run-warm-path__', 'verifyUp']);
-  assert.equal(existsSync(marker), false, 'a normal teardown removes the marker');
+  assert.equal(existsSync(warmFile), false, 'a normal teardown removes the warm file');
 });
 
-test('a hook isWarm overrides the marker check', async (t) => {
+test('a hook isWarm overrides the warm file check', async (t) => {
   const seen = [];
   await drive(t, 'is-warm-hook', {
     lifecycle: {
@@ -386,13 +386,13 @@ test('a hook isWarm overrides the marker check', async (t) => {
 });
 
 test('the default warmUp runs the reset.baseline hook', async (t) => {
-  const marker = join(TMP, '.warm-present-2');
-  writeFileSync(marker, 'warm\n');
-  t.after(() => rmSync(marker, { force: true }));
+  const warmFile = join(TMP, '.warm-present-2');
+  writeFileSync(warmFile, 'warm\n');
+  t.after(() => rmSync(warmFile, { force: true }));
   const seen = [];
   const r = await drive(t, 'warm-baseline', {
     hooks: { reset: { baseline: async ({ reg }) => { seen.push(reg.epic); } } },
-    deps: { main: { warmMarker: marker } },
+    deps: { main: { warmMarker: warmFile } },
     rowDefs: [],
   });
   assert.equal(r.error, undefined);
@@ -400,13 +400,13 @@ test('the default warmUp runs the reset.baseline hook', async (t) => {
 });
 
 test('a failing warm baseline aborts the run before any row', async (t) => {
-  const marker = join(TMP, '.warm-present-3');
-  writeFileSync(marker, 'warm\n');
-  t.after(() => rmSync(marker, { force: true }));
+  const warmFile = join(TMP, '.warm-present-3');
+  writeFileSync(warmFile, 'warm\n');
+  t.after(() => rmSync(warmFile, { force: true }));
   writeScript('__run-warm-fail__', okRow, 'OK');
   const r = await drive(t, 'warm-fail', {
     hooks: { reset: { baseline: async () => { throw new Error('restore failed'); } } },
-    deps: { main: { warmMarker: marker } },
+    deps: { main: { warmMarker: warmFile } },
   });
   assert.equal(r.error.message, 'restore failed');
   assert.deepEqual(r.written.results, []);
@@ -434,20 +434,20 @@ test('verifyUp runs on the cold path as well as the warm one', async (t) => {
   assert.deepEqual(seen, ['__run-verify-cold__']);
 });
 
-test('keep-warm leaves the marker and skips tearDown', async (t) => {
-  const marker = join(TMP, '.warm-written');
-  t.after(() => rmSync(marker, { force: true }));
+test('keep-warm leaves the warm file and skips tearDown', async (t) => {
+  const warmFile = join(TMP, '.warm-written');
+  t.after(() => rmSync(warmFile, { force: true }));
   writeScript('__run-keep-warm__', okRow, 'OK');
   const seen = [];
   const r = await drive(t, 'keep-warm', {
     lifecycle: { tearDown: async () => { seen.push('tearDown'); } },
     cfg: { lifecycle: { down: 'stack-down' } },
     env: { SCN_KEEP_WARM: '1' },
-    deps: { main: { warmMarker: marker } },
+    deps: { main: { warmMarker: warmFile } },
   });
   assert.equal(r.error, undefined);
   assert.deepEqual(seen, []);
-  assert.equal(existsSync(marker), true);
+  assert.equal(existsSync(warmFile), true);
   assert.ok(r.log.includes('stack left UP (SCN_KEEP_WARM=1)\n  stack-down'), r.log.join('|'));
 });
 
@@ -465,14 +465,14 @@ test('the keep-warm variable name comes from config, and only the exact value 1 
   assert.deepEqual(seen, ['tearDown'], 'only "1" enables keep-warm');
 });
 
-test('a refused bring-up under keep-warm writes no warm marker', async (t) => {
-  const marker = join(TMP, '.warm-refused');
+test('a refused bring-up under keep-warm writes no warm file', async (t) => {
+  const warmFile = join(TMP, '.warm-refused');
   await drive(t, 'kw-refused', {
     lifecycle: { bringUp: async () => ({ refused: 'no' }) },
     env: { SCN_KEEP_WARM: '1' },
-    deps: { main: { warmMarker: marker } },
+    deps: { main: { warmMarker: warmFile } },
   });
-  assert.equal(existsSync(marker), false);
+  assert.equal(existsSync(warmFile), false);
 });
 
 test('a teardown that throws is logged and does not lose the results', async (t) => {

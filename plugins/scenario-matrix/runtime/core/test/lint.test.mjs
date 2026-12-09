@@ -40,7 +40,7 @@ test('a missing shebang is rejected', () => {
 });
 
 test('line numbers survive a multi-line block comment for a line rule firing after it', () => {
-  const bad = `${GOOD}\n/* line A of the comment\n   line B of the comment\n*/\nconst u = 'http://10.0.0.5:9280';\n`;
+  const bad = `${GOOD}\n/* line A of the comment\n   line B of the comment\n*/\nconst u = 'https://10.0.0.5:9280';\n`;
   const at = bad.split('\n').findIndex(l => l.includes('10.0.0.5')) + 1;
   const problems = lint(bad);
   assert.ok(problems.some(p => p.startsWith(`${at}: literal IP endpoint`)), JSON.stringify(problems));
@@ -112,7 +112,7 @@ test('the sanctioned import of _lib/index.mjs itself is not flagged', () => {
 
 test('a raw IP endpoint literal is rejected, in code and in a comment alike', () => {
   assert.match(lint(`${GOOD}\nconst u = 'https://127.0.0.1:9444/v1.0/thing';\n`).join(), /literal IP endpoint/);
-  assert.match(lint(`${GOOD}\n// the fixture is served from http://10.0.0.5:9280\n`).join(), /literal IP endpoint/);
+  assert.match(lint(`${GOOD}\n// the fixture is served from https://10.0.0.5:9280\n`).join(), /literal IP endpoint/);
 });
 
 test('the IPv6 bracket form of the same endpoint is rejected too', () => {
@@ -120,7 +120,7 @@ test('the IPv6 bracket form of the same endpoint is rejected too', () => {
 });
 
 test('the ip-literal message names the three accessors', () => {
-  const [msg] = lint(`${GOOD}\nconst u = 'http://10.0.0.5:9280';\n`);
+  const [msg] = lint(`${GOOD}\nconst u = 'https://10.0.0.5:9280';\n`);
   assert.match(msg, /^6: literal IP endpoint — use reg\.host\(alias\), reg\.raw\.stubs\[name\] for a HARNESS-side fetch, or reg\.stubInternal\(name\)/);
 });
 
@@ -138,7 +138,7 @@ test('the bypass shape reports the import and the endpoint together, in line ord
 // KO, so an authoring typo would read as a PRODUCT failure.
 
 test('an identifier that is used but never declared is flagged', () => {
-  const bad = `${GOOD}\nif (await visible(page, MODIFICATI_TABLE)) fail('x');\n`;
+  const bad = `${GOOD}\nif (await visible(view, MODIFICATI_TABLE)) fail('x');\n`;
   assert.match(lint(bad).join(), /MODIFICATI_TABLE is used but never imported or declared/);
 });
 
@@ -154,7 +154,7 @@ test('an imported constant is not flagged', () => {
   assert.deepEqual(lint(ok), []);
 });
 
-test('SQL keywords inside a template literal are not identifiers', () => {
+test('Query keywords inside a template literal are not identifiers', () => {
   const ok = `${GOOD}\nconst q = \`SELECT a FROM t WHERE b = 1 ORDER BY c LIMIT 1\`;\nconsole.log(q);\n`;
   assert.deepEqual(lint(ok), []);
 });
@@ -164,7 +164,7 @@ test("an apostrophe inside a double-quoted string does not desync the scan", () 
   assert.deepEqual(lint(ok), []);
 });
 
-test('a SCREAMING_SNAKE token inside a regex literal is not an identifier', () => {
+test('a SCREAMING_SNAKE word inside a regex literal is not an identifier', () => {
   const ok = `${GOOD}\nconst found = /^SOME_VAR_HOST=(.*)$/m.exec(out);\nconsole.log(found);\n`;
   assert.deepEqual(lint(ok), []);
 });
@@ -202,7 +202,7 @@ test('dead functions, async functions, arrow consts and lets are all reported, i
 });
 
 test('a multi-line import reports the line the dead name sits on', () => {
-  const src = "import {\n  scenario, fail,\n  blocked, sql,\n} from '../../_lib/index.mjs';\nawait scenario('X', () => sql(fail));\n";
+  const src = "import {\n  scenario, fail,\n  blocked, query,\n} from '../../_lib/index.mjs';\nawait scenario('X', () => query(fail));\n";
   assert.deepEqual(names(src), ['import:blocked@3']);
 });
 
@@ -224,7 +224,7 @@ test('a spread is a use, and so is an object shorthand', () => {
 });
 
 test('a .name property access is not a use of name', () => {
-  const src = "import { visible } from '../../_lib/index.mjs';\nconst checkBound = 1;\nawait page.visible(); obj.checkBound;\n";
+  const src = "import { visible } from '../../_lib/index.mjs';\nconst checkBound = 1;\nawait view.visible(); obj.checkBound;\n";
   assert.deepEqual(names(src), ['import:visible@1', 'declaration:checkBound@2']);
 });
 
@@ -239,7 +239,7 @@ test('an indented declaration is not top level, so it is not judged', () => {
 });
 
 test('a name also spelled inside a string reads as used — the documented miss, never a false alarm', () => {
-  const src = "const login = 1;\nconsole.log('login failed');\n";
+  const src = "const entry = 1;\nconsole.log('entry failed');\n";
   assert.deepEqual(names(src), []);
 });
 
@@ -247,7 +247,7 @@ test('a name also spelled inside a string reads as used — the documented miss,
 
 test('the core rules carry the ids the extension contract names, all owned by core', () => {
   assert.deepEqual(CORE_RULES.map(r => r.id).sort(),
-    ['header', 'import-surface', 'ip-literal', 'shebang', 'undeclared', 'unterminated-comment', 'unused', 'wrapper']);
+    ['actor', 'header', 'import-surface', 'ip-literal', 'raw-lever', 'shebang', 'undeclared', 'unterminated-comment', 'unused', 'wrapper']);
   assert.ok(CORE_RULES.every(r => r.owner === 'core'));
 });
 
@@ -317,7 +317,7 @@ test('matrix rules run once per invocation', (t) => {
     const src = `#!/usr/bin/env node\n// scenario: ${row.id} compiled_from: ${compiledFrom(row)}\nawait scenario('${row.id}', async () => {});\n`;
     writeFileSync(join(dir, 'e', `${row.id}.mjs`), src);
   }
-  const reg = { epic: 'e', rows };
+  const reg = { epic: 'e', rows, row: id => rows.find(r => r.id === id) };
   const seen = [];
   const rules = [
     ...CORE_RULES,
@@ -334,7 +334,8 @@ test('lintEpic prefixes script problems with the row id, honours `only`, and ski
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'e'));
   writeFileSync(join(dir, 'e', 'A-01.mjs'), 'console.log(1);\n');
-  const reg = { epic: 'e', rows: [{ id: 'A-01' }, { id: 'A-02' }] };
+  const rows = [{ id: 'A-01' }, { id: 'A-02' }];
+  const reg = { epic: 'e', rows, row: id => rows.find(r => r.id === id) };
   const all = lintEpic(reg, { scriptsDir: dir, rules: CORE_RULES });
   assert.ok(all.length > 0 && all.every(p => p.startsWith('A-01: ')));
   assert.deepEqual(lintEpic(reg, { scriptsDir: dir, rules: CORE_RULES, only: 'A-02' }), []);
@@ -384,4 +385,42 @@ test('the CLI names a matrix it cannot load in one line and exits 1, with no sta
   assert.equal(r.status, 1);
   assert.match(r.stderr, /matrix not found: .*no-such-epic\.yaml/);
   assert.doesNotMatch(r.stderr, /^\s+at /m);
+});
+
+// The actor rule holds a script to its row; raw-lever keeps adapter levers out of compiled scripts.
+
+const ACTING = `${HEAD}import { scenario } from '../../_lib/index.mjs';\nawait scenario('B-06', async ctx => { await ctx.actorCalled('ann'); });\n`;
+
+test('the actor rule fails a script whose row actor is never called', () => {
+  const problems = lint(ACTING, { row: { id: 'B-06', actor: 'bob' } });
+  assert.ok(problems.some(p => p.includes(`row names actor "bob" but the script never calls actorCalled('bob')`)), problems.join('\n'));
+});
+
+test('the actor rule passes when the actor is called, ignores rows without one, and allows other actors', () => {
+  assert.deepEqual(lint(ACTING, { row: { id: 'B-06', actor: 'ann' } }).filter(p => /actorCalled/.test(p)), []);
+  assert.deepEqual(lint(ACTING.replace("'ann'", '"ann"'), { row: { id: 'B-06', actor: 'ann' } }).filter(p => /row names actor/.test(p)), []);
+  assert.deepEqual(lint(ACTING, { row: { id: 'B-06' } }).filter(p => /row names actor/.test(p)), []);
+  assert.deepEqual(lint(ACTING, { row: null }).filter(p => /row names actor/.test(p)), []);
+  const other = `${ACTING}await ctx.actorCalled('bob');\n`;
+  assert.deepEqual(lint(other, { row: { id: 'B-06', actor: 'ann' } }).filter(p => /row names actor/.test(p)), []);
+});
+
+test('raw-lever fails a script importing a raw lever and names its adapter', (t) => {
+  t.after(__setForTest({ rawLevers: { rawLever: 'widgets' } }));
+  const src = `${HEAD}import { scenario, rawLever, other } from '../../_lib/index.mjs';\nawait scenario('B-06', async () => { await rawLever(other); });\n`;
+  const problems = lint(src);
+  assert.ok(problems.some(p => p.includes("rawLever is a raw lever of the widgets adapter: call it from a task in the project's _lib, not from a compiled script")), problems.join('\n'));
+  assert.ok(!problems.some(p => /other is a raw lever/.test(p)));
+  assert.deepEqual(lint(GOOD).filter(p => /raw lever/.test(p)), []);
+});
+
+test('lintEpic hands each row to the source rules', (t) => {
+  const seen = [];
+  const dir = mkdtempSync(join(tmpdir(), 'scn-lint-row-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'E'), { recursive: true });
+  const row = { id: 'B-06', actor: 'ann' };
+  writeFileSync(join(dir, 'E', 'B-06.mjs'), GOOD);
+  lintEpic({ epic: 'E', rows: [row], row: id => (id === row.id ? row : null) }, { epic: 'E', scriptsDir: dir, rules: [{ id: 'see', owner: 'x', kind: 'source', check: (s, a) => { seen.push(a.row); return []; } }] });
+  assert.deepEqual(seen, [row]);
 });

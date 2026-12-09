@@ -14,7 +14,7 @@
 
 4. How do you force it to fail and undo that?
 
-   The client has no fault of its own. A row that needs the service down uses a fault from another adapter, such as `stopFault`, and then asserts that `request` throws Blocked at the transport.
+   The client has no fault of its own. A row that needs the service down uses a fault from another adapter, such as `StopContainer`, and then asserts that `request` throws Blocked at the transport.
 
 5. What does it do that the others don't?
 
@@ -24,9 +24,23 @@
 
 | Lever | Signature | Notes |
 | --- | --- | --- |
-| `apiClient` | `apiClient(reg, opts)` | Builds a client. `opts.transport` replaces the node agents (tests). The tenant is read from `opts` under the config's `tenantKey` and handed to the hooks. |
+| `apiClient` | `apiClient(reg, opts)` | Builds a client. `opts.transport` replaces the node agents (tests). `opts.scope`, the opaque value the project's `scope` hook chose, is handed to the hooks and contributions, and is `null` when absent. |
+| `scnFetch` | `scnFetch(url, { method, body, headers, servername })` | A request helper over Node's own `http` and `https` modules. It keeps no jar, discards the response headers and does not follow redirects. It accepts any certificate, honours a `Host` header and a TLS `servername`, and resolves to `{ ok, status, text(), json() }`. A transport failure rejects with a `Blocked`. |
 | `rawRequest` | `rawRequest({ url, method, headers, body, connect, agents })` | The one function that reaches outside the process. `connect` sends the socket to another `host:port` while the Host header and TLS SNI keep the logical name, like `curl --connect-to`. |
 | `redirectTarget` | `redirectTarget(res, { base })` | The `Location` of a response as an absolute `URL`. Blocked when there is none. |
+
+### The CallAnApi ability
+
+A cast gives a persona the ability with `CallAnApi.at(reg, { scope, transport })`, and the script reaches it through the actor. The ability builds one client from `apiClient(reg, { scope, transport })` the first time it is needed, and keeps the last response.
+
+| Name | Shape | Notes |
+| --- | --- | --- |
+| `CallAnApi` | `CallAnApi.at(reg, { scope, transport })` | The ability. `client()` returns its one client, and `lastResponse()` returns the stored response or throws Inconclusive when no request has been sent yet. |
+| `GetRequest`, `PostRequest`, `PutRequest`, `PatchRequest`, `DeleteRequest` | `.to(alias, path, opts)` | A request description, `{ method, alias, path, opts }`, where `opts` is `{ headers, json, body, multipart }`. |
+| `Send` | `Send.a(request)`, `Send.viaStub(name, url, opts)` | Interactions that call the client's `request` or `viaStub` and store the response. |
+| `LastResponse` | `.status()`, `.body()`, `.json()`, `.header(name)` | Questions over the stored response. `header` ignores the case of the name. |
+
+The raw levers `apiClient`, `redirectTarget`, `rawRequest` and `scnFetch` are for a cast or a project task, and a compiled script does not import them.
 
 The client `apiClient` returns has these members:
 
@@ -38,7 +52,7 @@ The client `apiClient` returns has these members:
 | `token`, `setToken(token)` | The bearer. When set, every request sends `Authorization: Bearer <token>`. Obtaining a token is the project's business. |
 | `hostOf(kind)` | The host a kind resolves to, which is the key the jar files cookies under. |
 | `addRequestHeaders(fn)` | See below. |
-| `tenant` | The tenant the client was built for, or null. |
+| `scope` | The scope the client was built for, or null. |
 
 `encodeMultipart(fields, boundary)` is internal to `request`. A string field value is a plain part and an object with `buffer` is a file part, which must carry a `name`.
 
@@ -53,11 +67,11 @@ The client `apiClient` returns has these members:
 5. `Content-Type` and `Content-Length`, when there is a body
 6. the caller's own `headers`
 
-An installed adapter extends the client by exporting `httpClient(client, { reg, tenant })` from its contribution module. The project does the same with the `http.extendClient(client, { reg, tenant, opts })` hook, where `opts` are the options `apiClient` was called with, `transport` included, so a member the project adds can send through the same transport. Every contribution runs first, in adapter order, and the hook runs last, so the project has the final say.
+An installed adapter extends the client by exporting `httpClient(client, { reg, scope })` from its contribution module. The project does the same with the `http.extendClient(client, { reg, scope, opts })` hook, where `opts` are the options `apiClient` was called with, `transport` included, so a member the project adds can send through the same transport. Every contribution runs first, in adapter order, and the hook runs last, so the project has the final say.
 
 ### Hooks
 
 | Hook | Signature | Default | Called |
 | --- | --- | --- | --- |
-| `resolveHost` | `(alias, { tenant, reg, use }) -> string` | `reg.host(alias)` | On every request, with `use` set to `'http'`. |
-| `http.extendClient` | `(client, { reg, tenant, opts }) -> void` | The client is left as built | Once, when `apiClient` builds a client. |
+| `resolveHost` | `(alias, { scope, reg, use }) -> string` | `reg.host(alias)` | On every request, with `use` set to `'http'`. |
+| `http.extendClient` | `(client, { reg, scope, opts }) -> void` | The client is left as built | Once, when `apiClient` builds a client. |

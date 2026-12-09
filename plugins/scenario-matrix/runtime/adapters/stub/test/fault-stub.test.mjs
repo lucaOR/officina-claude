@@ -2,7 +2,8 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { join } from 'node:path';
-import { stubFault } from '../fault.mjs';
+import { stubFault, ControlStubs, FailStub } from '../stubs.mjs';
+import { Actor } from '../screenplay.mjs';
 import * as stubAdapter from '../adapter-stub.mjs';
 import { collectProbes } from '../selftest.mjs';
 import { __setForTest } from '../ext.mjs';
@@ -123,4 +124,31 @@ test('the stubFault probe clears the fault when a step in between throws', async
 
 test('the drivers are the journal and the fault', () => {
   assert.deepEqual(Object.keys(stubAdapter.drivers).sort(), ['stub', 'stubFault']);
+});
+
+test('FailStub clears its fault when the ability is discarded', async () => {
+  await withServer(204, async (base, seen) => {
+    const ann = new Actor('Ann').whoCan(ControlStubs.using({ reg: { epic: 'E1', raw: { stubs: { payments: base } } }, row: { id: 'R-01' }, scope: null }));
+    await ann.attemptsTo(FailStub.named('payments').with({ path: '/a', status: 503, times: 2 }));
+    assert.deepEqual(seen.map(s => [s.method, s.url]), [['POST', '/__scn/fail']]);
+    assert.deepEqual(JSON.parse(seen[0].body), { path: '/a', status: 503, times: 2 });
+    await ann.dismiss();
+    assert.deepEqual(seen.map(s => [s.method, s.url]), [['POST', '/__scn/fail'], ['DELETE', '/__scn/fail']]);
+    await ann.dismiss();
+    assert.equal(seen.length, 2, 'a second dismiss clears nothing twice');
+  });
+});
+
+test('FailStub on an unknown stub is Blocked and registers nothing to undo', async () => {
+  const ann = new Actor('Ann').whoCan(ControlStubs.using({ reg: { epic: 'E1', raw: { stubs: {} } }, row: { id: 'R-01' }, scope: null }));
+  await assert.rejects(() => ann.attemptsTo(FailStub.named('payments').with({ path: '/a' })), e => e instanceof Blocked && /unknown stub: payments/.test(e.message));
+  await ann.dismiss();
+});
+
+test('a FailStub whose clear is refused does not stop the dismissal', async () => {
+  await withServer(500, async (base) => {
+    const ann = new Actor('Ann').whoCan(ControlStubs.using({ reg: { epic: 'E1', raw: { stubs: { payments: base } } }, row: { id: 'R-01' }, scope: null }));
+    await assert.rejects(() => ann.attemptsTo(FailStub.named('payments').with({ path: '/a' })), Blocked);
+    await assert.doesNotReject(() => ann.dismiss());
+  });
 });

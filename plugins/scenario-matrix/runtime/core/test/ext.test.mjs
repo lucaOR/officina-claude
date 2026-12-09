@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hook, hookValue, adapters, contributions, driver, hasDriver, tenantOf, __setForTest } from '../ext.mjs';
+import { hook, hookValue, adapters, contributions, driver, hasDriver, __setForTest } from '../ext.mjs';
 import { Blocked } from '../errors.mjs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 test('hook returns the project function when defined, else the fallback', (t) => {
   const isWarm = () => true;
@@ -17,8 +21,8 @@ test('hook returns the project function when defined, else the fallback', (t) =>
 
 test('hookValue returns any defined value, else the fallback', (t) => {
   const ops = { go: {} };
-  t.after(__setForTest({ hooks: { login: { ops }, check: { keys: 0 } } }));
-  assert.equal(hookValue('login.ops', null), ops);
+  t.after(__setForTest({ hooks: { widget: { flowOps: ops }, check: { keys: 0 } } }));
+  assert.equal(hookValue('widget.flowOps', null), ops);
   assert.equal(hookValue('check.keys', 'x'), 0);
   assert.equal(hookValue('check.rowFields', 'dflt'), 'dflt');
 });
@@ -51,23 +55,6 @@ test('driver returns the first installed provider in ADAPTERS order', (t) => {
   assert.deepEqual(adapters().map(a => a.name), ['a', 'b']);
 });
 
-test('tenantOf reads the option named by tenantKey and is null when tenantKey is null', () => {
-  let restore = __setForTest({ config: { tenantKey: null } });
-  try {
-    assert.equal(tenantOf({ site: 'north' }), null);
-  } finally {
-    restore();
-  }
-  restore = __setForTest({ config: { tenantKey: 'site' } });
-  try {
-    assert.equal(tenantOf({ site: 'north' }), 'north');
-    assert.equal(tenantOf({ other: 1 }), null);
-    assert.equal(tenantOf(undefined), null);
-  } finally {
-    restore();
-  }
-});
-
 test('contributions tags each item with its owner adapter', (t) => {
   const before = () => {};
   const shoot = () => {};
@@ -95,4 +82,28 @@ test('__setForTest restores what it replaced', () => {
   restore();
   assert.equal(hook('only'), undefined);
   assert.equal(adapters().some(a => a.name === 'z'), false);
+});
+
+test('a hooks module that still exports the 0.2.x login group is refused, naming where each member went', (t) => {
+  for (const hooks of [{ login: { ops: {} } }, { login: { transformRecipe: () => {} } }, { login: {} }]) {
+    assert.throws(() => __setForTest({ hooks }), err => err instanceof Blocked
+      && /`login`/.test(err.message) && /login\.ops is now browser\.flowOps/.test(err.message)
+      && /login\.transformRecipe is now browser\.transformFlow/.test(err.message));
+  }
+  // Only a renamed group is refused. An unknown group name stays ignored, as before.
+  t.after(__setForTest({ hooks: { widget: { ops: {} }, browser: { flowOps: {} } } }));
+  assert.equal(hook('widget.ops', null) ?? 'ignored', 'ignored');
+});
+
+test('loading a project hooks.mjs that exports login fails with the same message', (t) => {
+  const lib = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const copy = `${lib}-login-hooks-${process.pid}`;
+  t.after(() => rmSync(copy, { recursive: true, force: true }));
+  cpSync(lib, copy, { recursive: true });
+  writeFileSync(join(copy, 'hooks.mjs'), 'export const login = { ops: {} };\n');
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(join(copy, 'ext.mjs')).href)})`], { encoding: 'utf8', env });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /login\.ops is now browser\.flowOps/);
 });

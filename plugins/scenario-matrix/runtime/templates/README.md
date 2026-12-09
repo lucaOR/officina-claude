@@ -19,12 +19,12 @@ The scenarios run against a dedicated environment that is reset to a known basel
 
 `_lib/.plugin-manifest.json` lists every file the scenario-matrix plugin owns, with its hash. Those files are replaced when the plugin is upgraded, so do not edit them. Everything else is yours:
 
-- `_lib/hooks.mjs`, where the project answers the core's extension points;
-- `_lib/scenarios.config.json`, with the paths, the database prefix and each adapter's settings;
-- `_lib/project-exports.mjs` and `_lib/project-api.md`, for the levers the project writes itself;
+- `_lib/hooks.mjs`, where the project answers the core's extension points and exports its `cast`;
+- `_lib/scenarios.config.json`, with the paths and each adapter's settings, the database prefix among them;
+- `_lib/project-exports.mjs` and `_lib/project-api.md`, for the tasks and questions the project writes itself;
 - `_infra/`, the matrices, and the compiled scripts.
 
-`_lib/index.mjs`, `_lib/adapters.mjs` and `_lib/harness-api.md` are generated: change their inputs, not the files. `_lib/harness-api.md` is the reference for every function a script may import and every hook `hooks.mjs` may define.
+`_lib/index.mjs`, `_lib/adapters.mjs` and `_lib/harness-api.md` are generated: change their inputs, not the files. `_lib/harness-api.md` is the reference for every name a script may import and every hook `hooks.mjs` may define.
 
 ## From a fresh clone
 
@@ -35,13 +35,17 @@ The scenarios run against a dedicated environment that is reset to a known basel
 
    The plugin's setup prints the system packages an adapter needs. Installing them is your call, and setup never does it.
 
-2. Write the bring-up. `_infra/up.sh` is a placeholder that refuses to run until you edit it: it must start the environment and wait until it is ready on a real signal, never a fixed sleep. Then fill in `_infra/down.sh`, and `_infra/baseline.sh`, whose placeholder also refuses, so every row is BLOCKED until it restores the data.
+2. Write the bring-up. If the project does not start the environment itself (it tests a server that is already running), setup was run with `--no-stack`: there are no `_infra` scripts, `lifecycle.up`, `lifecycle.down` and `reset.baseline` in `scenarios.config.json` are null, and this step needs nothing. Otherwise `_infra/up.sh` is a placeholder that refuses to run until you edit it: it must start the environment and wait until it is ready on a real signal, never a fixed sleep. Then fill in `_infra/down.sh`, and `_infra/baseline.sh`, whose placeholder also refuses, so every row is BLOCKED until it restores the data.
 
 3. Check the install. From `.claude/scenarios`, `npm test` in `_lib` must pass, and for each matrix:
 
         node _lib/check.mjs <epic>.yaml
         node _lib/lint.mjs <epic>
         node _lib/run.mjs <epic> --plan
+
+## Naming the reaches
+
+Each matrix row has a `reach`, the way it gets at the system. `check.reaches` in `scenarios.config.json` is the list of names your project allows, for example `["ui", "api", "jobs"]`. The shipped file leaves it empty, which enforces nothing: the check then accepts any non-empty string. Once you list names, the check refuses every other `reach`.
 
 ## Running
 

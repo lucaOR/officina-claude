@@ -138,7 +138,7 @@ test('registry keys are found by indentation: quoted keys, comments, nested maps
     "    'mail': {}",
     '    exec:',
     '      app: { container: web }',
-    '      login: nested, not a registry key',
+    '      flows: nested, not a registry key',
     '    log_sources: |',
     '      fault_containers: inside a block scalar',
     '  teardown: make down',
@@ -147,6 +147,17 @@ test('registry keys are found by indentation: quoted keys, comments, nested maps
   const found = detect(repo, catalog).adapters;
   const registryEvidence = found.flatMap(a => a.evidence.filter(e => e.signal.startsWith('registryKey')).map(e => [e.signal, e.line]));
   assert.deepEqual(registryEvidence.sort(), [['registryKey db', 11], ['registryKey exec', 13], ['registryKey log_sources', 16], ['registryKey mail', 12]]);
+});
+
+test('a matrix with an env_registry.flows key selects the browser adapter', () => {
+  const repo = tmpRepo();
+  put(repo, '.claude/scenarios/m.yaml', 'epic: m\ninfra:\n  env_registry:\n    flows:\n      sign-in: [navigate {app}]\n');
+  const browser = detect(repo, catalog).adapters.find(a => a.name === 'browser');
+  assert.deepEqual(browser?.evidence, [{ file: '.claude/scenarios/m.yaml', line: 4, signal: 'registryKey flows' }]);
+
+  const old = tmpRepo();
+  put(old, '.claude/scenarios/m.yaml', 'epic: m\ninfra:\n  env_registry:\n    login:\n      sign-in: [navigate {app}]\n');
+  assert.ok(!detect(old, catalog).adapters.some(a => a.name === 'browser'), 'the 0.2.x login key no longer selects it');
 });
 
 test('a flow-style registry and a registry outside the top-level infra yield no keys', () => {

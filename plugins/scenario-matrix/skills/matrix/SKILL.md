@@ -50,22 +50,22 @@ down, the scenario gets `expected: OPEN` rather than a guess.
 |---|---|---|
 | `${CLAUDE_SKILL_DIR}/reference/schema.md` | the matrix schema, field rules, state ops and artifacts | before `build`, `add`, `update` and `compile`, and whenever a field's meaning is in question |
 | `${CLAUDE_SKILL_DIR}/reference/compile.md` | the compile procedure, and the ops with no lever yet | before `compile` |
-| `.claude/scenarios/_lib/harness-api.md` | every lever a compiled script may import: the core page, one page per installed adapter (its registry keys, hooks, the setup rehearsal a database adapter contributes, and its `Verify:` lines), then the project's levers | before `build` and `compile` |
-| `.claude/scenarios/_lib/project-api.md` | the project's own levers, and what the project declares beyond the schema | before `build` and `compile` |
-| `.claude/scenarios/_lib/scenarios.config.json` | `dbPrefix`, `intent_sources`, and the `check` lists the self-check reads | before `build` |
+| `.claude/scenarios/_lib/harness-api.md` | every name a compiled script may import: the core page, one page per installed adapter (its ability, its activities and raw levers, its registry keys, hooks, the setup rehearsal a database adapter contributes, and its `Verify:` lines), then the project's tasks and questions | before `build` and `compile` |
+| `.claude/scenarios/_lib/project-api.md` | the project's tasks, questions and cast, and what the project declares beyond the schema | before `build` and `compile` |
+| `.claude/scenarios/_lib/scenarios.config.json` | `dbPrefix` (in the database adapter's block under `adapters`), `intent_sources`, and the `check` lists the self-check reads | before `build` |
 
 The schema in this skill documents what the core self-check knows. Everything
 else a row or the registry may carry is declared by the project or by an
 installed adapter: extra row fields and registry keys (the `check.rowFields` and
-`check.keys` hooks), login op fields, `env` hints, artifact kinds (config
+`check.keys` hooks), `env` hints, artifact kinds (config
 `check.artifactKinds`, and each adapter's own). Those are documented in
 `_lib/project-api.md` and `_lib/harness-api.md`, which is why both are read
 before `build` and `compile`.
 
 ## Safety — dedicated databases only
 
-`scn_` below is the default database prefix. The project's prefix is `dbPrefix`
-in `_lib/scenarios.config.json`: read `scn_` as that value wherever this skill uses it.
+`scn_` below is the default database prefix. The project's prefix is `dbPrefix` in the
+database adapter's block under `adapters` in `_lib/scenarios.config.json`: read `scn_` as that value wherever this skill uses it.
 
 - Every `db`/`mutate` `target` and every `env-file` DB-pointing `set` key MUST
   reference a dedicated, disposable scenario database (convention: `scn_*`,
@@ -171,19 +171,21 @@ node .claude/scenarios/_lib/check.mjs .claude/scenarios/<epic>.yaml
 
 `check.mjs` is the self-check. It replaces the inline check this method used
 to carry, and it reads from the project what that check hard-coded: the
-database prefix from config `dbPrefix` (default `scn_`), the artifact kinds
+database prefix from the database adapter's config `dbPrefix` (default `scn_`), the artifact kinds
 from config `check.artifactKinds` plus each installed adapter's, the product
 paths an artifact source may not point into from config
-`check.forbiddenArtifactPaths`, the login recipes that take no identity from
-config `check.noIdentityRecipes`, and the extra `env_registry` keys and row
+`check.forbiddenArtifactPaths`, the allowed `reach` names from config `check.reaches`
+(empty accepts any non-empty string), the actor names from the project's
+exported `cast`, and the extra `env_registry` keys and row
 fields from the adapters and from the project's `check.keys` and
 `check.rowFields` hooks. It checks:
 
 - `epic` is a non-empty string; `perimeter.in`, `perimeter.out` and
   `scenarios` are lists.
 - Every scenario has `id`, `behaviour`, `reach`, `priority`, `expected` and
-  `status`, and no id repeats. `reach` is one of
-  `browser`/`wiring`/`auth`/`be-only`/`ops`, `priority` one of `P1`/`P2`/`P3`,
+  `status`, and no id repeats. `reach` is a non-empty string,
+  one of `check.reaches` when that list is set, an optional `actor` names an
+  entry of the cast, `priority` one of `P1`/`P2`/`P3`,
   and `status` one of `open`/`verified`/`drift`/`blocked`. `expected: OPEN`
   must pair with `status: open`.
 - Every `db` target in `setup` and every `db` target under a `mutate` matches
@@ -194,14 +196,13 @@ fields from the adapters and from the project's `check.keys` and
   product path, and present under `_artifacts/<epic>/`. A `seed` artifact's
   `target` must match `^scn_`.
 - `infra.env_registry` is a mapping. `hosts` must be a map of alias -> string.
-  `login` must be a map of recipe -> step list, plus `markers`, a map of
-  marker -> literal assertion string. Once markers exist, every recipe's
-  `expect-screen <marker>` must name a defined marker. Every other key is
+  The browser adapter validates `flows`: it must be a map of flow name -> step list, and `screens`, a map of
+  screen name -> literal assertion string. Once screens exist, every flow's
+  `expect-screen <screen>` must name a defined screen. Every other key is
   checked by the adapter or the project hook that declares it.
-- A `login:` op names a `recipe`. Once a `login` block exists (membership is
-  only enforced then), the recipe must be one of its keys. A recipe not listed
-  in `check.noIdentityRecipes` needs an `id`. Once markers exist, a `stop_at`
-  must halt at a defined marker.
+- The browser adapter's `check.ops` reports an `expect-screen` that names no
+  screen, and a leftover `login:` op, which 0.3.0 removed in favour of the
+  row's `actor` and a flow performed in the script.
 - Each extra row field the project declares passes its `check.rowFields`
   validator.
 

@@ -13,10 +13,9 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Ko, Blocked, Inconclusive } from '../errors.mjs';
+import { Ability, Cast } from '../screenplay.mjs';
 import { loadRegistryFromPath, resolveTemplate } from '../registry.mjs';
-import { stub } from '../observe.mjs';
-import { stubFault } from '../fault.mjs';
-import { __setForTest } from '../ext.mjs';
+import { driver, __setForTest } from '../ext.mjs';
 import { runScenario } from './support/run-scenario.mjs';
 import { tempDir } from './support/tmp.mjs';
 
@@ -58,17 +57,14 @@ test('an unquoted date in a matrix is Blocked, never hashed as a Date', () => {
   assert.throws(() => loadRegistryFromPath(file), err => err instanceof Blocked);
 });
 
-test('a facade whose driver no installed adapter provides is Blocked', (t) => {
+test('a driver no installed adapter provides is Blocked', (t) => {
   t.after(__setForTest({ adapters: {}, providers: {} }));
-  const reg = loadRegistryFromPath(FIXTURE);
-  assert.throws(() => stub(reg, 'any'), err => err instanceof Blocked);
-  assert.throws(() => stubFault(reg, 'any'), err => err instanceof Blocked);
+  assert.throws(() => driver('someDriver'), err => err instanceof Blocked);
 });
 
-test('a facade names the adapter to add when the catalog provides the driver', (t) => {
-  t.after(__setForTest({ adapters: {}, providers: { stub: ['some-adapter'] } }));
-  const reg = loadRegistryFromPath(FIXTURE);
-  assert.throws(() => stub(reg, 'any'), err => err instanceof Blocked && /some-adapter/.test(err.message));
+test('a missing driver names the adapter to add when the catalog provides it', (t) => {
+  t.after(__setForTest({ adapters: {}, providers: { someDriver: ['some-adapter'] } }));
+  assert.throws(() => driver('someDriver'), err => err instanceof Blocked && /some-adapter/.test(err.message));
 });
 
 // --- Inconclusive: the SCENARIO AUTHOR asked for the impossible -------------
@@ -110,9 +106,10 @@ test('SKIPPED runs cleanups and captures no evidence', async (t) => {
   withGate(t, () => 'declined');
   let cleaned = false, shot = false;
   const reg = { row: () => ({ id: 'A-14', requires: ['feature'] }) };
-  const out = await runScenario('A-14', () => {}, {
+  class Camera extends Ability { evidence() { shot = true; return 'dir'; } }
+  t.after(__setForTest({ hooks: { requirementGate: () => 'declined', cast: Cast.of({ shooter: actor => actor.whoCan(new Camera()) }) } }));
+  const out = await runScenario('A-14', ctx => ctx.actorCalled('shooter'), {
     registry: () => reg,
-    captureEvidence: () => { shot = true; return 'dir'; },
     onCtx: ctx => ctx.cleanups.push(() => { cleaned = true; }),
   });
   assert.equal(out.result, 'SKIPPED');
@@ -172,7 +169,7 @@ test('BLOCKED retries just like KO, since its most common source is a timing rac
   const reg = { row: () => ({ id: 'R-04', retries: 2 }) };
   const out = await runScenario('R-04', () => {
     calls++;
-    if (calls < 3) throw new Blocked('marker not visible yet');
+    if (calls < 3) throw new Blocked('signal not visible yet');
   }, { registry: () => reg });
   assert.equal(out.result, 'OK');
   assert.equal(calls, 3);
@@ -237,22 +234,35 @@ test('cleanups from a failed attempt run before the next attempt starts, not def
   assert.deepEqual(order, ['attempt-1-start', 'cleanup-1', 'attempt-2-start', 'cleanup-2']);
 });
 
-test('evidence reflects the LAST failing attempt, and is dropped entirely if a later attempt passes', async () => {
+test('evidence reflects the LAST failing attempt, and is dropped entirely if a later attempt passes', async (t) => {
   let calls = 0;
   const shots = [];
   const reg = { row: () => ({ id: 'R-10', retries: 2 }) };
-  const out = await runScenario('R-10', () => {
+  class Camera extends Ability { evidence() { const shot = `shot-${calls}`; shots.push(shot); return shot; } }
+  t.after(__setForTest({ hooks: { cast: Cast.of({ shooter: actor => actor.whoCan(new Camera()) }) } }));
+  const out = await runScenario('R-10', ctx => {
+    ctx.actorCalled('shooter');
     calls++;
     if (calls < 3) throw new Ko(`fail ${calls}`);
-  }, {
-    registry: () => reg,
-    captureEvidence: () => { const shot = `shot-${calls}`; shots.push(shot); return shot; },
-  });
+  }, { registry: () => reg });
   assert.equal(out.result, 'OK');
   // Attempts 1 and 2 failed and each captured a shot; attempt 3 passed and
   // captured none, so the OK result must carry no evidence field at all.
   assert.deepEqual(shots, ['shot-1', 'shot-2']);
   assert.equal('evidence' in out, false);
+});
+
+test('the cleanups run before the actors are dismissed', async (t) => {
+  const order = [];
+  class Lamp extends Ability { discard() { order.push('discard'); } }
+  t.after(__setForTest({ hooks: { cast: Cast.of({ admin: actor => actor.whoCan(new Lamp()) }) } }));
+  const reg = { row: () => ({ id: 'R-13' }) };
+  const out = await runScenario('R-13', ctx => {
+    ctx.cleanups.push(() => order.push('cleanup'));
+    ctx.actorCalled('admin');
+  }, { registry: () => reg });
+  assert.equal(out.result, 'OK');
+  assert.deepEqual(order, ['cleanup', 'discard']);
 });
 
 test('reset runs before every attempt, not just the first', async () => {

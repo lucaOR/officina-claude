@@ -63,10 +63,10 @@ test('a typed failure passes through', async () => {
 });
 
 test('the default baseline runs config reset.baseline', async (t) => {
-  const marker = join(tempDir('reset-'), 'marker.txt');
-  withConfig(t, { reset: { baseline: `echo hi > '${marker}'` } });
+  const outFile = join(tempDir('reset-'), 'out.txt');
+  withConfig(t, { reset: { baseline: `echo hi > '${outFile}'` } });
   await reset({});
-  assert.equal(readFileSync(marker, 'utf8').trim(), 'hi');
+  assert.equal(readFileSync(outFile, 'utf8').trim(), 'hi');
 });
 
 test('a failing default baseline is Blocked with the exit code and stderr', async (t) => {
@@ -94,16 +94,16 @@ test('a baseline hook replaces the default', async (t) => {
 test('reset times the baseline and each step under its owner and name', async () => {
   takeTimings();
   const steps = [
-    { phase: 'prepare', name: 'perms', owner: 'laravel', run: () => {} },
-    { phase: 'normalize', name: 'logs', owner: 'laravel', run: () => {} },
+    { phase: 'prepare', name: 'perms', owner: 'alpha', run: () => {} },
+    { phase: 'normalize', name: 'logs', owner: 'alpha', run: () => {} },
   ];
   await reset({}, { steps, baseline: async () => {} });
-  assert.deepEqual(Object.keys(takeTimings()).sort(), ['baseline', 'laravel:logs', 'laravel:perms']);
+  assert.deepEqual(Object.keys(takeTimings()).sort(), ['alpha:logs', 'alpha:perms', 'baseline']);
 });
 
 test('a step that fails still reports the time it took', async () => {
   takeTimings();
-  const steps = [{ phase: 'probe', name: 'ping', owner: 'http', run: () => { throw new Blocked('down'); } }];
+  const steps = [{ phase: 'probe', name: 'ping', owner: 'beta', run: () => { throw new Blocked('down'); } }];
   await assert.rejects(reset({}, { steps, baseline: async () => {} }));
-  assert.equal(typeof takeTimings()['http:ping'], 'number');
+  assert.equal(typeof takeTimings()['beta:ping'], 'number');
 });

@@ -107,7 +107,7 @@ export function planAdopt(repo, { adapters, pluginRoot = PLUGIN_ROOT }) {
 }
 
 // Throws exit 4 naming every old export that neither the generated index nor project-exports provides.
-function checkExports(libDir, chosen, catalog, previous) {
+export function checkExports(libDir, chosen, catalog, previous) {
   const provided = new Set([catalog.core, ...chosen].flatMap(src => Object.values(src.exports ?? {}).flat()));
   const exportsFile = join(libDir, 'project-exports.mjs');
   if (existsSync(exportsFile)) for (const p of parseProjectExports(readFileSync(exportsFile, 'utf8'))) provided.add(p.name);

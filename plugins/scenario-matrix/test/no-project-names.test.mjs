@@ -34,6 +34,13 @@ const DENYLIST = {
   extraAllowance: { sanctum: ['laravel'] },
 };
 
+// Technology names a scanned file may carry anyway, each with the reason. A hit is skipped only when
+// both the plugin-relative file and the term match exactly; a stale entry fails its own test.
+const TECH_ALLOWLIST = [
+  { file: 'runtime/core/config.mjs', term: 'sql', reason: "0.2.x migration message must name the key's new home (D17)" },
+];
+const allowlistUsed = new Set();
+
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const termRe = (t) => new RegExp(`\\b${esc(t)}\\b`, 'i');
 
@@ -78,13 +85,19 @@ function scopedFiles() {
 }
 
 // Lines of the scoped files that hold one of the terms chosen by `termsFor(adapter, file)`.
-function scan(termsFor, keep = () => true) {
+function scan(termsFor, keep = () => true, allow = []) {
   const found = [];
   for (const entry of scopedFiles().filter(keep)) {
     const res = termsFor(entry).map((t) => [t, termRe(t)]);
     if (!res.length) continue;
+    const path = rel(entry.file);
     readFileSync(entry.file, 'utf8').split('\n').forEach((line, i) => {
-      for (const [t, re] of res) if (re.test(line)) found.push(`${rel(entry.file)}:${i + 1} ${t}: ${line.trim().slice(0, 100)}`);
+      for (const [t, re] of res) {
+        if (!re.test(line)) continue;
+        const allowed = allow.find((a) => a.file === path && a.term === t);
+        if (allowed) allowlistUsed.add(allowed);
+        else found.push(`${path}:${i + 1} ${t}: ${line.trim().slice(0, 100)}`);
+      }
     });
   }
   return found;
@@ -104,11 +117,17 @@ test('no plugin-owned file names a project', { skip: PROJECT_TERMS ? false : `no
 });
 
 test('core and templates name no technology', () => {
-  assert.deepEqual(scan(techTermsFor, (e) => !ownedByAdapter(e)), []);
+  assert.deepEqual(scan(techTermsFor, (e) => !ownedByAdapter(e), TECH_ALLOWLIST), []);
 });
 
 test('each adapter names only its own technology and the ones it requires', () => {
-  assert.deepEqual(scan(techTermsFor, ownedByAdapter), []);
+  assert.deepEqual(scan(techTermsFor, ownedByAdapter, TECH_ALLOWLIST), []);
+});
+
+test('every technology allowlist entry still matches a line, and states why', () => {
+  scan(techTermsFor, () => true, TECH_ALLOWLIST);
+  const stale = TECH_ALLOWLIST.filter((a) => !allowlistUsed.has(a) || !a.reason).map((a) => `${a.file} ${a.term}`);
+  assert.deepEqual(stale, []);
 });
 
 test('no plugin-owned file carries a source-project path header', () => {

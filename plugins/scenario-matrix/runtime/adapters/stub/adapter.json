@@ -2,16 +2,16 @@
   "name": "stub",
   "version": "0.1.0",
   "description": "Reads a stub server's request journal and injects or clears its faults, through the stub's own __scn control plane.",
-  "requires": [],
+  "requires": ["http"],
   "detect": [
     { "kind": "registryKey", "key": "stubs" }
   ],
-  "files": ["adapter-stub.mjs"],
+  "files": ["stubs.mjs", "adapter-stub.mjs"],
   "exports": {
-    "observe.mjs": ["stub"],
-    "fault.mjs": ["stubFault"]
+    "stubs.mjs": ["stub", "stubFault", "ControlStubs", "StubRequests", "ClearStub", "FailStub"]
   },
   "drivers": ["stub", "stubFault"],
+  "rawLevers": ["stub", "stubFault"],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},

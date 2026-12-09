@@ -8,9 +8,10 @@
   ],
   "files": ["http.mjs", "adapter-http.mjs"],
   "exports": {
-    "http.mjs": ["apiClient", "redirectTarget", "rawRequest"]
+    "http.mjs": ["apiClient", "redirectTarget", "rawRequest", "scnFetch", "CallAnApi", "Send", "GetRequest", "PostRequest", "PutRequest", "PatchRequest", "DeleteRequest", "LastResponse"]
   },
   "drivers": [],
+  "rawLevers": ["apiClient", "redirectTarget", "rawRequest", "scnFetch"],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},

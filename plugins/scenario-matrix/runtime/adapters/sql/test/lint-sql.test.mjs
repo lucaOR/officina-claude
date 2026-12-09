@@ -5,7 +5,7 @@ import { contributions, __setForTest } from '../ext.mjs';
 import * as sqlAdapter from '../adapter-sql.mjs';
 
 const HEAD = '#!/usr/bin/env node\n// scenario: B-06 compiled_from: abc123abc123\n';
-const GOOD = `${HEAD}import { scenario, sql } from '../../_lib/index.mjs';\nawait scenario('B-06', async () => { await sql(reg, 'scn_app', 'SELECT 1'); });\n`;
+const GOOD = `${HEAD}import { scenario, Rows } from '../../_lib/index.mjs';\nawait scenario('B-06', async ({ actorCalled }) => { await actorCalled('Ann').answer(Rows.from('scn_app', 'SELECT 1')); });\n`;
 const OPTS = { id: 'B-06', hash: 'abc123abc123' };
 // The core rules plus this adapter's, so other adapters and the project never change what these cases see.
 const lint = source => lintScript(source, { ...OPTS, rules: [...CORE_RULES, ...sqlAdapter.lint] });
@@ -30,12 +30,12 @@ test('a clean script lints clean under the sql rules', () => {
 // it. It has to hold in both directions: catching the ambient name, and staying silent on lookalikes.
 
 test('an ambient database named inside the SQL is rejected, though the target argument is scn_', () => {
-  const bad = `${GOOD}\nawait sql(reg, 'scn_app', 'DROP DATABASE local_app_main');\n`;
+  const bad = `${GOOD}\nawait Execute.statement('scn_app', 'DROP DATABASE local_app_main');\n`;
   assert.match(lint(bad).join(), /ambient database name/);
 });
 
 test('a cross-schema read of an ambient database is rejected, the realistic accidental shape', () => {
-  const bad = `${GOOD}\nawait sql(reg, 'scn_app', 'SELECT id FROM local_app_main.users');\n`;
+  const bad = `${GOOD}\nawait Rows.from('scn_app', 'SELECT id FROM local_app_main.users');\n`;
   assert.match(lint(bad).join(), /ambient database name/);
 });
 
@@ -52,7 +52,7 @@ test('the problem names its own line', () => {
 
 test('the message names the configured database prefix', () => {
   restoreExt();
-  install({ dbPrefix: 'qa_', adapters: { sql: { ambientDbPrefixes: ['local'] } } });
+  install({ adapters: { sql: { dbPrefix: 'qa_', ambientDbPrefixes: ['local'] } } });
   assert.match(lint(`${GOOD}\nconst x = 'local_app';\nconsole.log(x);\n`).join(), /reaches qa_\* databases only/);
 });
 
@@ -99,38 +99,35 @@ test('a prefix with a regex metacharacter is matched literally', () => {
 });
 
 // --- the prefix-literal heuristic ---
-// The shape it exists to catch, a prefixed name built into something that is not a sql() target, is
+// The shape it exists to catch, a prefixed name built into something that is not a database target, is
 // exactly the argv-array bypass the import rule closes only when the author reaches for another module.
 
-test('a prefixed literal outside a sql() target argument is flagged', () => {
+test('a prefixed literal outside a database target argument is flagged', () => {
   const bad = `${GOOD}\nconst cmd = 'scn_app';\nconsole.log(cmd);\n`;
-  assert.match(lint(bad).join(), /1 scn_ literal\(s\) outside a sql\(\) target argument/);
+  assert.match(lint(bad).join(), /1 scn_ literal\(s\) outside a database target argument/);
 });
 
-test('one prefixed literal per sql()/one()/scalar() target is not flagged', () => {
-  const ok = `${HEAD}import { scenario, sql, one, scalar } from '../../_lib/index.mjs';\n`
-    + `await scenario('B-06', async () => {\n`
-    + `  await sql(reg, 'scn_app', 'SELECT 1');\n`
-    + `  await one(reg, 'scn_admin', 'SELECT 1');\n`
-    + `  await scalar(reg, 'scn_accounts', 'SELECT 1');\n`
+test('prefix-literal counts the target argument of the new questions and interactions', () => {
+  const ok = `${HEAD}import { scenario, Rows, OneRow, Value, Execute, FreezeSchema } from '../../_lib/index.mjs';\n`
+    + `await scenario('B-06', async ({ actorCalled }) => {\n`
+    + `  const ann = actorCalled('Ann');\n`
+    + `  await ann.answer(Rows.from('scn_app', 'SELECT 1'));\n`
+    + `  await ann.answer(OneRow.from('scn_admin', 'SELECT 1'));\n`
+    + `  await ann.answer(Value.from( 'scn_accounts', 'SELECT 1'));\n`
+    + `  await ann.attemptsTo(Execute.statement("scn_app", 'DELETE FROM t'));\n`
+    + `  await ann.attemptsTo(FreezeSchema.named('scn_admin'));\n`
     + `});\n`;
   assert.deepEqual(lint(ok), []);
 });
 
-// schemaFreeze() takes its schema as the second argument exactly like sql() takes its target, so the
-// heuristic counts it as a target too.
-test('a prefixed literal as the schemaFreeze() target is not flagged', () => {
-  const ok = `${HEAD}import { scenario, schemaFreeze } from '../../_lib/index.mjs';\n`
-    + `await scenario('B-06', async () => {\n`
-    + `  const fault = await schemaFreeze(reg, 'scn_admin');\n`
-    + `  await fault.restore();\n`
-    + `});\n`;
-  assert.deepEqual(lint(ok), []);
+test('a prefixed literal that is not the first argument of a new builder is still flagged', () => {
+  const bad = `${HEAD}await scenario('B-06', async () => {\n  Rows.from(db, 'scn_app');\n  Execute.statement('scn_app', 'x', 'scn_other');\n});\n`;
+  assert.match(lint(bad).join(), /2 scn_ literal\(s\) outside/);
 });
 
 test('the literal prefix comes from the config', () => {
   restoreExt();
-  install({ dbPrefix: 'qa_' });
+  install({ adapters: { sql: { dbPrefix: 'qa_' } } });
   const good = GOOD.replace('scn_app', 'qa_app');
   assert.deepEqual(lint(good), []);
   assert.match(lint(`${good}\nconst cmd = 'qa_app';\nconsole.log(cmd);\n`).join(), /1 qa_ literal\(s\) outside/);

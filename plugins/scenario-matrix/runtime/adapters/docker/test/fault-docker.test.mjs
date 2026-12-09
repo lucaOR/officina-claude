@@ -1,6 +1,6 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { dbFault, stopFault } from '../fault.mjs';
+import { dbFault, stopFault, ManageContainers, StopContainer } from '../adapter-docker.mjs';
 import { collectProbes } from '../selftest.mjs';
 import * as dockerAdapter from '../adapter-docker.mjs';
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,9 @@ import { tempDir } from './support/tmp.mjs';
 import { addReadyProbe, registeredReady, __resetReadyProbesForTest, dockerExecPooled, __resetExecPoolForTest } from '../docker.mjs';
 import { installFakeDocker } from './support/fake-docker.mjs';
 import { __setForTest } from '../ext.mjs';
-import { Blocked } from '../errors.mjs';
+import { Actor } from '../screenplay.mjs';
+import { QueryADatabase, PauseDatabase } from '../db.mjs';
+import { Blocked, Inconclusive } from '../errors.mjs';
 
 const { knownContainers } = dockerAdapter;
 
@@ -442,4 +444,67 @@ test('stopFault() closes the pooled shells of the container it stops', async (t)
   await restore();
   await dockerExecPooled(['exec', '-i', 'app-cache', 'cat'], 'b\n');
   assert.equal(spawns(), 2);
+});
+
+// --- PauseDatabase: the interaction that drives the lever ---
+
+test('PauseDatabase pauses the container through the actor and unpauses it when the actor is dismissed', async () => {
+  process.env[FAULT_FLAG] = '1';
+  const calls = [];
+  const run = async (args) => { calls.push(args.join(' ')); return ''; };
+  const ability = QueryADatabase.using({ reg: REG, row: { id: 'R-01' }, scope: null });
+  const ann = new Actor('Ann').whoCan(ability);
+  await ann.attemptsTo(PauseDatabase.container('app-queue', { run, unpauseSync() {} }));
+  assert.deepEqual(calls, ['pause app-queue']);
+  await ann.dismiss();
+  assert.deepEqual(calls, ['pause app-queue', 'unpause app-queue']);
+});
+
+test('PauseDatabase keeps the lever\'s gates: no opt-in is Blocked and nothing is registered to undo', async () => {
+  delete process.env[FAULT_FLAG];
+  const ability = QueryADatabase.using({ reg: REG, row: { id: 'R-01' }, scope: null });
+  await assert.rejects(() => new Actor('Ann').whoCan(ability).attemptsTo(PauseDatabase.container('app-queue', { run: never('pause') })),
+    err => err instanceof Blocked && /SCN_ALLOW_CONTAINER_FAULT/.test(err.message));
+  assert.deepEqual(ability.cleanups, []);
+});
+
+// --- StopContainer: the interaction that drives the lever ---
+
+const containerManager = () => new Actor('Ann').whoCan(ManageContainers.using({ reg: REG, row: { id: 'R-01' }, scope: null }));
+
+test('StopContainer restarts the container when the ability is discarded', async () => {
+  process.env[FAULT_FLAG] = '1';
+  const calls = [];
+  const run = async (args) => { calls.push(args.join(' ')); return ''; };
+  const ann = containerManager();
+  await ann.attemptsTo(StopContainer.named('app-queue', { run, startSync() {}, readyProbe: async () => true }));
+  assert.deepEqual(calls, ['stop app-queue']);
+  await ann.dismiss();
+  assert.deepEqual(calls, ['stop app-queue', 'start app-queue']);
+  await ann.dismiss();
+  assert.equal(calls.length, 2, 'a second dismiss starts nothing twice');
+});
+
+test('StopContainer keeps the lever\'s gates: no opt-in is Blocked and docker is never reached', async () => {
+  delete process.env[FAULT_FLAG];
+  const ann = containerManager();
+  await assert.rejects(() => ann.attemptsTo(StopContainer.named('app-queue', { run: never('stop') })),
+    err => err instanceof Blocked && /SCN_ALLOW_CONTAINER_FAULT/.test(err.message));
+  await ann.dismiss();
+});
+
+test('a container that never comes back makes the discard swallow the Blocked, as every cleanup does', async () => {
+  process.env[FAULT_FLAG] = '1';
+  const ann = containerManager();
+  await ann.attemptsTo(StopContainer.named('app-queue', { run: async () => '', startSync() {}, readyProbe: async () => false, readyTimeoutMs: 1 }));
+  await assert.doesNotReject(() => ann.dismiss());
+});
+
+test('an actor without ManageContainers is told to add the docker adapter', async () => {
+  await assert.rejects(() => new Actor('Bob').attemptsTo(StopContainer.named('app-queue')),
+    err => err instanceof Inconclusive && /cannot ManageContainers \(the docker adapter\)/.test(err.message));
+});
+
+test('the adapter hands every actor ManageContainers through environment()', () => {
+  assert.ok(dockerAdapter.environment(null, { reg: REG, row: { id: 'R-01' } }) instanceof ManageContainers);
 });

@@ -1,12 +1,15 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { schemaFreeze, stopFault } from '../fault.mjs';
 import * as dockerAdapter from '../adapter-docker.mjs';
+const { stopFault } = dockerAdapter;
 import * as sqlAdapter from '../adapter-sql.mjs';
 import * as mysqlAdapter from '../adapter-mysql.mjs';
+const { schemaFreeze } = mysqlAdapter.drivers;
 import { addReadyProbe, registeredReady, __resetReadyProbesForTest } from '../docker.mjs';
 import { __setForTest } from '../ext.mjs';
+import { Actor } from '../screenplay.mjs';
+import { QueryADatabase, FreezeSchema } from '../db.mjs';
 import { Blocked } from '../errors.mjs';
 
 const ADAPTERS = { docker: dockerAdapter, sql: sqlAdapter, mysql: mysqlAdapter };
@@ -300,4 +303,22 @@ test('the probe is the one the adapter exports: registering it is what makes doc
   assert.equal(await registeredReady('app_db', async () => ALIVE, undefined, probeReg), null, 'no probe registered, so nobody claims it');
   addReadyProbe(mysqlAdapter.readyProbe);
   assert.equal(await registeredReady('app_db', async () => ALIVE, undefined, probeReg), true);
+});
+
+// --- FreezeSchema: the interaction that drives the lever ---
+
+test('FreezeSchema locks through the actor and unlocks when the actor is dismissed; a schema outside the prefix is refused', async () => {
+  process.env[FAULT_FLAG] = '1';
+  const client = fakeClient({ answer: lockAnswer });
+  const opts = { run: TABLES_RUN, spawnClient: () => client, killSync: () => {} };
+  const ability = QueryADatabase.using({ reg: REG, row: { id: 'R-01' }, scope: null });
+  const ann = new Actor('Ann').whoCan(ability);
+  await assert.rejects(() => ann.attemptsTo(FreezeSchema.named('ambient_app', opts)), Blocked);
+  assert.deepEqual(ability.cleanups, []);
+  await ann.attemptsTo(FreezeSchema.named('scn_app', opts));
+  assert.equal(ability.cleanups.length, 1);
+  assert.equal(client.ended, false);
+  await ann.dismiss();
+  assert.equal(client.ended, true);
+  assert.ok(client.writes.some(w => /SCN_THAWED/.test(w)));
 });

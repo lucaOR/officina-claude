@@ -59,7 +59,10 @@ function templateHooks() {
   return hooks;
 }
 
-test('harness-api.md names every core export and every core hook', () => {
+// A hook whose group is an installed adapter's name belongs to that adapter and is documented in its api.md.
+const hookPage = (h, core) => (adapters.includes(h.split('.')[0]) ? apiPage(h.split('.')[0]) : core);
+
+test('harness-api.md names every core export and every core hook, and an adapter api.md names its own hooks', () => {
   const page = readFileSync(join(PLUGIN, 'reference/harness-api.md'), 'utf8');
   const core = JSON.parse(readFileSync(join(PLUGIN, 'runtime/core/core.json'), 'utf8'));
   const hooks = templateHooks();
@@ -68,6 +71,6 @@ test('harness-api.md names every core export and every core hook', () => {
   for (const [file, names] of Object.entries(core.exports)) {
     for (const n of names) if (!mentions(page, n)) missing.push(`export ${n} (${file})`);
   }
-  for (const h of hooks) if (!page.includes(h)) missing.push(`hook ${h}`);
+  for (const h of hooks) if (!hookPage(h, page).includes(h)) missing.push(`hook ${h}`);
   assert.deepEqual(missing, []);
 });

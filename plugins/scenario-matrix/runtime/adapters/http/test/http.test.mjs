@@ -6,9 +6,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { CookieJar, apiClient, rawRequest, redirectTarget, encodeMultipart } from '../http.mjs';
+import http from 'node:http';
+import { CookieJar, apiClient, rawRequest, redirectTarget, encodeMultipart, scnFetch, CallAnApi, Send, GetRequest, PostRequest, PutRequest, PatchRequest, DeleteRequest, LastResponse } from '../http.mjs';
 import { __setForTest } from '../ext.mjs';
-import { Blocked } from '../errors.mjs';
+import { Blocked, Inconclusive } from '../errors.mjs';
+import { Actor } from '../screenplay.mjs';
 
 const APP = 'app.example.test';
 
@@ -51,7 +53,7 @@ function fakeReg({ stubs = {}, stubInternal } = {}) {
   };
 }
 
-// No project hook, no installed adapter, no tenant key: the client alone.
+// No project hook, no installed adapter, no config: the client alone.
 function isolate(t, { hooks = {}, adapters = {}, config = {} } = {}) {
   t.after(__setForTest({ hooks, adapters, providers: {}, config }));
 }
@@ -198,7 +200,7 @@ test('a bearer set with setToken is sent as Authorization and readable as token'
   assert.equal(tr.calls[1].options.headers.Authorization, 'Bearer tok-abc');
 });
 
-test('the client carries no token minting and no per-tenant identity: those belong to the project', (t) => {
+test('the client carries no token minting and no per-user identity: those belong to the project', (t) => {
   isolate(t);
   const client = apiClient(fakeReg(), { transport: fakeTransport().agents });
   assert.equal(client.mint, undefined);
@@ -277,27 +279,27 @@ test('request() refuses two bodies rather than silently ranking one over the oth
 
 // --- host resolution -------------------------------------------------------
 
-test('resolveHost is called with use http and the tenant', async (t) => {
+test('resolveHost is called with use http and the scope, not a tenant', async (t) => {
   const seen = [];
   isolate(t, {
-    hooks: { resolveHost: (alias, ctx) => { seen.push({ alias, ...ctx }); return 'tenant-a.example.test'; } },
-    config: { tenantKey: 'tenant' },
+    hooks: { resolveHost: (alias, ctx) => { seen.push({ alias, ...ctx }); return 'scoped-a.example.test'; } },
   });
   const reg = fakeReg();
   const tr = fakeTransport([{ status: 200, body: '{}' }]);
-  await apiClient(reg, { tenant: 'acme', transport: tr.agents }).request('app', '/x');
+  await apiClient(reg, { scope: 'acme', tenant: 'ignored', transport: tr.agents }).request('app', '/x');
 
   assert.equal(seen.length, 1);
   assert.equal(seen[0].alias, 'app');
   assert.equal(seen[0].use, 'http');
-  assert.equal(seen[0].tenant, 'acme');
+  assert.equal(seen[0].scope, 'acme');
+  assert.equal('tenant' in seen[0], false);
   assert.equal(seen[0].reg, reg);
-  assert.equal(tr.calls[0].options.host, 'tenant-a.example.test');
+  assert.equal(tr.calls[0].options.host, 'scoped-a.example.test');
 });
 
-test('resolveHost sees a null tenant when the client was built without one', async (t) => {
+test('resolveHost sees a null scope when the client was built without one', async (t) => {
   const seen = [];
-  isolate(t, { hooks: { resolveHost: (alias, ctx) => { seen.push(ctx.tenant); return APP; } }, config: { tenantKey: 'tenant' } });
+  isolate(t, { hooks: { resolveHost: (alias, ctx) => { seen.push(ctx.scope); return APP; } } });
   await apiClient(fakeReg(), { transport: fakeTransport().agents }).request('app', '/x');
   assert.deepEqual(seen, [null]);
 });
@@ -339,15 +341,16 @@ test('extendClient can add a member', async (t) => {
       http: {
         extendClient(client, ctx) {
           seen.push(ctx);
-          client.whoami = () => `tenant:${ctx.tenant}`;
+          client.whoami = () => `scope:${ctx.scope}`;
         },
       },
     },
-    config: { tenantKey: 'tenant' },
   });
   const reg = fakeReg();
-  const client = apiClient(reg, { tenant: 'acme', transport: fakeTransport().agents });
-  assert.equal(client.whoami(), 'tenant:acme');
+  const client = apiClient(reg, { scope: 'acme', transport: fakeTransport().agents });
+  assert.equal(client.whoami(), 'scope:acme');
+  assert.equal(client.scope, 'acme');
+  assert.equal('tenant' in client, false);
   assert.equal(seen[0].reg, reg);
 });
 
@@ -374,12 +377,12 @@ test('every contributed httpClient function runs on the client, then the project
   assert.deepEqual(order, ['one', 'two', 'hook']);
 });
 
-test('a contribution receives the registry and the tenant', (t) => {
+test('a contribution receives the registry and the scope', (t) => {
   let got;
-  isolate(t, { adapters: { one: { httpClient: (client, ctx) => { got = ctx; } } }, config: { tenantKey: 'tenant' } });
+  isolate(t, { adapters: { one: { httpClient: (client, ctx) => { got = ctx; } } } });
   const reg = fakeReg();
-  apiClient(reg, { tenant: 'acme', transport: fakeTransport().agents });
-  assert.deepEqual(got, { reg, tenant: 'acme' });
+  apiClient(reg, { scope: 'acme', transport: fakeTransport().agents });
+  assert.deepEqual(got, { reg, scope: 'acme' });
 });
 
 test('addRequestHeaders merges after Accept and before the bearer, cookie, body headers and the caller', async (t) => {
@@ -534,4 +537,164 @@ test('a multipart request sends the generated Content-Type and its own length', 
   const call = tr.calls[0];
   assert.match(call.options.headers['Content-Type'], /^multipart\/form-data; boundary=scnform/);
   assert.equal(call.options.headers['Content-Length'], Buffer.byteLength(call.body));
+});
+
+// --- the CallAnApi ability --------------------------------------------------
+
+const apiActor = (reg, tr, scope) => new Actor('Ann').whoCan(CallAnApi.at(reg, { scope, transport: tr.agents }));
+
+test('CallAnApi builds one client lazily, with the scope and the transport', async (t) => {
+  const seen = [];
+  isolate(t, { hooks: { resolveHost: (alias, ctx) => { seen.push(ctx.scope); return APP; } } });
+  const tr = fakeTransport();
+  const ability = CallAnApi.at(fakeReg(), { scope: 'acme', transport: tr.agents });
+  assert.equal(CallAnApi.adapter, 'http');
+  assert.deepEqual(seen, [], 'nothing is built before the client is asked for');
+  const client = ability.client();
+  assert.equal(ability.client(), client, 'one client, built once');
+  assert.equal(client.scope, 'acme');
+  await client.request('app', '/x');
+  assert.deepEqual(seen, ['acme']);
+  assert.equal(tr.calls.length, 1);
+});
+
+test('CallAnApi defaults the scope to null', (t) => {
+  isolate(t);
+  assert.equal(CallAnApi.at(fakeReg(), { transport: fakeTransport().agents }).client().scope, null);
+});
+
+test('Send.a stores the response and LastResponse reads status, body, json and a header', async (t) => {
+  isolate(t);
+  const tr = fakeTransport([{ status: 201, headers: { 'x-trace': 'abc' }, body: '{"id":7}' }]);
+  const ann = apiActor(fakeReg(), tr);
+  await ann.attemptsTo(Send.a(PostRequest.to('app', '/things', { json: { n: 1 }, headers: { 'X-A': 'b' } })));
+  assert.equal(tr.calls[0].options.method, 'POST');
+  assert.equal(tr.calls[0].options.path, '/things');
+  assert.equal(tr.calls[0].options.headers['X-A'], 'b');
+  assert.equal(tr.calls[0].body, '{"n":1}');
+  assert.equal(await ann.answer(LastResponse.status()), 201);
+  assert.equal(await ann.answer(LastResponse.body()), '{"id":7}');
+  assert.deepEqual(await ann.answer(LastResponse.json()), { id: 7 });
+  assert.equal(await ann.answer(LastResponse.header('X-Trace')), 'abc');
+  assert.equal(await ann.answer(LastResponse.header('missing')), undefined);
+});
+
+test('the request builders carry the method, alias, path and opts', () => {
+  const opts = { json: { a: 1 } };
+  assert.deepEqual(GetRequest.to('app', '/a'), { method: 'GET', alias: 'app', path: '/a', opts: {} });
+  assert.deepEqual(PostRequest.to('app', '/a', opts), { method: 'POST', alias: 'app', path: '/a', opts });
+});
+
+for (const [Builder, method] of [[GetRequest, 'GET'], [PutRequest, 'PUT'], [PatchRequest, 'PATCH'], [DeleteRequest, 'DELETE']]) {
+  test(`Send.a sends the method of ${Builder.name}`, async (t) => {
+    isolate(t);
+    const tr = fakeTransport();
+    await apiActor(fakeReg(), tr).attemptsTo(Send.a(Builder.to('app', '/x')));
+    assert.equal(tr.calls[0].options.method, method);
+  });
+}
+
+test('LastResponse before any request is Inconclusive', async (t) => {
+  isolate(t);
+  const ann = apiActor(fakeReg(), fakeTransport());
+  await assert.rejects(() => ann.answer(LastResponse.status()), err => err instanceof Inconclusive && /no request has been sent yet/.test(err.message));
+});
+
+test('an actor without CallAnApi cannot Send', async (t) => {
+  isolate(t);
+  await assert.rejects(() => new Actor('Bob').attemptsTo(Send.a(GetRequest.to('app', '/x'))), err => err instanceof Inconclusive && /Bob cannot CallAnApi \(the http adapter\)/.test(err.message));
+});
+
+test('Send.viaStub forwards to the client and stores the response', async (t) => {
+  isolate(t);
+  const tr = fakeTransport([{ status: 202, body: '{}' }]);
+  const reg = fakeReg({ stubs: { idp: 'http://127.0.0.1:9100' }, stubInternal: () => 'https://idp.example.test' });
+  const ann = apiActor(reg, tr);
+  await ann.attemptsTo(Send.viaStub('idp', 'https://idp.example.test/token', { method: 'POST', body: 'x=1' }));
+  assert.equal(tr.calls[0].options.port, 9100);
+  assert.equal(tr.calls[0].options.method, 'POST');
+  assert.equal(await ann.answer(LastResponse.status()), 202);
+});
+
+// --- scnFetch ---------------------------------------------------------------
+
+function listen(server) {
+  return new Promise((resolve, reject) => {
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => resolve(server));
+  });
+}
+
+async function closedPort() {
+  const server = await listen(http.createServer(() => {}));
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+
+test('scnFetch reports a refused plain-http connection as Blocked, not as a product KO', async () => {
+  const port = await closedPort();
+  await assert.rejects(
+    () => scnFetch(`http://127.0.0.1:${port}/__scn/requests`),
+    err => err instanceof Blocked && /did not connect/.test(err.message),
+  );
+});
+
+test('scnFetch reports a refused https connection as Blocked too', async () => {
+  const port = await closedPort();
+  await assert.rejects(
+    () => scnFetch(`https://127.0.0.1:${port}/v1.0/thing`),
+    err => err instanceof Blocked && /did not connect/.test(err.message),
+  );
+});
+
+test('scnFetch sends caller headers, so a Host override selects the target over plain http', async () => {
+  let seen = null;
+  const server = await listen(http.createServer((req, res) => {
+    seen = req.headers.host;
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    res.end('ok');
+  }));
+  const port = server.address().port;
+  try {
+    await scnFetch(`http://127.0.0.1:${port}/login`, { headers: { Host: 'app.example.test' } });
+    assert.equal(seen, 'app.example.test');
+  } finally {
+    server.close();
+  }
+});
+
+test('scnFetch exposes text(), and text() does not spend json()', async () => {
+  const server = await listen(http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{"tenant":"one"}');
+  }));
+  const port = server.address().port;
+  try {
+    const res = await scnFetch(`http://127.0.0.1:${port}/x`);
+    assert.equal(await res.text(), '{"tenant":"one"}');
+    assert.deepEqual(await res.json(), { tenant: 'one' });
+    assert.equal(res.status, 200);
+    assert.equal(res.ok, true);
+  } finally {
+    server.close();
+  }
+});
+
+test('scnFetch sends the method and body, and reports a non-2xx status without rejecting', async () => {
+  let seen = null;
+  const server = await listen(http.createServer((req, res) => {
+    let b = '';
+    req.on('data', d => { b += d; });
+    req.on('end', () => { seen = { method: req.method, b }; res.writeHead(500); res.end(); });
+  }));
+  const port = server.address().port;
+  try {
+    const res = await scnFetch(`http://127.0.0.1:${port}/x`, { method: 'POST', body: 'payload' });
+    assert.deepEqual(seen, { method: 'POST', b: 'payload' });
+    assert.equal(res.ok, false);
+    assert.equal(res.status, 500);
+  } finally {
+    server.close();
+  }
 });

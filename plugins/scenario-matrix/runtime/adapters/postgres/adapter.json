@@ -12,6 +12,7 @@
   "files": ["adapter-postgres.mjs"],
   "exports": {},
   "drivers": ["sql.postgres"],
+  "rawLevers": [],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},

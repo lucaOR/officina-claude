@@ -1,14 +1,29 @@
-// The only reader of the project's hooks, the installed adapters and the tenant
-// key. Imports are static because loadRegistry is synchronous. Hook defaults
-// live at the call sites, so core never names a technology.
+// The only reader of the project's hooks and the installed adapters. Imports are static because
+// loadRegistry is synchronous. Hook defaults live at the call sites, so core never names a technology.
 import * as projectHooks from './hooks.mjs';
-import { ADAPTERS, PROVIDERS } from './adapters.mjs';
+import { ADAPTERS, PROVIDERS, RAW_LEVERS } from './adapters.mjs';
 import { Blocked } from './errors.mjs';
-import { config, __setConfigForTest } from './config.mjs';
+import { __setConfigForTest } from './config.mjs';
 
+// 0.2.x hook groups that 0.3.0 renamed, with the 0.3.0 home of each member. A hooks module that still
+// exports one would have its hooks ignored silently, so loading it fails instead.
+const RENAMED_GROUPS = {
+  login: { ops: 'browser.flowOps', transformRecipe: 'browser.transformFlow' },
+};
+
+function refuseRenamedGroups(module) {
+  for (const [group, members] of Object.entries(RENAMED_GROUPS)) {
+    if (!(group in module)) continue;
+    const homes = Object.entries(members).map(([member, home]) => `${group}.${member} is now ${home}`).join(', ');
+    throw new Blocked(`hooks.mjs exports the 0.2.x group \`${group}\`, which 0.3.0 renamed and no longer reads: ${homes}. Move each hook to its new home.`);
+  }
+}
+
+refuseRenamedGroups(projectHooks);
 let hooks = projectHooks;
 let installed = ADAPTERS;
 let providers = PROVIDERS;
+let levers = RAW_LEVERS;
 
 function lookup(path) {
   return String(path).split('.').reduce((node, key) => (node == null ? undefined : node[key]), hooks);
@@ -30,7 +45,12 @@ export function adapters() {
   return Object.entries(installed).map(([name, mod]) => ({ name, mod }));
 }
 
-const WRAPPED_FN = new Set(['beforeAttempt', 'evidence', 'httpClient']);
+// Lever name -> adapter name, for every lever an installed adapter keeps out of compiled scripts.
+export function rawLevers() {
+  return levers;
+}
+
+const WRAPPED_FN = new Set(['beforeAttempt', 'evidence', 'environment', 'httpClient']);
 
 // Flat list of what each installed adapter contributes under `kind`. Function
 // kinds come back as { owner, fn }, string kinds as { owner, pattern }, arrays
@@ -76,20 +96,15 @@ export function driver(name) {
   throw new Blocked(`${name} needs the ${first} adapter${alt}: run /scenario-matrix:setup --add ${first}`);
 }
 
-export function tenantOf(opts) {
-  const key = config().tenantKey;
-  if (!key) return null;
-  return opts?.[key] ?? null;
-}
-
 export function __setForTest(o = {}) {
-  const prev = { hooks, installed, providers };
-  if ('hooks' in o) hooks = o.hooks;
+  const prev = { hooks, installed, providers, levers };
+  if ('hooks' in o) { refuseRenamedGroups(o.hooks); hooks = o.hooks; }
   if ('adapters' in o) installed = o.adapters;
   if ('providers' in o) providers = o.providers;
+  if ('rawLevers' in o) levers = o.rawLevers;
   const restoreConfig = 'config' in o ? __setConfigForTest(o.config) : null;
   return () => {
-    ({ hooks, installed, providers } = prev);
+    ({ hooks, installed, providers, levers } = prev);
     restoreConfig?.();
   };
 }

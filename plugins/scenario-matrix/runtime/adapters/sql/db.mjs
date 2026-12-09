@@ -4,12 +4,26 @@
 // The SQL goes over stdin and never through `-e '<sql>'` plus `sh -c`, because that form silently
 // swallows everything after a `--` comment.
 import { Blocked, Ko } from './errors.mjs';
-import { config } from './config.mjs';
+import { adapterConfig } from './config.mjs';
 import { adapters, driver } from './ext.mjs';
 import { dockerExecPooled } from './docker.mjs';
+import { dbFault } from './adapter-docker.mjs';
 import { timed } from './timing.mjs';
+import { Ability, Interaction, Question, leverContext, drainCleanups } from './screenplay.mjs';
 
 export { dockerRun } from './docker.mjs';
+
+// An empty prefix matches every database name, so it would turn off every prefix guard at once.
+// It is refused when it is read, and every reader goes through here, so no path can use a blank one.
+export function dbPrefix() {
+  const configured = adapterConfig('sql').dbPrefix;
+  // Only an absent key defaults. A null is a stated value, and it is refused like any other non-string.
+  const value = configured === undefined ? 'scn_' : configured;
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new Blocked(`adapters.sql.dbPrefix must be a non-empty string, got ${JSON.stringify(value)}; it is what keeps every guard on the scenario databases`);
+  }
+  return value;
+}
 
 // Blocked, not a plain Error: this guard REFUSING is the guard succeeding, and an untyped throw is
 // reported as a product KO. What a refusal means is "this scenario asked for a target outside the
@@ -23,7 +37,7 @@ export { dockerRun } from './docker.mjs';
 // case is this adapter's `ambient-db` lint rule, which refuses an ambient database name anywhere
 // in a compiled script.
 export function assertScnTarget(db) {
-  const prefix = config().dbPrefix;
+  const prefix = dbPrefix();
   if (!String(db).startsWith(prefix)) throw new Blocked(`refusing non-${prefix} target: ${db}`);
   return db;
 }
@@ -140,3 +154,72 @@ export async function scalar(reg, db, text, opts) {
   const row = await one(reg, db, text, opts);
   return row ? Object.values(row)[0] : null;
 }
+
+// --- the Screenplay surface ---------------------------------------------------
+
+// The ability to query and perturb the scenario databases. The Stage builds one per scope per
+// attempt and gives it to every actor with that scope. It holds a private lever context, so a pause
+// or a freeze an actor applies is undone when the ability is discarded, in reverse order, however the
+// script ended.
+export class QueryADatabase extends Ability {
+  static adapter = 'sql';
+
+  static using({ reg, row, scope = null }) { return new QueryADatabase(reg, row, scope); }
+
+  #reg;
+  #ctx;
+
+  constructor(reg, row, scope = null) {
+    super();
+    this.#reg = reg;
+    this.#ctx = leverContext({ epic: reg?.epic, id: row?.id });
+  }
+
+  get reg() { return this.#reg; }
+
+  get cleanups() { return this.#ctx.cleanups; }
+
+  // Keeps the restore a fault returns, and hands the fault back unchanged.
+  undoOnDiscard(fault) {
+    if (typeof fault?.restore === 'function') this.#ctx.cleanups.push(fault.restore);
+    return fault;
+  }
+
+  async discard() { await drainCleanups(this.#ctx); }
+}
+
+// `opts` goes to the lever, so a test can inject the runner the way the lever's own tests do.
+export const Rows = {
+  from: (db, text, opts) => Question.about(`the rows of ${text} on ${db}`,
+    actor => sql(QueryADatabase.as(actor).reg, db, text, opts)),
+};
+
+export const OneRow = {
+  from: (db, text, opts) => Question.about(`the row of ${text} on ${db}`,
+    actor => one(QueryADatabase.as(actor).reg, db, text, opts)),
+};
+
+export const Value = {
+  from: (db, text, opts) => Question.about(`the value of ${text} on ${db}`,
+    actor => scalar(QueryADatabase.as(actor).reg, db, text, opts)),
+};
+
+export const Execute = {
+  statement: (db, text, opts) => Interaction.where(`execute ${text} on ${db}`, async (actor) => {
+    await sql(QueryADatabase.as(actor).reg, db, text, opts);
+  }),
+};
+
+export const PauseDatabase = {
+  container: (name, opts) => Interaction.where(`pause the ${name} container`, async (actor) => {
+    const db = QueryADatabase.as(actor);
+    db.undoOnDiscard(await dbFault(db.reg, name, opts));
+  }),
+};
+
+export const FreezeSchema = {
+  named: (schema, opts) => Interaction.where(`freeze the ${schema} schema`, async (actor) => {
+    const db = QueryADatabase.as(actor);
+    db.undoOnDiscard(await driver('schemaFreeze')(db.reg, schema, opts));
+  }),
+};

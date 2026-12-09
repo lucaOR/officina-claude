@@ -1,21 +1,20 @@
 # Scenario harness API
 
-This page documents the core of the harness: the names it exports, and the hooks a project can define in `hooks.mjs`. Each installed adapter appends its own section after this one, so the adapter levers and hooks are documented there and not here.
+This reference documents the core of the harness: the names it exports, and the hooks a project can define in `hooks.mjs`. Each installed adapter appends its own section after this one, with its ability, its interactions and questions, its raw levers and its hooks, so those are documented there and not here.
 
-Every export below is available from the project's `index.mjs`. A compiled script imports from `index.mjs` and never from the files behind it.
+Every export below is available from the project's `index.mjs`. A compiled script imports from `index.mjs` and never from the files behind it. A compiled script imports the Screenplay names below, the installed adapters' interactions and questions, and the project's own tasks and questions. It does not import an adapter's raw levers, which stay for the tasks in the project's `_lib`.
 
 ## Core exports
 
 ### Scenario wrapper (`scenario.mjs`)
 
-`scenario(id, fn, deps = {})` runs one row. `fn` receives a context `{ epic, id, page, browser, cleanups }`. The wrapper checks that the compiled script is not stale, applies `requirementGate`, runs the `reset` it was given, runs `fn`, and then runs the registered cleanups in reverse order, each one guarded so that a throwing cleanup never changes the verdict. It reports the typed outcome as one result record.
+`scenario(id, fn, deps = {})` runs one row. `fn` receives a context `{ epic, id, row, reg, actorCalled, arrange, cleanups }`. `row` and `reg` are filled once the gate has loaded the registry. `actorCalled(name)` returns the named actor of the current attempt, built from the project's `cast` hook the first time it is asked for. `arrange(fn)` runs set-up work and turns a `Ko` or untyped throw from it into a `Blocked`. The wrapper checks that the compiled script is not stale, applies `requirementGate`, and then for each attempt builds a fresh Stage of actors, runs the `reset` it was given, runs `fn`, collects evidence when the attempt is KO or BLOCKED, runs that attempt's registered cleanups in reverse order, each one guarded so that a throwing cleanup never changes the verdict, and last dismisses the attempt's actors, which discards every ability they hold once. It reports the typed outcome as one result record.
 
 A compiled script passes these members of `deps`:
 
 - `metaUrl: import.meta.url`, always. The wrapper takes the epic from the name of the script's parent directory, `_scripts/<epic>/`, so a script never hardcodes it.
 - `compiledFrom: '<hash>'`, always, with the same hash as the script's header line. It is the only input of the runtime staleness gate. When it is absent, the gate is skipped without a warning, and a stale script runs as if it were fresh.
 - `reset: ctx => reset(loadRegistry(ctx.epic))`, when the row needs the environment in its known state. The wrapper calls it before each attempt. When it is absent, the wrapper resets nothing.
-- `captureEvidence`, when an adapter provides an evidence capture, such as the browser adapter's `screenshot`. The wrapper calls it after a KO or BLOCKED attempt, with the context and the evidence directory. When it is absent, no such evidence is captured.
 
 The other members, `captureServerLogs`, `today`, `registry`, `onCtx` and `epic`, are test seams that compiled scripts never pass.
 
@@ -42,11 +41,25 @@ STALE (3) is reported when the row's `compiled_from` hash no longer matches the 
 
 ### Hash (`hash.mjs`)
 
-`compiledFrom(row)` returns the first 12 hex characters of a sha256 over the canonical JSON of the row's `id`, `behaviour`, `reach`, `env`, `setup` and `expected` fields. Other fields, such as `status`, `steps` or `priority`, never change it. A compiled script carries the value in its header line `// scenario: <id> compiled_from: <hash>` and in its `scenario()` call.
+`compiledFrom(row)` returns the first 12 hex characters of a sha256 over the canonical JSON of the row's `id`, `behaviour`, `reach`, `actor`, `env`, `setup` and `expected` fields. Other fields, such as `status`, `steps` or `priority`, never change it. A compiled script carries the value in its header line `// scenario: <id> compiled_from: <hash>` and in its `scenario()` call.
+
+### Screenplay (`screenplay.mjs`)
+
+The core models a scenario as actors performing activities, following the names and call shapes of Serenity/JS 3.x with simpler semantics: there are no Answerable proxies, no meta-questions and no description formatting. A description is the plain string the author gives.
+
+- `Actor(name)` has `whoCan(...abilities)`, `abilityTo(AbilityType)`, `attemptsTo(...activities)`, `answer(questionOrValue)`, `abilities()` and `dismiss()`. `whoCan` refuses a second instance of a class the actor already has, and `abilityTo` throws an `Inconclusive` that names the missing ability and its adapter. Before each `attemptsTo` and `answer`, every ability with an `initialise()` that is not yet initialised is initialised, and a `Ko` or untyped throw from it becomes a `Blocked`. `dismiss()` discards each ability at most once across all actors and swallows a throwing `discard()`.
+- `Ability` is the base class of an ability. `Ability.as(actor)` returns the actor's own instance. A subclass may declare `static adapter` (a string), `initialise()`, `isInitialised()`, `discard()` and `evidence(dir) -> Promise<string | null>`.
+- `leverContext({ epic, id })` returns the private context an ability hands to a lever that takes one, `{ epic, id, cleanups: [] }`, and `drainCleanups(ctx, from = 0)` runs the cleanups registered at or after index `from` in reverse order, each in its own try so one that throws does not stop the rest, and resolves to the new length of the list. The list is never emptied, so a later drain with that length as `from` runs only what was added since. An ability that owns such a context drains it in `discard()`.
+- `Interaction.where(description, actor => any)` makes an activity, and `Task.where(description, ...activities)` makes one that runs its activities in order and times them under its description.
+- `Question.about(description, actor => value)` makes a question, which `actor.answer` resolves.
+- `Cast.of({ [name]: (actor, { row, reg, scope }) => actor })` maps actor names to the entries that give an actor its abilities. An entry must return the actor it was given, not a promise.
+- `TakeNotes.usingAnEmptyNotepad()` is the ability that holds notes, and `notes()` returns `{ get(key), set(key, value) }`, a question and an interaction on the performing actor's notes. Reading a note that was never taken is `Inconclusive`.
+- The wrapper builds a Stage per attempt. Preparing an actor, which runs the `scope` hook, the cast entry, each adapter's `environment` contribution and the core abilities, is arranging: a `Ko` or untyped throw from it is `Blocked`, while `Blocked` and `Inconclusive` keep their type. The project's `cast` export is a `Cast.of({...})` and its `scope({ row, actorName })` hook returns the value that decides which actors share an ability. An adapter's `environment(scope, { reg, row }) -> Ability | null` is shared by every actor with an equal scope, and the Stage discards it once.
+- `Ensure.that(questionOrValue, expectation)` is an activity that throws a `Ko` reading `<description>: expected <expectation>, got <actual>` when the expectation fails. The expectations are `equals(x)` (deep equality), `includes(x)` (strings and arrays), `matches(re)` and `isTrue()`.
 
 ### Observation (`observe.mjs`)
 
-`scnFetch(url, { method, body, headers, servername })` is a request helper over Node's own `http` and `https` modules. It does not follow redirects, because a lever that silently followed one would be judging a page it never asked for. It accepts any certificate, honours a `Host` header and a TLS `servername`, and resolves to `{ ok, status, text(), json() }`. A transport failure rejects with a `Blocked`.
+`ReadLogs.using(reg)` is the ability to read log sources, and every actor holds the attempt's one instance. `LogLines.of(source, opts)` is a question that answers the lines the source's driver reads, filtered by `opts.grep` when it is given, and `NoLogLine.in(source, pattern, opts)` is an interaction that throws a `Ko` when a line matches. Both reach the same `logSource.<kind>` drivers the adapters contribute.
 
 ### Faults and concurrency (`fault.mjs`)
 
@@ -56,17 +69,15 @@ STALE (3) is reported when the row's `compiled_from` hash no longer matches the 
 
 `reset(reg, { steps, baseline })` puts the environment in its known state. It runs the phases `prepare`, `restore`, `probe` and `normalize` in that order, running every step the installed adapters contribute to a phase in adapter order. The baseline runs first in the `restore` phase. By default `baseline` is the `reset.baseline` hook, else the command named by `reset.baseline` in `scenarios.config.json`, else nothing. An error that is not already typed becomes a `Blocked`.
 
-## Facade functions
+## Drivers
 
-Some names in the project's `index.mjs`, such as `logs`, `noLog`, `mail`, `mailCount`, `mailMessage`, `stub`, `routeFault`, `stubFault`, `dbFault`, `stopFault` and `schemaFreeze`, are facades. A facade is exported only when an installed adapter drives it. A project that has no adapter for a facade does not see the name in its index at all, and the generated `PROVIDERS` map records which catalog adapters can drive each one.
-
-Calling a fault facade whose driver is missing throws a `Blocked` that names the adapter to add, and the command to add it with. For what a facade does, its arguments and its markers, read the api.md section of the adapter that drives it.
+A script never calls a driver. It reaches the environment through an actor: the ability an installed adapter contributes holds the driver, and its interactions and questions are what the script imports. When an ability needs a driver that no installed adapter provides, the call throws a `Blocked` that names the adapter to add, and the command to add it with. The generated `PROVIDERS` map records which catalog adapters can provide each driver. For what an ability, an interaction or a question does, read the api.md section of the adapter that owns it.
 
 ## Project hooks
 
 Hooks are optional exports of the project's `hooks.mjs`. A nested name such as `lifecycle.isWarm` is a member of `export const lifecycle = { ... }`. Every default below lives at the call site, so the core never names a technology.
 
-Hooks that belong to one adapter are namespaced by that adapter. Each adapter documents its own hooks in its section after this page, and this page does not list them.
+Hooks that belong to one adapter are namespaced by that adapter. Each adapter documents its own hooks in its section after this reference, and this reference does not list them.
 
 ### Lifecycle
 
@@ -74,7 +85,7 @@ All of these are called by `run.mjs`.
 
 | Hook | Signature | Called | Default when absent |
 | --- | --- | --- | --- |
-| `lifecycle.isWarm` | `({ reg }) -> boolean` | Before bring-up. | Warm when the warm marker file from `scenarios.config.json` exists. |
+| `lifecycle.isWarm` | `({ reg }) -> boolean` | Before bring-up. | Warm when the warm file from `scenarios.config.json` exists. |
 | `lifecycle.warmUp` | `({ reg }) -> void` | Instead of bring-up when `isWarm` is true. A failure aborts the run. | Runs `reset.baseline`. |
 | `lifecycle.bringUp` | `({ epic, rows, reg }) -> { ok: true } \| { refused: string }` | Once per run when the environment is not warm. A thrown `Blocked` also counts as a refusal. | Runs `lifecycle.up` from the config, or nothing when that is null. |
 | `lifecycle.verifyUp` | `({ reg }) -> void` | After bring-up or warm-up, before any row, on both paths. Throw to stop the run. | No check. |
@@ -93,28 +104,11 @@ On every KO or BLOCKED attempt, the scenario wrapper also writes a slice of each
 
 `registry(raw, opts) -> { accessors?(reg): object, validate?(): void }` is called by `registry.mjs` while a matrix loads. The accessors it returns are added to the registry object, and `validate` runs once loading is done. Absent, only the core and adapter accessors exist.
 
-`resolveHost(alias, { tenant, reg, use }) -> string` turns a host alias into the host or URL a caller needs. It is called by every module that resolves an alias, and `use` says what the caller will do with the value:
+`resolveHost(alias, { scope, reg, use }) -> string` turns a host alias into the host or URL a caller needs. It is called by every module that resolves an alias, and `use` says what the caller will do with the value. The adapter that calls it names the `use` values it passes, and each adapter's own section lists them.
 
-- `'marker'`: the value is substituted into a marker pattern, as a host name.
-- `'navigate'`: the value is opened as a page, so it must be a URL.
-- `'http'`: the value is the target of a request client, as a host name or base URL.
-
-Absent, the default returns `reg.host(alias)`, with `https://` added for `'navigate'` when the value carries no scheme. `tenant` is read from the option named by `tenantKey` in `scenarios.config.json`, and is `null` when no such key is set.
+Absent, the default returns `reg.host(alias)`; an adapter's section says when its caller adds a scheme to a value that carries none. Every adapter that calls it passes `{ scope }`, the opaque value the project's `scope` hook returned for the actor, which is `null` when the cast gave none.
 
 `requirementGate(row, reg, ctx) -> string | null` is called by the scenario wrapper before a row that declares `requires`. A string skips the row with that reason, and `null` lets it run. A row with no `requires` never reaches the hook. When a row declares `requires` and the project defines no gate, the row is BLOCKED rather than run unchecked, because nothing could have checked it.
-
-### Login
-
-- `login.ops -> { [op]: { run(step, env): Promise<void>, browserFree?: boolean, consumes?: string[] } }` adds ops to the login recipe engine. A recipe line is looked up here when its first word is not a built-in op, and an op may not redefine a built-in. `browserFree` marks an op that needs no page, and `consumes` lists the parameters that only this op applies: passing one when the op never ran makes the login INCONCLUSIVE. Absent, only the built-in ops exist.
-- `login.transformRecipe(lines, { name, tenant, reg }) -> string[]` rewrites a recipe's lines before they run. Absent, the lines run as written.
-
-### Browser
-
-`browser.prepareContext(browserContext) -> Promise<void>` is awaited once per `openBrowser`, after the BrowserContext is created and before its page opens, so a route or init script it installs covers the page's first request. Absent, the context is used as created.
-
-### Clients
-
-`http.extendClient(client, { reg, tenant, opts }) -> void` is called on every request client the harness builds, so a project can add its own members to it. `opts` are the options the client was built with. Absent, the client is left as built.
 
 ### Reset
 
@@ -123,13 +117,17 @@ Absent, the default returns `reg.host(alias)`, with `https://` added for `'navig
 ### Lint
 
 - `lint.context(raw) -> object` is called by `lint.mjs` once per matrix with the raw matrix, and the result is passed to every rule. Absent: `{}`.
-- `lint.rules(ctx) -> Rule[]` is called after the adapters' rules are collected. A rule is `{ id, owner, kind: 'raw' | 'code', re, msg, mask? }`, `{ id, owner, kind: 'source', check(source, { id, hash, ctx }) -> string[] }` or `{ id, owner, kind: 'matrix', check(reg) -> string[] }`, and an id is a slug. Absent, the project adds no rules.
+- `lint.rules(ctx) -> Rule[]` is called after the adapters' rules are collected. A rule is `{ id, owner, kind: 'raw' | 'code', re, msg, mask? }`, `{ id, owner, kind: 'source', check(source, { id, hash, ctx, row }) -> string[] }`, where `row` is the matrix row of the script or null, or `{ id, owner, kind: 'matrix', check(reg) -> string[] }`, and an id is a slug. Absent, the project adds no rules.
+
+Two core lint rules hold a compiled script to its row. Rule `actor` reports a script whose row names an `actor` when the script never calls `actorCalled('<actor>')`, with either quote. Rule `raw-lever` reports every name a script imports from `index.mjs` that an installed adapter lists in the `rawLevers` field of its `adapter.json`, because a raw lever is called from a task in the project's `_lib` and not from a compiled script. `rawLevers` is an array of names, and each must be a name the same file lists under `exports`; the catalog refuses any other. Setup writes the chosen adapters' levers into the generated `adapters.mjs` as `RAW_LEVERS`, a mapping from lever name to adapter name.
 
 ### Selftest
 
 `selftest.probes(reg, { config }) -> Probe[]` is called by `selftest.mjs` after the adapters' probes are collected, for checks that cross adapters. A probe is `{ name, needs, run(reg, cfg) }`. Absent, the project adds no probes.
 
 ### Check
+
+The core check validates the matrix's structure. A row's `reach` must be a non-empty string, and one of config `check.reaches` when that list is not empty. A row's optional `actor` must name a member of the cast that `hooks.mjs` exports, and is refused when no cast is exported. An adapter may contribute `check = { ops(data) -> string[] }`, which reports problems with the ops it owns; `checkMatrix` appends every installed adapter's problems after its own, in adapter order.
 
 - `check.keys -> { [envRegistryKey]: (value) => string | null }` validates `infra.env_registry` keys that the core and the adapters do not know. A returned string is the error. A key that no adapter and no hook names passes unchecked, so the hook adds validation only for the keys it lists. Absent, every such key passes unchecked.
 - `check.rowFields -> { [field]: (value, row) => string | null }` validates extra row fields. A returned string is the error. A field the hook does not list passes unchecked, and so does a listed field that a row leaves out. Absent, every extra field passes unchecked.

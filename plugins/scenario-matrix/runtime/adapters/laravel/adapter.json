@@ -2,7 +2,7 @@
   "name": "laravel",
   "version": "0.1.0",
   "description": "Runs artisan and tinker inside a service container behind a connection guard, reads storage/logs as a log source, and kills or doubles the queue worker as a fault.",
-  "requires": ["docker"],
+  "requires": ["docker", "sql"],
   "detect": [
     { "kind": "file", "glob": "artisan" },
     { "kind": "file", "glob": "*/artisan" },
@@ -12,9 +12,10 @@
   "files": ["php.mjs", "adapter-laravel.mjs"],
   "exports": {
     "php.mjs": ["artisan", "tinker", "queueWorkerFault", "extraQueueWorker", "odsFromCsv", "workbook"],
-    "observe.mjs": ["logs", "noLog"]
+    "adapter-laravel.mjs": ["RunInTheApp", "Artisan", "Tinker", "StopQueueWorker", "StartExtraQueueWorker"]
   },
   "drivers": ["logSource.laravel"],
+  "rawLevers": ["artisan", "tinker", "queueWorkerFault", "extraQueueWorker"],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},

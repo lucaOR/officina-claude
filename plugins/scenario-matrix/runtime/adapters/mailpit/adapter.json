@@ -8,11 +8,12 @@
     { "kind": "line", "glob": "compose*.y*ml", "regex": "image:\\s*\\S*mailpit" },
     { "kind": "registryKey", "key": "mail" }
   ],
-  "files": ["adapter-mailpit.mjs"],
+  "files": ["mail.mjs", "adapter-mailpit.mjs"],
   "exports": {
-    "observe.mjs": ["mail", "mailCount", "mailMessage"]
+    "mail.mjs": ["ReadMail", "Mail", "MailCount", "MailMessage"]
   },
   "drivers": ["mail", "mailCount", "mailMessage"],
+  "rawLevers": [],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},

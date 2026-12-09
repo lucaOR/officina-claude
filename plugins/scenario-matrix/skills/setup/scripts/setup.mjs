@@ -14,8 +14,8 @@ import { SetupError } from './lib/errors.mjs';
 
 const USAGE = [
   'usage: setup.mjs detect <repo> [--json]',
-  '       setup.mjs plan <repo> --adapters a,b [--json]',
-  '       setup.mjs apply <repo> --adapters a,b [--json]',
+  '       setup.mjs plan <repo> --adapters a,b [--no-stack] [--json]',
+  '       setup.mjs apply <repo> --adapters a,b [--no-stack] [--json]',
   '       setup.mjs regen <repo>',
   '       setup.mjs install <repo>',
   '       setup.mjs verify <repo> [--live]',
@@ -36,11 +36,12 @@ function printTable(found) {
 // `--adapters a,b` and `--json` among the positional arguments. An unknown flag, or a repo that is
 // not a directory, is a usage error (64): taken as the repo, a typo would inventory nothing.
 function parseArgs(args) {
-  const flags = { json: false, live: false, adapters: null, take: [], keep: [] };
+  const flags = { json: false, live: false, adapters: null, stack: true, take: [], keep: [] };
   const positional = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--json') flags.json = true;
     else if (args[i] === '--live') flags.live = true;
+    else if (args[i] === '--no-stack') flags.stack = false;
     else if (args[i] === '--adapters') flags.adapters = (args[++i] ?? '').split(',').filter(Boolean);
     else if (args[i] === '--take') flags.take = (args[++i] ?? '').split(',').filter(Boolean);
     else if (args[i] === '--keep') flags.keep = (args[++i] ?? '').split(',').filter(Boolean);
@@ -55,9 +56,9 @@ function parseArgs(args) {
 const isDirectory = path => { try { return statSync(path).isDirectory(); } catch { return false; } };
 
 // The plan the setup skill shows, in the mode the repo is in.
-function planFor(repo, adapters) {
+function planFor(repo, adapters, stack = true) {
   const { mode } = detect(repo, loadCatalog(PLUGIN_ROOT));
-  return mode === 'adopt' ? planAdopt(repo, { adapters }) : plan(repo, { adapters, mode });
+  return mode === 'adopt' ? planAdopt(repo, { adapters }) : plan(repo, { adapters, mode, stack });
 }
 
 function printPlan(p) {
@@ -97,7 +98,7 @@ const commands = {
   plan(args) {
     const { flags, repo } = parseArgs(args);
     if (missingArgs(repo, flags)) { console.error(USAGE); return 64; }
-    const p = planFor(repo, flags.adapters);
+    const p = planFor(repo, flags.adapters, flags.stack);
     if (flags.json) console.log(JSON.stringify(p, null, 2));
     else printPlan(p);
     return 0;
@@ -105,7 +106,7 @@ const commands = {
   apply(args) {
     const { flags, repo } = parseArgs(args);
     if (missingArgs(repo, flags)) { console.error(USAGE); return 64; }
-    const p = planFor(repo, flags.adapters);
+    const p = planFor(repo, flags.adapters, flags.stack);
     const result = (p.mode === 'adopt' ? applyAdopt : apply)(repo, p);
     if (flags.json) console.log(JSON.stringify(result, null, 2));
     else console.log(`wrote ${result.written.length} files`);

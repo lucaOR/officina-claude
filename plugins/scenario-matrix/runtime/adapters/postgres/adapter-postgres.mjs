@@ -2,9 +2,9 @@
 // adapter's levers, the sentinel reset steps and a readiness probe. The keys of `drivers` equal the
 // `drivers` array of adapter.json. There is no schemaFreeze and no rehearsal in version 1.
 import { Blocked } from './errors.mjs';
-import { adapterConfig, config } from './config.mjs';
+import { adapterConfig } from './config.mjs';
 import { addEnvironmentFailure, addReadyProbe } from './docker.mjs';
-import { parseDbEntry, parseRows, sql } from './db.mjs';
+import { dbPrefix, parseDbEntry, parseRows, sql } from './db.mjs';
 
 export const name = 'postgres';
 
@@ -15,7 +15,7 @@ const escapeRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // harness's own registry argument and "it isn't there" means the stack was never provisioned. The
 // text is anchored on the prefix so a database the PRODUCT failed to create cannot launder itself
 // out of KO.
-addEnvironmentFailure(new RegExp(`database "${escapeRe(config().dbPrefix)}[^"]*" does not exist`, 'i'));
+addEnvironmentFailure(new RegExp(`database "${escapeRe(dbPrefix())}[^"]*" does not exist`, 'i'));
 
 // --- sql.postgres ---
 

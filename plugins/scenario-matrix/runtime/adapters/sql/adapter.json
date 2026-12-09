@@ -6,14 +6,15 @@
   "detect": [],
   "files": ["db.mjs", "adapter-sql.mjs"],
   "exports": {
-    "db.mjs": ["sql", "one", "scalar"]
+    "db.mjs": ["sql", "one", "scalar", "QueryADatabase", "Rows", "OneRow", "Value", "Execute", "PauseDatabase", "FreezeSchema"]
   },
   "drivers": [],
+  "rawLevers": ["sql", "one", "scalar"],
   "npm": {},
   "postInstall": [],
   "systemPackages": {},
-  "config": { "ambientDbPrefixes": ["local"] },
+  "config": { "dbPrefix": "scn_", "ambientDbPrefixes": ["local"] },
   "infra": [],
   "api": "api.md",
-  "tests": ["db.test.mjs", "lint-sql.test.mjs", "classification-sql.test.mjs"]
+  "tests": ["db.test.mjs", "lint-sql.test.mjs", "classification-sql.test.mjs", "check-sql.test.mjs"]
 }

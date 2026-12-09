@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { Blocked, Ko, Inconclusive } from './errors.mjs';
 import { adapterConfig, fill } from './config.mjs';
 import { dockerRun } from './docker.mjs';
-import { artisan, assertPrefixedTargets, tinker } from './php.mjs';
+import { Ability, Interaction, Question, leverContext, drainCleanups } from './screenplay.mjs';
+import { artisan, assertPrefixedTargets, extraQueueWorker, queueWorkerFault, tinker } from './php.mjs';
 
 export const name = 'laravel';
 
@@ -262,3 +263,69 @@ export const selftest = [
       tinker(reg, serviceOf(cfg), 'fwrite(STDERR, "SCN_SELFTEST_TINKER_BOOM"); exit(1);')),
   },
 ];
+
+// --- the Screenplay surface ---
+
+// The ability to run code inside the application: artisan, tinker and the queue worker. The Stage
+// builds one per scope per attempt and gives it to every actor with that scope. It holds the scope
+// the project's `scope` hook produced, which it hands to the laravel hooks without reading it, and a
+// private lever context, so a worker an actor stopped or added is put back when the ability is
+// discarded.
+export class RunInTheApp extends Ability {
+  static adapter = 'laravel';
+
+  static using({ reg, row, scope }) { return new RunInTheApp(reg, row, scope); }
+
+  #reg;
+  #scope;
+  #ctx;
+
+  constructor(reg, row, scope) {
+    super();
+    this.#reg = reg;
+    this.#scope = scope ?? null;
+    this.#ctx = leverContext({ epic: reg?.epic, id: row?.id });
+  }
+
+  artisan(service, args, opts) { return artisan(this.#reg, service, args, { ...opts, scope: this.#scope }); }
+
+  tinker(service, body, opts) { return tinker(this.#reg, service, body, { ...opts, scope: this.#scope }); }
+
+  // The two worker levers register their restore on the context, which discard() drains.
+  stopWorker(service, opts) { return queueWorkerFault(this.#ctx, this.#reg, service, this.#scope, opts); }
+
+  startExtraWorker(service, opts) { return extraQueueWorker(this.#ctx, this.#reg, service, this.#scope, opts); }
+
+  async discard() { await drainCleanups(this.#ctx); }
+}
+
+export const Artisan = {
+  run: (service, args, opts) => Interaction.where(`run artisan ${args.join(' ')} on ${service}`, async (actor) => {
+    await RunInTheApp.as(actor).artisan(service, args, opts);
+  }),
+  output: (service, args, opts) => Question.about(`the output of artisan ${args.join(' ')} on ${service}`,
+    actor => RunInTheApp.as(actor).artisan(service, args, opts)),
+};
+
+export const Tinker = {
+  run: (service, body, opts) => Interaction.where(`run a tinker body on ${service}`, async (actor) => {
+    await RunInTheApp.as(actor).tinker(service, body, opts);
+  }),
+  output: (service, body, opts) => Question.about(`the output of a tinker body on ${service}`,
+    actor => RunInTheApp.as(actor).tinker(service, body, opts)),
+};
+
+export const StopQueueWorker = {
+  of: (service, opts) => Interaction.where(`stop the queue worker of ${service}`, async (actor) => {
+    await RunInTheApp.as(actor).stopWorker(service, opts);
+  }),
+};
+
+export const StartExtraQueueWorker = {
+  of: (service, opts) => Interaction.where(`start an extra queue worker on ${service}`, async (actor) => {
+    await RunInTheApp.as(actor).startExtraWorker(service, opts);
+  }),
+};
+
+// Every actor in an attempt gets the ability to run code in the application.
+export const environment = (scope, { reg, row }) => RunInTheApp.using({ reg, row, scope });

@@ -2,13 +2,18 @@
 // lint rules that keep a scenario inside the scenario databases. It holds no dialect: a dialect
 // adapter requires this one and provides the `sql.<dialect>` driver that `db.mjs` dispatches to.
 import { Blocked } from './errors.mjs';
-import { adapterConfig, config } from './config.mjs';
-import { parseDbEntry } from './db.mjs';
+import { adapterConfig } from './config.mjs';
+import { dbPrefix, parseDbEntry, QueryADatabase } from './db.mjs';
 
 export const name = 'sql';
 
 const isMapping = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const escapeRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// --- environment ---
+
+// Every actor in an attempt gets the database ability, one instance per scope.
+export const environment = (scope, { reg, row }) => QueryADatabase.using({ reg, row, scope });
 
 // --- registry: db ---
 
@@ -54,6 +59,65 @@ export const registry = {
   containers: raw => Object.values(raw?.db ?? {}).map(containerOf).filter(c => typeof c === 'string' && c !== ''),
 };
 
+// --- check: the prefix rules ---
+
+// The artifact kind this adapter owns. The core checks an artifact's structure; the rule that a seed
+// names a prefixed target is this adapter's.
+export const artifactKinds = ['seed'];
+
+const isMap = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const orMap = v => (isMap(v) ? v : {});
+const reprTarget = v => (v === undefined || v === null ? 'None' : typeof v === 'string' ? `'${v}'` : String(v));
+
+// Every db setup op and every mutate target must start with the prefix, and a matrix that has any
+// needs a top-level infra block with provisioning, teardown and baseline_restore. A seed artifact's
+// target is held to the same prefix.
+function checkDbOps(data) {
+  const prefix = dbPrefix();
+  const out = [];
+  const infra = isMap(data?.infra) ? data.infra : null;
+  const seedProblem = (where, art) => {
+    if (isMap(art) && art.kind === 'seed' && !(typeof art.target === 'string' && art.target.startsWith(prefix))) {
+      out.push(`${where}: seed artifact target must match ^${prefix} (got ${reprTarget(art.target)})`);
+    }
+  };
+  for (const art of (infra?.artifacts || [])) seedProblem('infra.artifacts', art);
+  let sawDbTarget = false;
+  for (const s of Array.isArray(data?.scenarios) ? data.scenarios : []) {
+    if (!isMap(s)) continue;
+    const sid = s.id !== undefined && s.id !== null && s.id !== '' ? s.id : '?';
+    for (const op of (s.setup || [])) {
+      const target = orMap(orMap(op).db).target;
+      if (target) {
+        sawDbTarget = true;
+        if (!(typeof target === 'string' && target.startsWith(prefix))) out.push(`${sid}: unsafe db target ${target}`);
+      }
+      if (orMap(op).artifact) seedProblem(`${sid} setup`, op.artifact);
+    }
+    for (const step of (s.steps || [])) {
+      const mutate = orMap(orMap(step).mutate);
+      const target = orMap(mutate.db).target;
+      if (target) {
+        sawDbTarget = true;
+        if (!(typeof target === 'string' && target.startsWith(prefix))) out.push(`${sid}: unsafe mutate target ${target}`);
+      }
+      if (mutate.artifact) seedProblem(`${sid} mutate`, mutate.artifact);
+    }
+  }
+  if (sawDbTarget) {
+    if (!infra) {
+      out.push(`matrix uses ${prefix}* db ops but has no top-level infra block`);
+    } else {
+      for (const k of ['provisioning', 'teardown', 'baseline_restore']) {
+        if (!infra[k] || (typeof infra[k] === 'object' && !Object.keys(infra[k]).length)) out.push(`infra.${k} missing/empty`);
+      }
+    }
+  }
+  return out;
+}
+
+export const check = { ops: checkDbOps };
+
 // --- lint ---
 
 // The ambient-database rule. A database named inside the SQL reaches the developer's real data, and
@@ -66,25 +130,28 @@ const ambientDb = {
     const prefixes = adapterConfig('sql').ambientDbPrefixes ?? ['local'];
     if (prefixes.length === 0) return [];
     const re = new RegExp(`\\b(?:${prefixes.map(escapeRe).join('|')})_[a-z0-9_]+`);
-    const msg = `ambient database name — a scenario reaches ${config().dbPrefix}* databases only, through sql()/one()/scalar()`;
+    const msg = `ambient database name — a scenario reaches ${dbPrefix()}* databases only, through Rows, OneRow, Value, Execute and FreezeSchema`;
     return source.split('\n').flatMap((line, i) => (re.test(line) ? [`${i + 1}: ${msg}`] : []));
   },
 };
 
 // Heuristic, not a position check: it compares the TOTAL count of prefixed string literals in the
-// source against the count that appear as a sql()/one()/scalar()/schemaFreeze() target argument, and
+// source against the count that appear as the target argument of a database builder or lever, and
 // flags a positive difference. It catches a stray 'scn_...' literal built into something that is not
 // a target, but it works on raw source text with no awareness of comments, so treat a hit as "go
 // look", not as a precise diagnosis.
 const prefixLiteral = {
   id: 'prefix-literal', kind: 'source',
   check(source) {
-    const prefix = config().dbPrefix;
+    const prefix = dbPrefix();
     const literal = escapeRe(prefix);
     const literals = [...source.matchAll(new RegExp(`['"]${literal}[a-z]+['"]`, 'g'))];
-    const targets = [...source.matchAll(new RegExp(`\\b(?:sql|one|scalar|schemaFreeze)\\([^,]+,\\s*['"]${literal}[a-z]+['"]`, 'g'))];
+    const quoted = `['"]${literal}[a-z]+['"]`;
+    // A compiled script cannot call the raw levers (the raw-lever rule refuses them), so the target
+    // is the first argument of a builder.
+    const targets = [...source.matchAll(new RegExp(`\\b(?:Rows\\.from|OneRow\\.from|Value\\.from|Execute\\.statement|FreezeSchema\\.named)\\(\\s*${quoted}`, 'g'))];
     return literals.length > targets.length
-      ? [`${literals.length - targets.length} ${prefix} literal(s) outside a sql() target argument`]
+      ? [`${literals.length - targets.length} ${prefix} literal(s) outside a database target argument`]
       : [];
   },
 };

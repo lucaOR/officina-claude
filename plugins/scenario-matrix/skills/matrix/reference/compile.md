@@ -7,22 +7,64 @@ contract: `0` OK, `1` KO, `2` INCONCLUSIVE, `3` STALE (the script's own
 runtime gate found the `compiledFrom` it was given no longer matches the
 row's current hash; `run.mjs --plan` reports the same underlying condition
 statically, from the header line, before any script runs — see step 4 of the
-Procedure for how the two relate), `4` BLOCKED (a precondition failed, e.g. a
-`login:` op). Rehearsal at compile time only ever meaningfully lands on
+Procedure for how the two relate), `4` BLOCKED (a precondition failed: a
+failure inside `arrange`, a cast that throws, or an environment that is down).
+Rehearsal at compile time only ever meaningfully lands on
 `0`/`1`/`2` — a script can't be STALE against the row it was just compiled
 from, and a BLOCKED rehearsal reads as a compile-time precondition problem to
 fix, not a result to stamp.
 
 Read `.claude/scenarios/_lib/harness-api.md` and
 `.claude/scenarios/_lib/project-api.md` before compiling. Together they list
-the levers a compiled script may call: the core, one section per installed
-adapter, then the project's own levers. This page never lists levers by name.
-A lever those pages do not document does not exist yet (see Ops with no lever
+the names a compiled script may import: the core's Screenplay names, one
+section per installed adapter (its ability, its activities and its raw levers),
+then the project's own tasks and questions. This page never lists them by name.
+A name those pages do not document does not exist yet (see Ops with no lever
 yet).
+
+## The shape of a compiled script
+
+A compiled script is a Screenplay. It gets its actor with
+`actorCalled` and the row's `actor` as a quoted literal, for example
+`actorCalled('admin')`, wraps every precondition in `arrange`, and then
+lets the actor attempt the behaviour and check the outcome. It imports only
+three kinds of name from `_lib/index.mjs`: the Screenplay names
+(`scenario`, `Ensure`, `equals` and the rest of the core page), the
+interactions and questions of the installed adapters, and the project's own
+tasks and questions. It never imports an adapter's raw lever
+(`apiClient`, `openBrowser` and the like). The `raw-lever` lint rule fails a
+script that does, because a raw lever belongs to a task in the project's
+`_lib`. The `actor` lint rule fails a script whose row names an `actor` and
+that never calls `actorCalled` with that name.
+
+```js
+#!/usr/bin/env node
+// scenario: X-01 compiled_from: 1a2b3c4d5e6f
+import { scenario, Ensure, equals, Send, GetRequest, LastResponse, SignIn } from '../../_lib/index.mjs';
+
+scenario('X-01', async ({ actorCalled, arrange }) => {
+  const admin = actorCalled('admin');
+  await arrange(() => admin.attemptsTo(SignIn.withTheirOwnCredentials()));
+  await admin.attemptsTo(
+    Send.a(GetRequest.to('api', '/orders/42')),
+    Ensure.that(LastResponse.status(), equals(404)),
+  );
+}, { metaUrl: import.meta.url, compiledFrom: '1a2b3c4d5e6f' });
+```
+
+`SignIn` is a task of the project, invented for the example. Your names come
+from `_lib/harness-api.md` and `_lib/project-api.md`.
+
+The typing follows the phase. Inside `arrange`, a `Ko` or an untyped throw
+becomes BLOCKED, because a failed precondition says nothing about the product,
+and `Inconclusive` keeps its type. Outside it, a failed `Ensure` is KO, an
+ability that finds the environment broken throws `Blocked`, and an untyped
+throw is KO. Preparing an actor is arrangement too, so a cast that throws, or
+an ability that cannot initialise, is BLOCKED.
 
 ## Ops with no lever yet
 
-An authorable op can have no exported lever in `_lib/index.mjs`. Check
+An authorable op can have no exported activity in `_lib/index.mjs`. Check
 `_lib/harness-api.md`: unless the project has written one, `env-file:
 {service, set, restart}` and the scenario-level `artifact: {kind, source,
 target?}` op have none (a run-level `infra.artifacts` entry is a different
@@ -38,11 +80,12 @@ being exactly the kind of environment-reach-outside-the-lib the lint exists
 to prevent. Build the missing lever instead.
 
 The same rule covers an API-only row, one that drives the product over HTTP
-with no browser at all: the browser-free request client that
-`_lib/harness-api.md` documents is the lever for it (logged in by whichever
-recipe `_lib/project-api.md` documents for API-only rows), and it carries its
-own cookie jar. Do not reach for `node:https` or a shelled-out `curl` because
-the row happens not to need a page.
+with no browser at all: the `Send` interaction and the `LastResponse`
+questions of the http adapter's page are the way to do it, through an actor
+whose cast entry gave it `CallAnApi` (and whatever task of the project's signs
+it in), and the ability carries its own cookie jar. Do not reach for
+`node:https` or a shelled-out `curl` because the row happens not to need a
+page.
 
 A fixture op can also have a lever-free route. A stub that re-reads its
 fixture file from disk on every request can serve a fixture every scenario
@@ -56,7 +99,8 @@ must call the fixture lever instead, because rewriting the tracked file
 mid-run is the same violation as hand-rolling `env-file`.
 
 The route is one of two:
-- Build the lever in `_lib` first, with its guard, then compile against it.
+- Build the lever in `_lib` first, with its guard, wrap it in a task, and
+  then compile against the task.
   For `env-file`: snapshot the target file before writing, restore it even
   when the scenario fails, and refuse a `set` that would repoint a DB
   host/name outside the `scn_*` stack. For `artifact`: refuse an absolute,
@@ -89,17 +133,22 @@ The route is one of two:
    section, say that the pre-rehearsal is unavailable for this project; the
    rehearsal of the compiled script (step 5) still applies.
 3. Read the row plus the code under test; resolve endpoints and selectors.
-4. Write `_scripts/<epic>/<id>.mjs`, importing from `_lib/index.mjs` and
-   nothing else, with asserts derived from `expected`. `index.mjs` is the
+4. Write `_scripts/<epic>/<id>.mjs` in the shape above, importing from
+   `_lib/index.mjs` and nothing else, with asserts derived from `expected`.
+   Get the actor with `actorCalled('<actor>')`, writing the name the row's
+   `actor` field gives as a quoted literal, never as a variable such as
+   `row.actor`, because the lint rule looks for the literal. A row without an
+   `actor` has no name to hold the script to, but the actor that acts in its
+   script is still named as a quoted literal, and the cast must list that name. `index.mjs` is the
    single import surface (a host/container rename then stays a one-file
    edit), and `lint.mjs` does enforce that specifier rule: any import under
-   `_lib/` whose tail is not `index.mjs` fails the lint. That rule is the
-   load-bearing one, because `index.mjs` deliberately does not re-export
-   the raw process-boundary helpers the adapters use internally — going
-   through it is what makes the raw levers unreachable rather than merely
-   discouraged. If a script needs a lever `index.mjs` lacks, re-export it
-   through `project-exports.mjs`, which the generated `index.mjs`
-   re-exports; never open a second import path.
+   `_lib/` whose tail is not `index.mjs` fails the lint. That rule is
+   load-bearing, because the process-boundary helpers behind the adapters stay
+   unreachable from a script only while every import goes through `index.mjs`,
+   where the `raw-lever` rule can see it. If a script needs a task or question
+   that `index.mjs` lacks, write it in the project's `_lib`, using the raw
+   levers there, and export it by name through `project-exports.mjs`, which the
+   generated `index.mjs` re-exports; never open a second import path.
    What `lint.mjs` canNOT see, so do not read a clean lint as proof of it:
    it is a textual matcher, not a call-graph analysis. A script that imports
    `node:child_process` directly, or assembles a shell string at run time,

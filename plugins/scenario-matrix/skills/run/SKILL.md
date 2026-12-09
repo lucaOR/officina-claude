@@ -13,15 +13,17 @@ those scripts — through `.claude/scenarios/_lib/run.mjs` for a batch, or
 directly for a single fresh one — and turn what they report into a run
 report and bug entries. It never interprets scenario prose, never drives a
 browser or a service by hand, and never invents a command: every op a
-compiled script performs is code that already lives in `_lib/` (the levers a
-script imports from `_lib/index.mjs`, documented in `_lib/harness-api.md`),
+compiled script performs is code that already lives in `_lib/` (the
+activities, questions and tasks a script imports from `_lib/index.mjs`,
+documented in `_lib/harness-api.md` and `_lib/project-api.md`),
 and this skill only ever reads what already ran.
 
 Every command below runs from the root of the repository checkout: the
 session's primary working directory, or the worktree's root when working in
 one. The Node binary used throughout is `node` from `PATH`, version 20 or
 later. `scn_` below is the default database prefix; the project's prefix is
-`dbPrefix` in `_lib/scenarios.config.json`, so read `scn_` as that value
+`dbPrefix` in the database adapter's block under `adapters` in
+`_lib/scenarios.config.json`, so read `scn_` as that value
 wherever this skill uses it.
 
 **Loading the matrix:** pull only the selected scenarios, not the whole file — the

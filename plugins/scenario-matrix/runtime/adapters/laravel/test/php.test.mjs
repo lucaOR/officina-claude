@@ -7,7 +7,10 @@ import {
   artisan, assertPrefixedTargets, extraQueueWorker, laravelExec, odsFromCsv, parseWriteTargets,
   queueWorkerFault, tinker, tinkerScript, workbook, workbookScript, SCN_GUARD_MARKER,
 } from '../php.mjs';
-import { Blocked } from '../errors.mjs';
+import * as laravelAdapter from '../adapter-laravel.mjs';
+import { RunInTheApp, Artisan, Tinker, StopQueueWorker, StartExtraQueueWorker } from '../adapter-laravel.mjs';
+import { Actor } from '../screenplay.mjs';
+import { Blocked, Inconclusive } from '../errors.mjs';
 import { __setForTest } from '../ext.mjs';
 import { takeTimings } from '../timing.mjs';
 
@@ -23,7 +26,7 @@ function install({ hooks = {}, laravel = {}, config = {} } = {}) {
   restoreExt?.();
   restoreExt = __setForTest({
     adapters: {}, providers: {}, hooks,
-    config: { ...config, adapters: { laravel: { execWrapper: [], workerUser: null, ...laravel } } },
+    config: { ...config, adapters: { ...config.adapters, laravel: { execWrapper: [], workerUser: null, ...laravel } } },
   });
 }
 beforeEach(() => install());
@@ -83,8 +86,13 @@ test('every tinker body is wrapped in the connection guard', () => {
 });
 
 test('the guard asserts the configured prefix, not a fixed one', () => {
-  install({ config: { dbPrefix: "it's_" } });
+  install({ config: { adapters: { sql: { dbPrefix: "it's_" } } } });
   assert.match(tinkerScript('echo 1;'), /strpos\(\$__scnDb, 'it\\'s_'\) !== 0/);
+});
+
+test('the guard preamble uses scn_ when the config has no adapters.sql block', () => {
+  install({ config: { adapters: {} } });
+  assert.match(tinkerScript('echo 1;'), /strpos\(\$__scnDb, 'scn_'\) !== 0/);
 });
 
 test('the guard FAILS CLOSED if the framework has no hook to arm it with', () => {
@@ -104,8 +112,8 @@ test('the preamble hook is prepended to tinker, after the guard and before the b
   let received;
   install({ hooks: { laravel: { preamble: args => { received = args; return '// PREAMBLE-MARK\n'; } } } });
   const reg = fakeRegistry();
-  const script = tinkerScript('echo 1;', { service: 'api', tenant: 'acme', reg });
-  assert.deepEqual(received, { service: 'api', tenant: 'acme', reg, opts: {} });
+  const script = tinkerScript('echo 1;', { service: 'api', scope: 'acme', reg });
+  assert.deepEqual(received, { service: 'api', scope: 'acme', reg, opts: {} });
   const guardAt = script.indexOf('beforeExecuting($__scnGuard)');
   const preambleAt = script.indexOf('// PREAMBLE-MARK');
   const bodyAt = script.indexOf('echo 1;');
@@ -113,15 +121,12 @@ test('the preamble hook is prepended to tinker, after the guard and before the b
   assert.ok(preambleAt < bodyAt, 'the preamble must precede the body');
 });
 
-test('tinker hands the preamble hook its service, its tenant and the registry', async () => {
+test('tinker hands the preamble hook its service, its scope and the registry', async () => {
   let received;
-  install({
-    hooks: { laravel: { preamble: args => { received = args; return ''; } } },
-    config: { tenantKey: 'tenant' },
-  });
+  install({ hooks: { laravel: { preamble: args => { received = args; return ''; } } } });
   const reg = fakeRegistry();
-  await tinker(reg, 'api', 'echo 1;', { tenant: 'acme', run: async () => '' });
-  assert.deepEqual(received, { service: 'api', tenant: 'acme', reg, opts: { tenant: 'acme' } });
+  await tinker(reg, 'api', 'echo 1;', { scope: 'acme', run: async () => '' });
+  assert.deepEqual(received, { service: 'api', scope: 'acme', reg, opts: {} });
 });
 
 test('tinker hands the preamble hook its other options, without the run seam', async () => {
@@ -164,7 +169,7 @@ test('assertPrefixedTargets passes an all-prefixed list and an empty one', () =>
 });
 
 test('assertPrefixedTargets follows the configured prefix', () => {
-  install({ config: { dbPrefix: 'rehearsal_' } });
+  install({ config: { adapters: { sql: { dbPrefix: 'rehearsal_' } } } });
   assert.deepEqual(assertPrefixedTargets('api', ['rehearsal_a']), ['rehearsal_a']);
   assert.throws(() => assertPrefixedTargets('api', ['scn_a']), err => err instanceof Blocked);
 });
@@ -240,14 +245,12 @@ test('a hook that returns something that is not a list of names is refused', asy
   await assert.rejects(() => artisan(fakeRegistry(), 'api', ['x'], rec.opts), err => err instanceof Blocked && /laravel\.writeTargets/.test(err.message));
 });
 
-test('the hook receives the tenant, and the tenant is not interpreted', async () => {
+test('the hook receives the scope, and the scope is not interpreted', async () => {
   let asked;
-  install({
-    hooks: { laravel: { writeTargets: async args => { asked = args; return ['scn_a']; } } },
-    config: { tenantKey: 'tenant' },
-  });
-  await artisan(fakeRegistry(), 'api', ['x'], { ...recorder().opts, tenant: 'acme' });
-  assert.equal(asked.tenant, 'acme');
+  install({ hooks: { laravel: { writeTargets: async args => { asked = args; return ['scn_a']; } } } });
+  const scope = { anything: ['opaque'] };
+  await artisan(fakeRegistry(), 'api', ['x'], { ...recorder().opts, scope });
+  assert.equal(asked.scope, scope);
   assert.equal(asked.reg !== undefined, true);
 });
 
@@ -521,7 +524,7 @@ test('extraQueueWorker starts a second detached worker with its own log, and reg
   });
 });
 
-test('extraQueueWorker passes the tenant to the worker hook and uses what it returns', async () => {
+test('extraQueueWorker passes the scope to the worker hook and uses what it returns', async () => {
   let asked;
   install({
     hooks: {
@@ -538,7 +541,7 @@ test('extraQueueWorker passes the tenant to the worker hook and uses what it ret
     state.ctx = { cleanups: [] };
     const reg = fakeRegistry();
     const worker = await extraQueueWorker(state.ctx, reg, 'api', 'acme', { ...WORKER_OPTS, run });
-    assert.deepEqual(asked, { service: 'api', tenant: 'acme', reg });
+    assert.deepEqual(asked, { service: 'api', scope: 'acme', reg });
     assert.equal(state.calls.find(c => c.includes('-d')).at(-1), 'run-worker > queue-worker-2.log');
     assert.ok(state.calls.some(c => String(c.at(-1)).includes("pgrep -f '^[w]orker'")));
     await worker.stop();
@@ -642,7 +645,7 @@ test("queueWorkerFault kills only the pattern the worker hook names", async () =
   });
 });
 
-test('queueWorkerFault passes the tenant to the worker hook', async () => {
+test('queueWorkerFault passes the scope to the worker hook', async () => {
   let asked;
   install({
     hooks: {
@@ -659,7 +662,7 @@ test('queueWorkerFault passes the tenant to the worker hook', async () => {
     const ctx = { cleanups: [] };
     const reg = fakeRegistry();
     await queueWorkerFault(ctx, reg, 'api', 'acme', { run, readyTimeoutMs: 200 });
-    assert.deepEqual(asked, { service: 'api', tenant: 'acme', reg });
+    assert.deepEqual(asked, { service: 'api', scope: 'acme', reg });
     assert.ok(calls.some(a => String(a.at(-1)).includes("pkill -9 -f '[q]ueue-x'")));
     for (const cleanup of ctx.cleanups) await cleanup();
     assert.equal(calls.find(a => a.includes('-d')).at(-1), 'queue-x queue-worker.log', 'the restore starts the hook\'s command');
@@ -758,4 +761,111 @@ test('artisan reports an artisan span, with its write-target probe nested under 
   const run = async () => 'SCN_WRITE_TARGETS=["scn_app"]';
   await artisan(fakeRegistry(), 'api', ['app:prune'], { run, probe: (reg, svc, body) => tinker(reg, svc, body, { run }) });
   assert.deepEqual(Object.keys(takeTimings()).sort(), ['artisan', 'artisan/tinker']);
+});
+
+// --- RunInTheApp: the ability and its interactions ---------------------------
+
+const appRunner = scope => new Actor('Ann').whoCan(RunInTheApp.using({ reg: fakeRegistry(), row: { id: 'R-01' }, scope }));
+
+test('Artisan.output and Tinker.output answer the command output through an actor', async () => {
+  const ann = appRunner(null);
+  const artisanRun = async args => (String(args.at(-1)).includes("'--version'") ? 'Framework 11' : '');
+  assert.equal(await ann.answer(Artisan.output('api', ['--version'], { touchesNoDatabase: true, run: artisanRun })), 'Framework 11');
+  const tinkerRun = async args => (String(args.at(-1)).includes('php artisan tinker') ? '42' : '');
+  assert.equal(await ann.answer(Tinker.output('api', 'echo 42;', { run: tinkerRun })), '42');
+});
+
+test('Artisan.run and Tinker.run perform the command and answer nothing', async () => {
+  const ann = appRunner(null);
+  const seen = [];
+  const run = async args => { seen.push(String(args.at(-1))); return 'ignored'; };
+  assert.equal(await ann.attemptsTo(Artisan.run('api', ['cache:clear'], { touchesNoDatabase: true, run })), undefined);
+  assert.equal(await ann.attemptsTo(Tinker.run('api', 'echo 1;', { run })), undefined);
+  assert.ok(seen.some(c => c.includes("'cache:clear'")));
+  assert.ok(seen.some(c => c.includes('php artisan tinker')));
+});
+
+test('an actor without RunInTheApp is told to add the laravel adapter', async () => {
+  await assert.rejects(() => new Actor('Bob').attemptsTo(Tinker.run('api', 'echo 1;')),
+    err => err instanceof Inconclusive && /cannot RunInTheApp \(the laravel adapter\)/.test(err.message));
+});
+
+test('the adapter hands every actor RunInTheApp through environment()', () => {
+  assert.ok(laravelAdapter.environment(null, { reg: fakeRegistry(), row: { id: 'R-01' } }) instanceof RunInTheApp);
+});
+
+test('laravel.preamble and laravel.writeTargets receive the scope', async () => {
+  const asked = {};
+  install({
+    hooks: {
+      laravel: {
+        preamble: args => { asked.preamble = args.scope; return ''; },
+        writeTargets: async args => { asked.writeTargets = args.scope; return ['scn_a']; },
+      },
+    },
+  });
+  const scope = { anything: 'opaque' };
+  const ann = appRunner(scope);
+  await ann.attemptsTo(Artisan.run('api', ['migrate'], { run: async () => '' }));
+  assert.equal(asked.writeTargets, scope);
+  await ann.attemptsTo(Tinker.run('api', 'echo 1;', { run: async () => '' }));
+  assert.equal(asked.preamble, scope);
+});
+
+test('the write-target probe of an artisan call carries the scope to the preamble', async () => {
+  let preambleScope;
+  install({ hooks: { laravel: { preamble: args => { preambleScope = args.scope; return ''; } } } });
+  const run = async () => 'SCN_WRITE_TARGETS=["scn_app"]';
+  await appRunner('acme').attemptsTo(Artisan.run('api', ['migrate'], {
+    run, probe: (reg, svc, body, o) => tinker(reg, svc, body, { ...o, run }),
+  }));
+  assert.equal(preambleScope, 'acme');
+});
+
+test('StopQueueWorker restarts the worker on discard and passes the scope to laravel.worker', async () => {
+  let asked;
+  install({
+    hooks: {
+      laravel: {
+        worker: (service, args) => {
+          asked = { service, ...args };
+          return { pattern: '[q]ueue-x', processRegex: '^[q]ueue-x', start: log => `queue-x ${log}` };
+        },
+      },
+    },
+  });
+  await withContainerFaultFlag('1', async () => {
+    const { calls, run } = killableWorker();
+    const ann = appRunner('acme');
+    await ann.attemptsTo(StopQueueWorker.of('api', { run, readyTimeoutMs: 200 }));
+    assert.deepEqual(asked, { service: 'api', scope: 'acme', reg: asked.reg });
+    assert.ok(calls.some(a => String(a.at(-1)).includes("pkill -9 -f '[q]ueue-x'")));
+    assert.equal(calls.filter(a => a.includes('-d')).length, 0, 'nothing restarts before the discard');
+    await ann.dismiss();
+    assert.equal(calls.find(a => a.includes('-d')).at(-1), 'queue-x queue-worker.log');
+    await ann.dismiss();
+    assert.equal(calls.filter(a => a.includes('-d')).length, 1, 'a second dismiss restarts nothing twice');
+  });
+});
+
+test('StopQueueWorker keeps the lever gate: no opt-in is Blocked', async () => {
+  await withContainerFaultFlag(undefined, async () => {
+    await assert.rejects(() => appRunner(null).attemptsTo(StopQueueWorker.of('api', { run: async () => '' })),
+      err => err instanceof Blocked && /SCN_ALLOW_CONTAINER_FAULT/.test(err.message));
+  });
+});
+
+test('StartExtraQueueWorker stops the added worker on discard', async () => {
+  await withContainerFaultFlag('1', async () => {
+    const { state, run } = fakeWorkerContainer();
+    const reg = fakeRegistry();
+    const ann = new Actor('Ann').whoCan(RunInTheApp.using({ reg, row: { id: 'R-01' }, scope: 'acme' }));
+    // The fake reads the ability's cleanups through state.ctx, which only needs a cleanups list.
+    state.ctx = { cleanups: [] };
+    await ann.attemptsTo(StartExtraQueueWorker.of('api', { ...WORKER_OPTS, run }));
+    assert.deepEqual(state.pids, [101, 202]);
+    await ann.dismiss();
+    assert.deepEqual(state.pids, [101]);
+    assert.deepEqual(state.killed, [202]);
+  });
 });

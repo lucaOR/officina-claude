@@ -11,6 +11,17 @@ import { pathToFileURL } from 'node:url';
 
 // A probe file imports the wrapper by URL: a bare C:\ path is not a valid import specifier on Windows.
 const SCENARIO_URL = pathToFileURL(join(import.meta.dirname, '..', 'scenario.mjs')).href;
+const EXT_URL = pathToFileURL(join(import.meta.dirname, '..', 'ext.mjs')).href;
+const SCREENPLAY_URL = pathToFileURL(join(import.meta.dirname, '..', 'screenplay.mjs')).href;
+
+// A probe that wants evidence casts one actor whose ability answers with the directory it is given,
+// and calls for that actor from the body. `evidence` is the ability's method body.
+const camera = (evidence = 'return dir;') => `
+    import { __setForTest } from '${EXT_URL}';
+    import { Ability, Cast } from '${SCREENPLAY_URL}';
+    class Camera extends Ability { evidence(dir) { ${evidence} } }
+    __setForTest({ hooks: { cast: Cast.of({ cam: actor => actor.whoCan(new Camera()) }) }, adapters: {}, providers: {} });
+`;
 
 // Where a probe's evidence lands depends on the project's runsDir, so the
 // expectation is derived from the same function the wrapper uses.
@@ -80,10 +91,10 @@ function runProbe(body) {
 test('a Ko throw exits 1, captures evidence, and prints one JSON line', () => {
   const { code, out } = runProbe(`
     import { scenario, fail } from '${SCENARIO_URL}';
-    await scenario('X-01', async () => fail('diverged'), {
+    ${camera()}
+    await scenario('X-01', async ctx => { ctx.actorCalled('cam'); fail('diverged'); }, {
       epic: 'probe',
       registry: () => ({ row: () => ({}) }),
-      captureEvidence: async (_c, dir) => dir,
       today: () => '2026-07-29',
     });
   `);
@@ -96,9 +107,9 @@ test('a Ko throw exits 1, captures evidence, and prints one JSON line', () => {
 test('an Inconclusive throw exits 2 and captures no evidence', () => {
   const { code, out } = runProbe(`
     import { scenario, inconclusive } from '${SCENARIO_URL}';
-    await scenario('X-02', async () => inconclusive('subjective UX'), {
+    ${camera("return 'should-not-be-called';")}
+    await scenario('X-02', async ctx => { ctx.actorCalled('cam'); inconclusive('subjective UX'); }, {
       epic: 'probe', registry: () => ({ row: () => ({}) }),
-      captureEvidence: async () => 'should-not-be-called',
     });
   `);
   const last = JSON.parse(out.trim().split('\n').pop());
@@ -107,17 +118,16 @@ test('an Inconclusive throw exits 2 and captures no evidence', () => {
   assert.equal('evidence' in last, false);
 });
 
-// BLOCKED captures evidence too, and this is not a nicety: assertMarker()
-// throws Blocked, and it is the gate every browser scenario passes through, so
-// a failed login — the commonest browser failure there is — arrives as a
-// BLOCKED. Capturing only on KO left exactly that case with an empty evidence
-// directory, at the one moment a screenshot answers the question.
+// BLOCKED captures evidence too, and this is not a nicety: a failure while
+// arranging is a BLOCKED, and arranging is the step every scenario passes
+// through. Capturing only on KO left exactly that case with an empty evidence
+// directory, at the one moment what the actors can show answers the question.
 test('a Blocked throw exits 4 and still captures evidence', () => {
   const { code, out } = runProbe(`
     import { scenario, blocked } from '${SCENARIO_URL}';
-    await scenario('X-03', async () => blocked('env unreachable'), {
+    ${camera()}
+    await scenario('X-03', async ctx => { ctx.actorCalled('cam'); blocked('env unreachable'); }, {
       epic: 'probe', registry: () => ({ row: () => ({}) }),
-      captureEvidence: async (_c, dir) => dir,
       today: () => '2026-07-29',
     });
   `);
@@ -129,31 +139,36 @@ test('a Blocked throw exits 4 and still captures evidence', () => {
 });
 
 // The other two non-OK outcomes deliberately do NOT capture: neither reached
-// the environment in a state worth photographing, and a screenshot of a page
-// that was never driven is noise in the run directory.
+// the environment in a state worth photographing, and a capture of an
+// environment that was never driven is noise in the run directory. A STALE row stops at the
+// gate, before any actor exists, so no actor's ability can be asked; the probe
+// instead installs an adapter evidence contribution that prints a line, which
+// would show up in the output if the wrapper attempted any capture.
 test('STALE captures no evidence', () => {
   const { code, out } = runProbe(`
     import { scenario } from '${SCENARIO_URL}';
+    import { __setForTest } from '${EXT_URL}';
+    __setForTest({ adapters: { spy: { evidence: () => console.log('evidence-attempted') } }, providers: {} });
     await scenario('X-15', async () => {}, {
       epic: 'probe',
       compiledFrom: 'deadbeefdead',
       registry: () => ({ row: () => ({ id: 'X-15' }) }),
-      captureEvidence: async () => 'should-not-be-called',
     });
   `);
   const last = JSON.parse(out.trim().split('\n').pop());
   assert.equal(code, 3);
   assert.equal(last.result, 'STALE');
   assert.equal('evidence' in last, false);
+  assert.equal(out.includes('evidence-attempted'), false);
 });
 
 test('a plain unexpected Error (not one of the three throwables) still exits 1 as KO, never a silent pass', () => {
   const { code, out } = runProbe(`
     import { scenario } from '${SCENARIO_URL}';
-    await scenario('X-04', async () => { throw new Error('boom'); }, {
+    ${camera()}
+    await scenario('X-04', async ctx => { ctx.actorCalled('cam'); throw new Error('boom'); }, {
       epic: 'probe',
       registry: () => ({ row: () => ({}) }),
-      captureEvidence: async (_c, dir) => dir,
       today: () => '2026-07-29',
     });
   `);
@@ -198,16 +213,17 @@ test('cleanups run on the OK path, in reverse registration order, and the result
   assert.equal(last.result, 'OK');
 });
 
-test('on the KO path, captureEvidence runs before cleanups, cleanups still run, and the result line is still last', () => {
+test('on the KO path, the actors\' evidence runs before cleanups, cleanups still run, and the result line is still last', () => {
   const { code, out } = runProbe(`
     import { scenario, fail } from '${SCENARIO_URL}';
+    ${camera("console.log('evidence-captured'); return dir;")}
     await scenario('X-07', async ctx => {
+      ctx.actorCalled('cam');
       ctx.cleanups.push(async () => console.log('cleanup-ran'));
       fail('diverged');
     }, {
       epic: 'probe',
       registry: () => ({ row: () => ({}) }),
-      captureEvidence: async (_c, dir) => { console.log('evidence-captured'); return dir; },
       today: () => '2026-07-29',
     });
   `);
@@ -326,13 +342,13 @@ test('a mix of synchronous and async cleanups in one scenario all run, in revers
   assert.equal(last.result, 'OK');
 });
 
-test('a non-async captureEvidence on the KO path does not crash the wrapper and the result line is still emitted', () => {
+test('a non-async evidence method on the KO path does not crash the wrapper and the result line is still emitted', () => {
   const { code, out, err } = runProbe(`
     import { scenario, fail } from '${SCENARIO_URL}';
-    await scenario('X-14', async () => fail('diverged'), {
+    ${camera()}
+    await scenario('X-14', async ctx => { ctx.actorCalled('cam'); fail('diverged'); }, {
       epic: 'probe',
       registry: () => ({ row: () => ({}) }),
-      captureEvidence: (_c, dir) => dir,
       today: () => '2026-07-29',
     });
   `);

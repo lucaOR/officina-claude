@@ -29,7 +29,7 @@ const NODE = process.execPath;
 // run's assertions, which is a far worse failure than the seconds it saves.
 //
 // Opt-in, and deliberately not the default: while the stack is warm it keeps
-// serving test state until the teardown runs. The marker records that fact for
+// serving test state until the teardown runs. The warm file records that fact for
 // the next invocation and for a human wondering why their stack looks wrong.
 const keepWarm = () => process.env[config().lifecycle.keepWarmEnv] === '1';
 
@@ -354,8 +354,8 @@ export async function main(argv = process.argv, deps = {}) {
     mkdirSync(runDir, { recursive: true });
     keepRunsIgnored();
 
-    // A warm stack is a CLAIM, not a fact: the marker survives a reboot or a
-    // manual teardown. So the marker only decides which bring-up path to try,
+    // A warm stack is a CLAIM, not a fact: the warm file survives a reboot or a
+    // manual teardown. So the warm file only decides which bring-up path to try,
     // and verifyUp below runs on BOTH paths -- a warm start that fails
     // verification stops the run rather than running rows against a half-dead
     // stack.
@@ -425,14 +425,14 @@ export async function main(argv = process.argv, deps = {}) {
     // state these facts are read from.
     try { facts = (await runFacts({ reg })) ?? {}; } catch (err) { console.error(`runFacts hook failed: ${err?.message ?? err}`); facts = {}; }
 
-    // A refused bring-up skips all of it, the warm marker included: nothing
+    // A refused bring-up skips all of it, the warm file included: nothing
     // was brought up, so there is nothing to keep warm or to tear down.
     if (refused) {
       console.log('bring-up refused: nothing was changed, so nothing is torn down');
     } else if (keepWarm()) {
       // Leave the stack up for the next invocation. Written INSIDE the finally
       // so it lands whether the rows passed, failed, or threw -- the stack is
-      // warm either way, and a marker that only appears on success would leave
+      // warm either way, and a warm file that only appears on success would leave
       // a live stack with nothing recording it.
       try { writeFileSync(warmMarker, `${new Date().toISOString()} pid ${process.pid}\n`); } catch { /* advisory only */ }
       console.log(`stack left UP (${lc.keepWarmEnv}=1)${lc.down ? `\n  ${lc.down}` : ''}`);
