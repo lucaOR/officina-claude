@@ -524,9 +524,10 @@ echo "${ODS_BEGIN}" . base64_encode(file_get_contents($__scnDst)) . "${ODS_END}"
 // `sheets` is [{ name, rows }], where rows[0] is the header row. Every cell is written as an
 // explicit STRING: PhpSpreadsheet's default value binder would turn '007123' into the number 7123
 // and silently drop the leading zeros a row asserts on (a code or an account number, say). A null,
-// undefined or '' cell is left UNWRITTEN rather than written empty, so a row whose last cells are
-// blank is physically shorter than its header row, which is the shape a trailing-empty-column
-// guard needs the reader to meet.
+// undefined or '' cell is left UNWRITTEN rather than written empty, but a reader that reports the
+// sheet dimension can still return the row at the full header width, so workbook() cannot promise
+// a row that is physically shorter than its header. A guard that needs that shape needs a project
+// lever that writes the file through the reader's own library.
 const SUPPORTED_WORKBOOK_FORMATS = { xlsx: 'Xlsx', ods: 'Ods' };
 
 export function workbookScript(sheets, format) {
