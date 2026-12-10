@@ -4,7 +4,7 @@ import { hrefFor, parseRoute } from "../../../src/page/web/router.mjs";
 const ROUND_TRIP = [
   "#/", "#/demo", "#/demo/dashboard", "#/demo/initiative", "#/demo/criteria", "#/demo/criteria/C2", "#/demo/criteria/E1.C3",
   "#/demo/epics", "#/demo/epics/E1", "#/demo/epics/E1/tickets", "#/demo/epics/E1/tickets/T4", "#/demo/epics/E1/criteria/C3",
-  "#/demo/epics/E1/requirements", "#/demo/epics/E1/requirements/C3", "#/demo/epics/E1/lanes", "#/demo/lanes", "#/demo/graph", "#/demo/delivery",
+  "#/demo/epics/E1/requirements", "#/demo/epics/E1/requirements/C3", "#/demo/epics/E1/lanes", "#/demo/lanes", "#/demo/graph", "#/demo/delivery", "#/demo/delivery/E1",
 ];
 
 describe("router", () => {
@@ -17,6 +17,13 @@ describe("router", () => {
     expect(parseRoute("#/demo/epics/E1/tickets/T4")).toEqual({ slug: "demo", view: "ticket", epic: "E1", ticket: "T4" });
     expect(parseRoute("#/demo/epics/E1/criteria/C3")).toEqual({ slug: "demo", view: "criterion", epic: "E1", code: "C3" });
     expect(parseRoute("#/demo/criteria/C2")).toEqual({ slug: "demo", view: "criterion", code: "C2" });
+  });
+
+  it("reads a Delivery route with and without an epic, and refuses a malformed one", () => {
+    expect(parseRoute("#/demo/delivery")).toEqual({ slug: "demo", view: "delivery" });
+    expect(parseRoute("#/demo/delivery/E1")).toEqual({ slug: "demo", view: "delivery", epic: "E1" });
+    expect(parseRoute("#/demo/delivery/x").view).toBe("notfound");
+    expect(parseRoute("#/demo/delivery/E1/more").view).toBe("notfound");
   });
 
   it("gives a slug alone no view, so the page picks the stored one", () => {

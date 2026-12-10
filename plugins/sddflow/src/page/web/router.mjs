@@ -26,6 +26,7 @@ export function parseRoute(hash) {
   const lost = { slug, view: "notfound" };
   if (view === undefined) return { slug };
   if (extra !== undefined) return lost;
+  if (view === "delivery" && a !== undefined) return b === undefined && EPIC.test(a) ? { slug, view, epic: a } : lost;
   if (PLAIN_VIEWS.has(view) && a === undefined) return { slug, view: view };
   if (view === "criteria" && a !== undefined && b === undefined) return CODE.test(a) ? { slug, view: "criterion", code: a } : lost;
   if (view !== "epics" || a === undefined || !EPIC.test(a)) return lost;
@@ -57,6 +58,7 @@ export function hrefFor(r) {
     case "tickets": return `${base}${epic}/tickets`;
     case "lanes": return `${base}${epic}/lanes`;
     case "ticket": return `${base}${epic}/tickets/${r.ticket}`;
+    case "delivery": return `${base}/delivery${r.epic === undefined ? "" : `/${r.epic}`}`;
     default: return `${base}/${r.view}`;
   }
 }
