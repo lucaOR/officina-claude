@@ -141,25 +141,17 @@ describe("renderCriteria at the initiative", () => {
 describe("renderCriteria in an epic", () => {
   const data = (over = {}) => viewData({ route: epicRoute, snapshot: epic(), ...over });
 
-  it("queues runChecks, runClustering and recheckLinks in the epic", () => {
+  it("queues runClustering and recheckLinks in the epic, and sends the checker to the terminal", () => {
     const out = renderCriteria(data()).html;
-    for (const a of ["runChecks", "runClustering", "recheckLinks"]) expect(out).toContain(`data-queue="${a}"`);
-    expect(out.match(/data-epic="E1"/g)?.length).toBeGreaterThanOrEqual(3);
+    for (const a of ["runClustering", "recheckLinks"]) expect(out).toContain(`data-queue="${a}"`);
+    expect(out).not.toContain('data-queue="runChecks"');
+    expect(out).toContain("Run the sddflow checker on the Criteria of epic E1 of demo.");
+    expect(out.match(/data-epic="E1"/g)?.length).toBeGreaterThanOrEqual(2);
     expect(out).toContain("Recheck links (1 ticket)");
   });
 
-  it("a queued runChecks job shows queued and disables its button; a done one shows done", () => {
-    const queued = renderCriteria(data({ jobs: [jobOf({ id: "j1", action: "runChecks", epic: "E1" })] })).html;
-    expect(queued).toContain(">queued<");
-    expect(queued).toMatch(/data-queue="runChecks"[^>]*disabled/);
-    const done = renderCriteria(data({ jobs: [jobOf({ id: "j1", action: "runChecks", epic: "E1", status: "done" })] })).html;
-    expect(done).toContain(">done<");
-    const running = renderCriteria(data({ jobs: [jobOf({ id: "j1", action: "runChecks", epic: "E1", status: "claimed" })] })).html;
-    expect(running).toContain(">running<");
-  });
-
   it("a job of another initiative or epic does not show", () => {
-    const out = renderCriteria(data({ jobs: [jobOf({ id: "j1", action: "runChecks", epic: "E2" }), jobOf({ id: "j2", action: "runChecks", epic: "E1", initiative: "other" })] })).html;
+    const out = renderCriteria(data({ jobs: [jobOf({ id: "j1", action: "runClustering", epic: "E2" }), jobOf({ id: "j2", action: "runClustering", epic: "E1", initiative: "other" })] })).html;
     expect(out).not.toContain(">queued<");
   });
 
@@ -209,6 +201,6 @@ describe("the requests the Criteria board's controls build, as main.ts builds th
     const jobs = [jobOf({ id: "r1", action: "recheckLinks", epic: "E1", status: "done", result })];
     const s = epicSnapshot({ tickets: [ticket("T1")], model: { codes: { P1: "C1" }, refines: [{ criterion: "P1", initiative: "C1" }], confirmations: [initiativeConfirmation], checks: [check("K1", "hole", ["P1"], "gap")] } });
     const seen = expectAcceptedByActions(renderCriteria(viewData({ route: epicRoute, snapshot: s, jobs })).html, "demo", "E1");
-    for (const a of ["runChecks", "runClustering", "recheckLinks", "linkTicket", "closeCheck"]) expect(seen, a).toContain(a);
+    for (const a of ["runClustering", "recheckLinks", "linkTicket", "closeCheck"]) expect(seen, a).toContain(a);
   });
 });

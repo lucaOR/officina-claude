@@ -87,7 +87,7 @@ export function renderCriteria(d) {
   })}</ul>`}
   <section aria-labelledby="cb-checks"><div class="sec-head"><h3 id="cb-checks">Checks</h3></div>
     ${renderChecks(s, s.model.checks.filter((c) => c.status === "open"))}
-    <p class="run-row">${epic === undefined ? terminalHint("The checker runs from the terminal.", `Run the sddflow checker on the Criteria of ${slug}.`) : queueButton(d, "runChecks", "Run checks", { epic, disabled: criteria.length === 0 })}
+    <p class="run-row">${terminalHint("The checker runs from the terminal.", epic === undefined ? `Run the sddflow checker on the Criteria of ${slug}.` : `Run the sddflow checker on the Criteria of epic ${epic} of ${slug}.`)}
       <span class="muted">${view.gates.checkerRun === false ? "The checker has not run on these Criteria." : "The checker has run on these Criteria."}</span></p>
   </section>
 </div>`;

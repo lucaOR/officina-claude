@@ -100,7 +100,7 @@ describe("what every view's controls may be", () => {
       for (const a of [...attrOf(markup, "signoff"), ...attrOf(markup, "queue")]) seen.add(a);
     });
     for (const a of ["confirmInitiative", "confirmCriterion", "removeCriterion", "closeFinding", "closeCheck", "rule", "defer", "acceptSplit", "linkTicket", "unlinkTicket", "mark", "setUnknown", "acceptEstimate", "startTask", "endTask", "logWork", "confirmTicket", "writeSpec", "markSeen", "deleteInitiative", "deleteEpic", "deleteTicket"]) expect(seen.has(a), `signoff ${a} is never rendered`).toBe(true);
-    for (const a of ["proposeSplit", "runClustering", "recheckLinks", "recheckTicket", "linkCriteria", "runChecks", "verify"]) expect(seen.has(a), `queue ${a} is never rendered`).toBe(true);
+    for (const a of ["proposeSplit", "runClustering", "recheckLinks", "recheckTicket", "linkCriteria", "verify"]) expect(seen.has(a), `queue ${a} is never rendered`).toBe(true);
   });
 
   it("every data-signoff names a page action and every data-queue a job action", () => {
