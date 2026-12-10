@@ -21,6 +21,7 @@
 .gate .state { grid-column: 3; color: var(--text-2); align-self: baseline; }
 .gate .why { grid-column: 2 / span 2; color: var(--text-2); font-size: var(--text-sm); }
 .gate .act { grid-column: 4; grid-row: 1 / span 2; align-self: center; }
+.gate:has(.confirm-prompt) .act { grid-column: 2 / -1; grid-row: auto; align-self: start; margin-top: 6px; }
 .gate .gate-error { grid-column: 2 / -1; margin: 0; }
 .gate[data-status="done"] .dot { background: var(--ok); border-color: var(--ok); }
 .gate[data-status="now"] .dot { border-color: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
