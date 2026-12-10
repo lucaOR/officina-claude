@@ -1,6 +1,6 @@
 {
   "name": "sddflow",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Spec-driven development with an owner-gated workflow: sixteen agents that review a Brief, propose acceptance criteria and tickets and check delivery, writing through a guarded MCP server so only the owner decides.",
   "author": {
     "name": "Luca Oronzo"
