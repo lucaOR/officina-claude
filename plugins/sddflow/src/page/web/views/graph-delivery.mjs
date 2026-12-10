@@ -16,6 +16,9 @@ export function renderDelivery(d) {
   const slug = d.route.slug;
   const { nodes, edges } = deliveryLayout(s.epics.map((e) => ({ id: e.id, title: e.title, criteria: e.criteria.map((c) => ({ id: c.id, code: c.code })), tickets: e.tickets.map((t) => ({ id: t.id, serves: t.serves })) })));
   if (nodes.length === 0) return html`<p>No epics yet. <a href="${hrefFor({ slug, view: "epics" })}">Create one</a></p>`;
+  if (s.epics.every((e) => e.tickets.length === 0)) {
+    return html`<div class="graph graph-empty"><p>No tickets yet, so nothing is delivered and no line joins a Criterion to a ticket. The Criteria are listed on the <a href="${hrefFor({ slug, view: "epics" })}">Epics page</a>.</p></div>`;
+  }
   const pos = new Map(nodes.map((n) => [n.id, n]));
   const w = Math.max(600, Math.max(0, ...nodes.map((n) => n.x + n.r)) + 70);
   const h = Math.max(300, Math.max(0, ...nodes.map((n) => n.y + n.r)) + 40);
@@ -36,7 +39,7 @@ export function renderDelivery(d) {
     const body = html`<circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="var(--bg)" stroke="${n.kind === "epic" ? "var(--focus)" : ringOf(rows.get(n.id)?.state)}" stroke-width="2"></circle><text x="${n.x}" y="${n.y + 4}" text-anchor="middle" fill="var(--text)" font-size="${n.kind === "epic" ? 11 : 10}" font-weight="600">${name}</text>`;
     return html`<g data-node="${n.id}" opacity="${dim ? 0.2 : 1}"><title>${n.kind === "epic" ? `${n.ref} ${byId.get(n.ref)?.title ?? ""}`.trim() : name}</title>${parseRoute(target).view === "notfound" ? body : html`<a href="${target}" aria-label="${name} ${n.kind}">${body}</a>`}</g>`;
   };
-  return graphFrame(d.search, html`<svg role="group" aria-label="Delivery graph" viewBox="0 0 ${w} ${h}" class="graph-svg">
+  return graphFrame(d.search, html`<svg role="group" aria-label="Delivery graph" viewBox="0 0 ${w} ${h}" width="${w}" class="graph-svg">
     <rect width="${w}" height="${h}" fill="var(--surface)"></rect>
     ${edges.map((e) => {
       const a = pos.get(e.from);

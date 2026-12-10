@@ -36,6 +36,20 @@ describe("renderDelivery", () => {
     expect(out.match(/opacity="0.2"/g)).toHaveLength(6);
   });
 
+  it("with no ticket in any epic, swaps the graph for an empty panel that links to the Epics page", () => {
+    const base = graphSnapshot();
+    const out = draw({ snapshot: { ...base, epics: base.epics.map((e) => ({ ...e, tickets: [] })) } });
+    expect(out).toContain("No tickets yet");
+    expect(out).toContain('href="#/demo/epics"');
+    expect(out).not.toContain("<svg");
+  });
+
+  it("gives no such note once an epic has a ticket, and keeps the graph at its own width", () => {
+    const out = draw();
+    expect(out).not.toContain("No tickets yet");
+    expect(out).toMatch(/<svg[^>]* width="\d+"/);
+  });
+
   it("says so and links to the epics when there are none", () => {
     const out = renderDelivery(graphData("delivery", { snapshot: snapshot() })).html;
     expect(out).toContain("No epics yet.");
