@@ -142,7 +142,7 @@ export function drawGraph(d, model) {
       ${layout.nodes.filter((n) => visible(n.id)).map(drawNode)}
       ${layout.tray === null ? "" : html`<text class="chrome" x="${layout.tray.x}" y="${layout.tray.y}" text-anchor="end">Epic Criteria refining no Criterion · ${layout.tray.count}</text>`}
     </g>
-    ${renderLegend()}
+    ${renderLegend(model.sizes)}
     <g data-ctl class="graph-hit">${BUTTONS.map((b) => html`<g data-zoom-act="${b.zoom}" role="button" tabindex="0" aria-label="${b.name}"><rect x="840" y="${b.y}" width="30" height="30" rx="6" fill="var(--raised)" stroke="var(--border-strong)"></rect><text x="855" y="${b.y + 21}" fill="var(--text)" font-size="16" text-anchor="middle">${b.text}</text></g>`)}</g>
   </svg>`;
 

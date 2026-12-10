@@ -62,8 +62,10 @@ const epicCases = (snap, tag) => [
 ];
 
 const confirmable = [{ name: "epic ticket T1 confirmable", render: withEpicTabs(renderTicket), route: { ...EPIC, view: "ticket", ticket: "T1" }, snapshot: confirmableTicketSnapshot() }];
-const graphs = [{ name: "overview graph rich", render: renderOverview, route: { ...INIT, view: "graph" }, snapshot: graphSnapshot() }, { name: "delivery graph rich", render: renderDelivery, route: { ...INIT, view: "delivery" }, snapshot: graphSnapshot() }];
-const REAL = [...graphs, ...initiativeCases(initiative(true), "confirmed"), ...initiativeCases(initiative(false), "unconfirmed"), ...epicCases(richEpicSnapshot(), "rich"), ...confirmable];
+const withInitiative = (render) => (d) => render({ ...d, initiative: d.snapshot });
+const deliveryEpic = (snap, tag) => ({ name: `delivery epic graph ${tag}`, render: withInitiative(renderDelivery), route: { ...INIT, view: "delivery", epic: "E1" }, snapshot: snap });
+const graphs = [deliveryEpic(graphSnapshot(), "rich"), { name: "overview graph rich", render: renderOverview, route: { ...INIT, view: "graph" }, snapshot: graphSnapshot() }, { name: "delivery graph rich", render: renderDelivery, route: { ...INIT, view: "delivery" }, snapshot: graphSnapshot() }];
+const REAL = [...graphs, deliveryEpic(initiative(true), "confirmed"), ...initiativeCases(initiative(true), "confirmed"), ...initiativeCases(initiative(false), "unconfirmed"), ...epicCases(richEpicSnapshot(), "rich"), ...confirmable];
 const HOSTILE_CASES = [...initiativeCases(xssSnapshot(), "xss"), ...epicCases(xssEpicSnapshot(), "xss")];
 
 const split = [{ text: "Rows are read", epic: "E1", newEpic: null }, { text: "A new area", epic: null, newEpic: "Reports" }];

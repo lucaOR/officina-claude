@@ -77,7 +77,7 @@ export function start(doc) {
     const svg = region("view")?.querySelector("svg[data-zoom]");
     unzoom = svg ? attachZoom(svg) : null;
   };
-  const dataOf = (snapshot) => ({ route: s.route, snapshot, jobs: s.jobs, now: Date.now(), dismissed: s.dismissed, expanded: s.expanded, ...s.graph });
+  const dataOf = (snapshot) => ({ route: s.route, snapshot, initiative: s.snapshot, jobs: s.jobs, now: Date.now(), dismissed: s.dismissed, expanded: s.expanded, ...s.graph });
   /** Draws the view again with the graph's remembered state. While the owner types in the node search, only the graph body is swapped, so the box keeps its focus. */
   const drawGraphBody = () => {
     const render = s.route.view === undefined ? undefined : VIEW_TABLE[s.route.view];
