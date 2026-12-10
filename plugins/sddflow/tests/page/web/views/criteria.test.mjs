@@ -18,6 +18,27 @@ const epic = (model = {}) => epicSnapshot({
   model: { codes: { P1: "C1" }, refines: [{ criterion: "P1", initiative: "C1" }], confirmations: [initiativeConfirmation], ...model },
 });
 
+describe("renderCriteria long text", () => {
+  const longItems = [criterion("AC-1", "x".repeat(200)), criterion("AC-2", "short")];
+  const longBoard = () => snapshot({ items: longItems, model: { codes: { "AC-1": "C1", "AC-2": "C2" }, confirmations: [initiativeConfirmation] } });
+
+  it("gives only a long Criterion a Show more button, folded by default", () => {
+    const out = renderCriteria(viewData({ route, snapshot: longBoard() })).html;
+    expect(out.match(/data-expand=/g)?.length).toBe(1);
+    expect(out).toContain('data-expand="AC-1"');
+    expect(out).toContain('aria-expanded="false"');
+    expect(out).toContain("Show more");
+    expect(out).not.toContain("data-expanded");
+  });
+
+  it("shows the whole text and Show less once the row is expanded", () => {
+    const out = renderCriteria(viewData({ route, snapshot: longBoard(), expanded: new Set(["AC-1"]) })).html;
+    expect(out).toContain("data-expanded");
+    expect(out).toContain('aria-expanded="true"');
+    expect(out).toContain("Show less");
+  });
+});
+
 describe("renderCriteria at the initiative", () => {
   it("opens with the gate line: how many Criteria are confirmed", () => {
     const out = renderCriteria(viewData({ route, snapshot: board() })).html;

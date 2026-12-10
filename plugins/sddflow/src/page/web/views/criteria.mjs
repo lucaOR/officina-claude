@@ -43,6 +43,9 @@ function recheckPanel(d, epic) {
     })}</ul>`}</section>`;
 }
 
+/** A Criterion text longer than this may not fit the two lines a row shows, so its row gets a Show more button. */
+const LONG_TEXT = 120;
+
 /**
  * One row per Criterion: code, state ring, Confirm, and under the text what the Criterion links to. At the initiative that is the epic
  * Criteria refining it; in an epic it is the initiative Criteria it refines, and the board also carries the epic's queue buttons.
@@ -67,10 +70,13 @@ export function renderCriteria(d) {
     const code = codeOf(s, i.id);
     const st = confirmState(s, "criterion", i.id);
     const reason = st.board ? "" : st.reason;
-    return html`<li aria-label="${code}" class="row" data-fields-scope>
+    const long = i.text.length > LONG_TEXT;
+    const open = long && d.expanded?.has(i.id) === true;
+    return html`<li aria-label="${code}" class="row" data-fields-scope ${open ? "data-expanded" : ""}>
       ${ring(view.states[i.id] ?? "draft", 24)}
       ${linkTo(criterionHref(slug, s, code), code, "mono code")}
-      <div class="tx"><span class="txt">${i.text}</span><span class="sub">
+      <div class="tx"><span class="txt" id="txt-${i.id}">${i.text}</span><span class="sub">
+        ${long ? html`<button type="button" class="quiet sm more" data-expand="${i.id}" aria-expanded="${open ? "true" : "false"}" aria-controls="txt-${i.id}">${open ? "Show less" : "Show more"}</button>` : ""}
         ${epic === undefined ? refinedBy(slug, view.refinedBy[i.id] ?? []) : refines(slug, s, i.id)}
         ${i.kind === "criterion" && marker(i) === "needs ruling" ? html`<span class="badge" data-tone="warn">needs ruling</span>` : ""}
         ${view.stale.includes(i.id) ? html`<span class="badge" data-tone="warn">needs re-confirmation</span>` : ""}

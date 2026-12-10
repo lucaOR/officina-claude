@@ -42,7 +42,7 @@ const messageOf = (e) => (e instanceof ApiError || e instanceof Error ? e.messag
 export function start(doc) {
   const root = doc.getElementById("app");
   if (!root) return;
-  const s = { project: "", watching: false, initiatives: [], snapshot: null, epicSnapshot: null, jobs: [], dismissed: new Set(), route: parseRoute(doc.defaultView?.location.hash ?? ""), query: "", graph: emptyGraph() };
+  const s = { project: "", watching: false, initiatives: [], snapshot: null, epicSnapshot: null, jobs: [], dismissed: new Set(), expanded: new Set(), route: parseRoute(doc.defaultView?.location.hash ?? ""), query: "", graph: emptyGraph() };
   const inflight = createInflight();
   let events = null;
   let eventsSlug = null;
@@ -77,7 +77,7 @@ export function start(doc) {
     const svg = region("view")?.querySelector("svg[data-zoom]");
     unzoom = svg ? attachZoom(svg) : null;
   };
-  const dataOf = (snapshot) => ({ route: s.route, snapshot, jobs: s.jobs, now: Date.now(), dismissed: s.dismissed, ...s.graph });
+  const dataOf = (snapshot) => ({ route: s.route, snapshot, jobs: s.jobs, now: Date.now(), dismissed: s.dismissed, expanded: s.expanded, ...s.graph });
   /** Draws the view again with the graph's remembered state. While the owner types in the node search, only the graph body is swapped, so the box keeps its focus. */
   const drawGraphBody = () => {
     const render = s.route.view === undefined ? undefined : VIEW_TABLE[s.route.view];
@@ -272,8 +272,15 @@ export function start(doc) {
 
   doc.addEventListener("click", (e) => {
     if (graphClick(e.target)) return;
-    const el = (e.target)?.closest("[data-signoff],[data-queue],[data-retry],[data-cancel-confirm],[data-dismiss]");
+    const el = (e.target)?.closest("[data-signoff],[data-queue],[data-retry],[data-cancel-confirm],[data-dismiss],[data-expand]");
     if (!el) return;
+    if (el.dataset.expand !== undefined) {
+      const id = el.dataset.expand;
+      if (!s.expanded.delete(id)) s.expanded.add(id); // kept across redraws, so a poll does not fold the text back
+      drawView();
+      (region("view")?.querySelector(`[data-expand="${CSS.escape(id)}"]`))?.focus();
+      return;
+    }
     if (el.dataset.dismiss !== undefined) {
       dismiss(el.dataset.dismiss);
       s.dismissed.add(el.dataset.dismiss);
