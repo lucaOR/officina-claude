@@ -39,6 +39,14 @@ describe("renderCriteria long text", () => {
   });
 });
 
+describe("renderCriteria checks", () => {
+  it("a stored check's Close button is a plain small button, not the primary one", () => {
+    const out = renderCriteria(viewData({ route, snapshot: board({ checks: [check("K1", "not-enough", [])] }) })).html;
+    expect(out).toContain('data-signoff="closeCheck"');
+    expect(out).not.toMatch(/class="primary sm"[^>]*data-signoff="closeCheck"/);
+  });
+});
+
 describe("renderCriteria at the initiative", () => {
   it("opens with the gate line: how many Criteria are confirmed", () => {
     const out = renderCriteria(viewData({ route, snapshot: board() })).html;
@@ -104,8 +112,8 @@ describe("renderCriteria at the initiative", () => {
   it("has no Run checks queue button at the initiative, but a terminal hint instead", () => {
     const out = renderCriteria(viewData({ route, snapshot: board() })).html;
     expect(out).not.toContain('data-queue="runChecks"');
-    expect(out).toContain("Run checks");
     expect(out).toContain("terminal-hint");
+    expect(out).toContain("Run the sddflow checker on the Criteria of demo.");
     expect(out).not.toContain("data-queue");
   });
 

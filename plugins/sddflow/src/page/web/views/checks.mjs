@@ -13,7 +13,7 @@ function row(s, c) {
     ${c.refs.length > 0 ? html`<span class="muted"> Names ${c.refs.map((r) => refName(s, r)).join(", ")}.</span>` : ""}
     ${!open && c.closedReason !== "" ? ` (closed: ${c.closedReason})` : ""}
     ${open && !stored ? html`<span class="muted"> Derived from the files; it clears when the cause is fixed. Edit the file to fix it.</span>` : ""}
-    ${open && stored ? html`<span class="close-check"><input data-field="reason" aria-label="Reason for closing ${code}" placeholder="Why it is settled"> ${signoff("Close", "closeCheck", { args: { id: c.id }, cls: "primary sm", label: `Close ${code}` })}</span>` : ""}
+    ${open && stored ? html`<span class="close-check"><input data-field="reason" aria-label="Reason for closing ${code}" placeholder="Why it is settled"> ${signoff("Close", "closeCheck", { args: { id: c.id }, cls: "sm", label: `Close ${code}` })}</span>` : ""}
   </li>`;
 }
 

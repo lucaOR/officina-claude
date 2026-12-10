@@ -70,7 +70,9 @@ export function queueButton(d, action, text, o = {}) {
 }
 
 /** What a step that only the terminal runs looks like on the page: a hint, never a button. */
-export const terminalHint = (text) => html`<span class="terminal-hint muted">${text} Ask Claude in your terminal.</span>`;
+export const terminalHint = (text, prompt) => prompt === undefined
+  ? html`<span class="terminal-hint muted">${text} Ask Claude in your terminal.</span>`
+  : html`<span class="terminal-hint muted">${text} Tell Claude in your terminal: <code class="prompt">${prompt}</code></span>`;
 
 /** The first line of every view: where it stands. */
 export const gateLine = (inner, extra = "") => html`<p class="${extra === "" ? "gate-line" : `gate-line ${extra}`}">${inner}</p>`;
