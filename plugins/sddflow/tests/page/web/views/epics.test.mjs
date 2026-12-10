@@ -37,6 +37,12 @@ describe("renderEpics", () => {
     expect(out).toContain("text of C2");
   });
 
+  it("gives each epic an explicit Open epic board link, beside its code link", () => {
+    const out = renderEpics(viewData({ route })).html;
+    expect(out).toContain('class="open-board" href="#/demo/epics/E1"');
+    expect(out).toContain("Open epic board");
+  });
+
   it("calls an epic green when it needs nothing", () => {
     const s = snapshot({ epics: [epicSummary({ id: "E1", criteria: [epicCriterion("C1")] })] });
     const out = renderEpics(viewData({ route, snapshot: s })).html;
