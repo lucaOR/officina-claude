@@ -6,7 +6,7 @@ import { hrefFor } from "../router.mjs";
 import { graphFrame, ringOfState } from "./graph-parts.mjs";
 import { RING, renderLegend } from "./graph-legend.mjs";
 
-const KIND_NAME = { initiative: "initiative", criterion: "Criterion", "epic-criterion": "epic Criterion" };
+const KIND_NAME = { initiative: "initiative", criterion: "Criterion", "epic-criterion": "epic Criterion", ticket: "ticket" };
 const edgeKey = (from, to) => `${from}>${to}`;
 
 /** The text of a line of markdown without its marks: links keep their text, emphasis, code and heading marks go. */
@@ -66,9 +66,25 @@ const BUTTONS = [{ zoom: "in", y: 486, text: "+", name: "Zoom in" }, { zoom: "ou
  * every node whose label does not hold it. They are keyed by node and line id, so a refreshed snapshot redraws the same picture.
  */
 export function renderOverview(d) {
+  return drawGraph(d, overviewModel(d));
+}
+
+/** What the overview draws, read from the initiative snapshot: the node info and the input of `overviewLayout`. */
+function overviewModel(d) {
   const slug = d.route.slug;
   const { info, areaOf, epicCriteria } = describe(slug, d.snapshot);
-  const layout = overviewLayout({ criteria: criteriaOf(d.snapshot).map((c) => { const code = codeOf(d.snapshot, c.id); return { code, area: areaOf.get(code) ?? "" }; }), epicCriteria });
+  const layoutInput = { criteria: criteriaOf(d.snapshot).map((c) => { const code = codeOf(d.snapshot, c.id); return { code, area: areaOf.get(code) ?? "" }; }), epicCriteria };
+  return { info, layoutInput, ariaLabel: "Overview graph", zoomKey: `${slug}/graph` };
+}
+
+/**
+ * Draws a radial graph from a model: `info` holds each node's label, kind, ring, parents, href and tooltip (the centre is keyed `INITIATIVE_ID`),
+ * `layoutInput` is what `overviewLayout` takes, `ariaLabel` names the picture and `zoomKey` keys its zoom state.
+ */
+export function drawGraph(d, model) {
+  const slug = d.route.slug;
+  const { info, ariaLabel, zoomKey } = model;
+  const layout = overviewLayout(model.layoutInput);
   const title = initiativeTitle((info.get(INITIATIVE_ID)).label, layout);
   const pos = new Map(layout.nodes.map((n) => [n.id, n]));
   const visible = (id) => id === INITIATIVE_ID || (info.get(id)?.parents ?? []).some((p) => p !== id && visible(p) && !d.hidden.has(p));
@@ -110,7 +126,7 @@ export function renderOverview(d) {
       ${d.hidden.has(n.id) && behind > 0 ? html`<g pointer-events="none"><circle cx="${n.x + n.r * 0.75}" cy="${n.y + n.r * 0.75}" r="${br}" fill="var(--info)"></circle><text x="${n.x + n.r * 0.75}" y="${n.y + n.r * 0.75 + br * 0.4}" text-anchor="middle" font-size="${br + 1}" font-weight="700" fill="var(--bg)">+${behind}</text></g>` : ""}</g>`;
   };
 
-  const svg = html`<svg role="application" aria-label="Overview graph" tabindex="0" viewBox="0 0 900 600" class="graph-svg" data-zoom="${slug}/graph">
+  const svg = html`<svg role="application" aria-label="${ariaLabel}" tabindex="0" viewBox="0 0 900 600" class="graph-svg" data-zoom="${zoomKey}">
     <rect width="900" height="600" fill="var(--surface)"></rect>
     <g data-world transform="translate(0 0) scale(1)">
       ${layout.rings.map((r) => html`<circle data-guide="${r}" cx="450" cy="300" r="${r}" fill="none" stroke="var(--border)" stroke-dasharray="3 6"></circle>`)}
