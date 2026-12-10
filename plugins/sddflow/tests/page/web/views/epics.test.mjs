@@ -19,6 +19,24 @@ describe("renderEpics", () => {
     expect(out).toContain("no Criteria");
   });
 
+  it("gives an epic with Criteria a folded toggle, and none to an epic without", () => {
+    const s = snapshot({ epics: [epicSummary({ id: "E1", criteria: [epicCriterion("C1")] }), epicSummary({ id: "E2", criteria: [] })] });
+    const out = renderEpics(viewData({ route, snapshot: s })).html;
+    expect(out.match(/data-expand=/g)?.length).toBe(1);
+    expect(out).toContain('data-expand="epic:E1"');
+    expect(out).toContain('aria-expanded="false"');
+    expect(out).not.toContain("epic-criteria");
+  });
+
+  it("lists one row per Criterion, each linked to its page, once the epic is expanded", () => {
+    const s = snapshot({ epics: [epicSummary({ id: "E1", criteria: [epicCriterion("C1"), epicCriterion("C2")] })] });
+    const out = renderEpics(viewData({ route, snapshot: s, expanded: new Set(["epic:E1"]) })).html;
+    expect(out).toContain('aria-expanded="true"');
+    expect(out.match(/class="epic-criterion"/g)?.length).toBe(2);
+    expect(out).toContain('href="#/demo/epics/E1/criteria/C1"');
+    expect(out).toContain("text of C2");
+  });
+
   it("calls an epic green when it needs nothing", () => {
     const s = snapshot({ epics: [epicSummary({ id: "E1", criteria: [epicCriterion("C1")] })] });
     const out = renderEpics(viewData({ route, snapshot: s })).html;
@@ -26,9 +44,10 @@ describe("renderEpics", () => {
     expect(out).toContain("1 epic, all green");
   });
 
-  it("is read-only: no control of any kind", () => {
+  it("is read-only: only the expand toggle, no sign-off, queue button or input", () => {
     const out = renderEpics(viewData({ route })).html;
-    expect(out).not.toMatch(/<button|<input|data-signoff|data-queue/);
+    expect(out).not.toMatch(/<input|data-signoff|data-queue/);
+    expect(out.match(/<button/g)?.length ?? 0).toBe(out.match(/data-expand=/g)?.length ?? 0);
   });
 
   it("says so, and how to add one, with no epics", () => {
