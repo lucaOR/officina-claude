@@ -49,7 +49,7 @@ const initiativeCases = (snap, tag) => [
   { name: `epics ${tag}`, render: renderEpics, route: { ...INIT, view: "epics" }, snapshot: snap },
   { name: `lanes ${tag}`, render: renderLanes, route: { ...INIT, view: "lanes" }, snapshot: snap },
   { name: `overview graph ${tag}`, render: renderOverview, route: { ...INIT, view: "graph" }, snapshot: snap },
-  { name: `delivery graph ${tag}`, render: renderDelivery, route: { ...INIT, view: "delivery" }, snapshot: snap },
+  { name: `delivery graph ${tag}`, render: withInitiative(renderDelivery), route: { ...INIT, view: "delivery" }, snapshot: snap },
 ];
 const epicCases = (snap, tag) => [
   { name: `epic criteria ${tag}`, render: withEpicTabs(renderCriteria), route: { ...EPIC, view: "epic" }, snapshot: snap },
@@ -64,9 +64,9 @@ const epicCases = (snap, tag) => [
 const confirmable = [{ name: "epic ticket T1 confirmable", render: withEpicTabs(renderTicket), route: { ...EPIC, view: "ticket", ticket: "T1" }, snapshot: confirmableTicketSnapshot() }];
 const withInitiative = (render) => (d) => render({ ...d, initiative: d.snapshot });
 const deliveryEpic = (snap, tag) => ({ name: `delivery epic graph ${tag}`, render: withInitiative(renderDelivery), route: { ...INIT, view: "delivery", epic: "E1" }, snapshot: snap });
-const graphs = [deliveryEpic(graphSnapshot(), "rich"), { name: "overview graph rich", render: renderOverview, route: { ...INIT, view: "graph" }, snapshot: graphSnapshot() }, { name: "delivery graph rich", render: renderDelivery, route: { ...INIT, view: "delivery" }, snapshot: graphSnapshot() }];
+const graphs = [deliveryEpic(richEpicSnapshot(), "rich"), { name: "overview graph rich", render: renderOverview, route: { ...INIT, view: "graph" }, snapshot: graphSnapshot() }, { name: "delivery graph rich", render: renderDelivery, route: { ...INIT, view: "delivery" }, snapshot: graphSnapshot() }];
 const REAL = [...graphs, deliveryEpic(initiative(true), "confirmed"), ...initiativeCases(initiative(true), "confirmed"), ...initiativeCases(initiative(false), "unconfirmed"), ...epicCases(richEpicSnapshot(), "rich"), ...confirmable];
-const HOSTILE_CASES = [...initiativeCases(xssSnapshot(), "xss"), ...epicCases(xssEpicSnapshot(), "xss")];
+const HOSTILE_CASES = [deliveryEpic(xssEpicSnapshot(), "xss"), ...initiativeCases(xssSnapshot(), "xss"), ...epicCases(xssEpicSnapshot(), "xss")];
 
 const split = [{ text: "Rows are read", epic: "E1", newEpic: null }, { text: "A new area", epic: null, newEpic: "Reports" }];
 const recheckLinks = [{ criterion: "P2", code: "E1.C2", ticket: "T1", label: "E1.T1", title: "Write the exporter" }];

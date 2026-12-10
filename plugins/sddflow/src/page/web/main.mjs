@@ -215,7 +215,7 @@ export function start(doc) {
     const next = parseRoute(doc.defaultView?.location.hash ?? "");
     const plan = navigationPlan(loadedSlug, next, loadedEpic);
     if (plan === "redirect") return openStored(next.slug);
-    if (next.slug !== s.route.slug) s.graph = emptyGraph();
+    if (next.slug !== s.route.slug || next.view !== s.route.view || next.epic !== s.route.epic) s.graph = emptyGraph();
     s.route = next;
     const stored = viewToStore(next, VIEWS.map((v) => v.view));
     if (stored !== null && next.slug !== null) writeLocal(viewKey(next.slug), stored);

@@ -6,7 +6,7 @@ import { hrefFor } from "../router.mjs";
 import { graphFrame, ringOfState } from "./graph-parts.mjs";
 import { RING, renderLegend } from "./graph-legend.mjs";
 
-const KIND_NAME = { initiative: "initiative", criterion: "Criterion", "epic-criterion": "epic Criterion", ticket: "ticket" };
+const KIND_NAME = { initiative: "initiative", epic: "epic", criterion: "Criterion", "epic-criterion": "epic Criterion", ticket: "ticket" };
 const edgeKey = (from, to) => `${from}>${to}`;
 
 /** The text of a line of markdown without its marks: links keep their text, emphasis, code and heading marks go. */
@@ -79,7 +79,7 @@ function overviewModel(d) {
 
 /**
  * Draws a radial graph from a model: `info` holds each node's label, kind, ring, parents, href and tooltip (the centre is keyed `INITIATIVE_ID`),
- * `layoutInput` is what `overviewLayout` takes, `ariaLabel` names the picture and `zoomKey` keys its zoom state.
+ * `layoutInput` is what `overviewLayout` takes, `sizes` and `trayLabel` are optional legend and tray texts, `ariaLabel` names the picture and `zoomKey` keys its zoom state.
  */
 export function drawGraph(d, model) {
   const slug = d.route.slug;
@@ -101,7 +101,7 @@ export function drawGraph(d, model) {
     const ux = (b.x - a.x) / len;
     const uy = (b.y - a.y) / len;
     const [x1, y1, x2, y2] = [a.x + ux * (a.r + 2), a.y + uy * (a.r + 2), b.x - ux * (b.r + 2), b.y - uy * (b.r + 2)];
-    return html`<g class="graph-hit" data-edge="${key}" ${focused ? raw("data-edge-focused") : ""} role="button" tabindex="0" aria-label="Line ${e.from === INITIATIVE_ID ? "initiative" : e.from} to ${e.to}" aria-pressed="${focused}">
+    return html`<g class="graph-hit" data-edge="${key}" ${focused ? raw("data-edge-focused") : ""} role="button" tabindex="0" aria-label="Line ${e.from === INITIATIVE_ID ? (model.info.get(INITIATIVE_ID)?.kind === "epic" ? model.info.get(INITIATIVE_ID).label : "initiative") : e.from} to ${e.to}" aria-pressed="${focused}">
       <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="12"></line>
       <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${focused ? "var(--focus)" : "var(--border-strong)"}" stroke-width="1" ${focused ? "" : raw('stroke-dasharray="4 5"')}></line></g>`;
   };
@@ -117,7 +117,7 @@ export function drawGraph(d, model) {
     const inside = dot ? html`<circle data-hit cx="${n.x}" cy="${n.y}" r="${Math.max(n.r, 10)}" fill="transparent"></circle>
       <text class="dot-label" data-dot-label x="${n.x + (n.x - 450) / away * (n.r + 10)}" y="${n.y + (n.y - 300) / away * (n.r + 10) + 4}" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600" pointer-events="none">${i.label}</text>`
       : n.kind === "initiative" ? html`<text data-initiative-title text-anchor="middle" fill="var(--text)" font-size="13" font-weight="600" pointer-events="none">${title.map((t) => html`<tspan x="${t.x}" y="${t.y}">${t.text}</tspan>`)}</text>`
-      : html`<text x="${n.x}" y="${n.y + 4}" text-anchor="middle" fill="var(--text)" font-size="${n.kind === "epic-criterion" ? 10 : 12}" font-weight="600">${i.label}</text>`;
+      : html`<text x="${n.x}" y="${n.y + 4}" text-anchor="middle" fill="var(--text)" font-size="${n.kind === "criterion" ? 12 : 10}" font-weight="600">${i.label}</text>`;
     return html`<g class="graph-node graph-hit" data-node="${n.id}" ${d.selected === n.id ? raw("data-selected") : ""} role="button" tabindex="0" aria-label="${i.label} ${KIND_NAME[i.kind]}" ${kids(n.id).length > 0 ? html`aria-expanded="${!d.hidden.has(n.id)}"` : ""} opacity="${dim ? 0.2 : 1}">
       <title>${i.tip.join("\n")}</title>
       <circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="var(--bg)" stroke="${i.ring.colour}" stroke-width="${sw}" ${i.ring.dash === true ? raw('stroke-dasharray="5 4"') : ""}></circle>
@@ -140,7 +140,7 @@ export function drawGraph(d, model) {
       ${shown.filter((e) => edgeKey(e.from, e.to) !== d.focus).map(drawEdge)}
       ${shown.filter((e) => edgeKey(e.from, e.to) === d.focus).map(drawEdge)}
       ${layout.nodes.filter((n) => visible(n.id)).map(drawNode)}
-      ${layout.tray === null ? "" : html`<text class="chrome" x="${layout.tray.x}" y="${layout.tray.y}" text-anchor="end">Epic Criteria refining no Criterion · ${layout.tray.count}</text>`}
+      ${layout.tray === null ? "" : html`<text class="chrome" x="${layout.tray.x}" y="${layout.tray.y}" text-anchor="end">${model.trayLabel ?? "Epic Criteria refining no Criterion"} · ${layout.tray.count}</text>`}
     </g>
     ${renderLegend(model.sizes)}
     <g data-ctl class="graph-hit">${BUTTONS.map((b) => html`<g data-zoom-act="${b.zoom}" role="button" tabindex="0" aria-label="${b.name}"><rect x="840" y="${b.y}" width="30" height="30" rx="6" fill="var(--raised)" stroke="var(--border-strong)"></rect><text x="855" y="${b.y + 21}" fill="var(--text)" font-size="16" text-anchor="middle">${b.text}</text></g>`)}</g>

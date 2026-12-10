@@ -5,11 +5,11 @@ export const RING = { ok: "var(--ok)", bad: "var(--danger)", none: "var(--faint)
 
 const ROWS = [
   { colour: RING.ok, text: "green: covered or done" },
-  { colour: RING.bad, text: "red: conflict" },
+  { colour: RING.bad, text: "red: conflict or blocked" },
   { colour: RING.none, text: "grey: missing or to do" },
   { colour: RING.hole, dash: "3 3", text: "amber dashed: hole" },
   { colour: RING.none, dash: "3 3", text: "grey dashed: none below yet" },
-  { colour: RING.prog, text: "blue arc: in progress" },
+  { colour: RING.prog, text: "blue arc: in progress (Criteria)" },
 ];
 
 /** The colour and size key, drawn in screen space at the bottom left, so it does not pan or zoom. */

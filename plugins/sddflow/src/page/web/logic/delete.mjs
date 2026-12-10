@@ -50,5 +50,6 @@ export function routeAfterDelete(action, args, route) {
 /** Where the page goes when the initiative or the epic of its route turns out to be gone, or null when the route does not name it. */
 export function routeWhenGone(route, what) {
   if (what === "initiative") return route.slug !== null ? { slug: null } : null;
-  return route.epic !== undefined ? { slug: route.slug, view: "epics" } : null;
+  if (route.epic === undefined) return null;
+  return { slug: route.slug, view: route.view === "delivery" ? "delivery" : "epics" };
 }

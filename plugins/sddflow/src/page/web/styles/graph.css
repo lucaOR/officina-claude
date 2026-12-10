@@ -13,6 +13,7 @@
 .graph-svg [data-node]:hover .dot-label, .graph-svg [data-node]:focus-visible .dot-label, .graph-svg [data-selected] .dot-label { display: inline; }
 .graph-area:has([data-area-label]:hover) path { fill-opacity: 0.06; stroke: var(--border-strong); }
 .graph-area [data-area-label]:hover text { fill: var(--text); text-decoration: underline; }
-.graph-svg[width] { width: auto; max-width: 100%; }
+.epic-picker { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+.epic-picker a[aria-current="page"] { font-weight: 600; text-decoration: underline; }
 .graph-empty { padding: var(--space-5) var(--space-4); text-align: center; color: var(--text-2); }
 .graph-empty p { margin: 0; }

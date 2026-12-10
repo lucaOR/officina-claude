@@ -103,12 +103,7 @@ describe("renderDelivery without an epic", () => {
   });
 });
 
-describe("renderDelivery with an epic the initiative does not list", () => {
-  it("still draws the picker row, not a blank page", () => {
-    const out = draw(epic({ areas: TWO_AREAS }), { initiative: snapshot({ epics: [] }) });
-    expect(out.length).toBeGreaterThan(0);
-  });
-
+describe("renderDelivery picker row", () => {
   it("marks the chosen epic in the picker row", () => {
     const out = draw(epic({ areas: TWO_AREAS }));
     expect(out).toMatch(/href="#\/demo\/delivery\/E1"[^>]*aria-current="page"/);

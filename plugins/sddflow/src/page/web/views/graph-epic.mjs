@@ -18,7 +18,7 @@ export function epicModel(d) {
   const epic = d.route.epic ?? "";
   const centre = `${epic} ${s.up?.epic.title ?? ""}`.trim();
   const info = new Map([[INITIATIVE_ID, {
-    label: centre, kind: "initiative", parents: [], href: hrefFor({ slug, view: "epic", epic }), ring: { colour: RING.none },
+    label: centre, kind: "epic", parents: [], href: hrefFor({ slug, view: "epic", epic }), ring: { colour: RING.none },
     tip: [centre, `${criteriaOf(s).length} Criteria`, `${s.tickets.length} tickets`],
   }]]);
   const areaOf = new Map();
@@ -34,10 +34,10 @@ export function epicModel(d) {
   });
   const tickets = s.tickets.map((t) => {
     const label = `${epic}.${t.id}`;
-    const serves = s.model.links.filter((l) => l.ticket === t.id && codes.has(l.criterion)).map((l) => codes.get(l.criterion));
+    const serves = [...new Set(s.model.links.filter((l) => l.ticket === t.id && codes.has(l.criterion)).map((l) => codes.get(l.criterion)))];
     const status = s.statuses[t.id] ?? "draft";
     info.set(label, { label, kind: "ticket", ring: ticketRing(status), parents: serves.length > 0 ? serves : [INITIATIVE_ID], href: hrefFor({ slug, view: "ticket", epic, ticket: t.id }), tip: [`${label} · ticket`, `Status: ${status}`, ...(serves.length > 0 ? [`Serves ${serves.join(", ")}`] : ["Serves no Criterion"])] });
     return { id: label, criteria: serves };
   });
-  return { info, layoutInput: { criteria, tickets }, ariaLabel: "Delivery graph", sizes: "large = epic · middle = Criterion · small = ticket · wedges are areas", zoomKey: `${slug}/delivery/${epic}` };
+  return { info, layoutInput: { criteria, tickets }, ariaLabel: "Delivery graph", trayLabel: "Tickets serving no Criterion", sizes: "large = epic · middle = Criterion · small = ticket · wedges are areas", zoomKey: `${slug}/delivery/${epic}` };
 }

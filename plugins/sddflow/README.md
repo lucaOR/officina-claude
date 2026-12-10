@@ -103,7 +103,7 @@ failed or expired job. The views of an initiative:
 - **Initiative**: the Brief, whether it is ready, and the first confirmation.
 - **Criteria**: the initiative Criteria with their state and the epics that refine them, a page per Criterion, and the checks.
 - **Epics**: each epic's state, and its page with the epic Criteria, tickets, requirements and lanes.
-- **Graphs**: the overview (initiative Criterion, epic Criterion, ticket, with `refines` edges), the Criterion lanes, a requirements
+- **Graphs**: the overview (initiative Criterion and epic Criterion, with `refines` edges), the Criterion lanes, a requirements
   graph per Criterion and the delivery graph, which draws one epic you pick as its areas and tickets, in the overview's style.
 
 Buttons on the page queue a job (check the Criteria, cluster areas, propose epic Criteria, link a ticket) for the Claude session that

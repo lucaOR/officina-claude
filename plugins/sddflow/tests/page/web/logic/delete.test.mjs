@@ -64,6 +64,9 @@ describe("routeAfterDelete / routeWhenGone", () => {
     expect(routeWhenGone({ slug: "demo", view: "tickets", epic: "E1" }, "epic")).toEqual({ slug: "demo", view: "epics" });
     expect(routeWhenGone({ slug: "demo", view: "criteria" }, "epic")).toBe(null);
   });
+  it("a gone epic on Delivery goes back to the epic picker", () => {
+    expect(routeWhenGone({ slug: "demo", view: "delivery", epic: "E9" }, "epic")).toEqual({ slug: "demo", view: "delivery" });
+  });
   it("a gone initiative sends any initiative route to the list and leaves the list", () => {
     expect(routeWhenGone({ slug: "demo", view: "criteria" }, "initiative")).toEqual({ slug: null });
     expect(routeWhenGone({ slug: null }, "initiative")).toBe(null);
