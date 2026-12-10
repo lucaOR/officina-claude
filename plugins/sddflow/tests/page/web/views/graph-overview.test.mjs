@@ -93,8 +93,9 @@ describe("renderOverview", () => {
     const c = draw({ selected: "C1" });
     expect(targetsOf(c)).toContain("#/demo/criteria/C1");
     expect(c).not.toContain("Requirements graph");
-    expect(draw()).toContain("Click a node to hide or show its leaves.");
+    expect(draw()).toContain("Click a node to hide or show its leaves, double-click to open its page.");
     expect(draw({ selected: "initiative" })).toContain('href="#/demo/initiative"');
+    expect(draw()).toContain('data-open="#/demo/criteria/C1"');
   });
 
   it("focuses one line, and draws the focused line last", () => {

@@ -118,7 +118,7 @@ export function drawGraph(d, model) {
       <text class="dot-label" data-dot-label x="${n.x + (n.x - 450) / away * (n.r + 10)}" y="${n.y + (n.y - 300) / away * (n.r + 10) + 4}" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="600" pointer-events="none">${i.label}</text>`
       : n.kind === "initiative" ? html`<text data-initiative-title text-anchor="middle" fill="var(--text)" font-size="13" font-weight="600" pointer-events="none">${title.map((t) => html`<tspan x="${t.x}" y="${t.y}">${t.text}</tspan>`)}</text>`
       : html`<text x="${n.x}" y="${n.y + 4}" text-anchor="middle" fill="var(--text)" font-size="${n.kind === "criterion" ? 12 : 10}" font-weight="600">${i.label}</text>`;
-    return html`<g class="graph-node graph-hit" data-node="${n.id}" ${d.selected === n.id ? raw("data-selected") : ""} role="button" tabindex="0" aria-label="${i.label} ${KIND_NAME[i.kind]}" ${kids(n.id).length > 0 ? html`aria-expanded="${!d.hidden.has(n.id)}"` : ""} opacity="${dim ? 0.2 : 1}">
+    return html`<g class="graph-node graph-hit" data-node="${n.id}" data-open="${i.href}" ${d.selected === n.id ? raw("data-selected") : ""} role="button" tabindex="0" aria-label="${i.label} ${KIND_NAME[i.kind]}" ${kids(n.id).length > 0 ? html`aria-expanded="${!d.hidden.has(n.id)}"` : ""} opacity="${dim ? 0.2 : 1}">
       <title>${i.tip.join("\n")}</title>
       <circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="var(--bg)" stroke="${i.ring.colour}" stroke-width="${sw}" ${i.ring.dash === true ? raw('stroke-dasharray="5 4"') : ""}></circle>
       ${d.selected === n.id ? html`<circle cx="${n.x}" cy="${n.y}" r="${n.r + 6}" fill="none" stroke="var(--focus)" stroke-width="1" stroke-dasharray="2 3"></circle>` : ""}
@@ -146,6 +146,6 @@ export function drawGraph(d, model) {
     <g data-ctl class="graph-hit">${BUTTONS.map((b) => html`<g data-zoom-act="${b.zoom}" role="button" tabindex="0" aria-label="${b.name}"><rect x="840" y="${b.y}" width="30" height="30" rx="6" fill="var(--raised)" stroke="var(--border-strong)"></rect><text x="855" y="${b.y + 21}" fill="var(--text)" font-size="16" text-anchor="middle">${b.text}</text></g>`)}</g>
   </svg>`;
 
-  const bar = html`<div class="graph-bar"><span>${sel ? sel.tip[0] : "Click a node to hide or show its leaves."}</span>${sel ? html`<a href="${sel.href}">Open page</a>` : ""}${sel?.kind === "epic-criterion" ? html`<a href="${epicRequirementsHref(slug, sel.label)}">Requirements graph</a>` : ""}</div>`;
+  const bar = html`<div class="graph-bar"><span>${sel ? sel.tip[0] : "Click a node to hide or show its leaves, double-click to open its page."}</span>${sel ? html`<a href="${sel.href}">Open page</a>` : ""}${sel?.kind === "epic-criterion" ? html`<a href="${epicRequirementsHref(slug, sel.label)}">Requirements graph</a>` : ""}</div>`;
   return graphFrame(d.search, html`${svg}${bar}`);
 }

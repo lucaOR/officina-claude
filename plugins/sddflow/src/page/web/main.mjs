@@ -270,6 +270,12 @@ export function start(doc) {
     if ((e.key === "Enter" || e.key === " ") && (e.target)?.matches("[data-node],[data-edge]") && graphClick(e.target)) e.preventDefault();
   });
 
+  /** A double-click on a graph node opens its page; the two clicks before it have only hidden and shown its leaves again. */
+  doc.addEventListener("dblclick", (e) => {
+    const el = (e.target)?.closest("[data-node][data-open]");
+    if (el && region("view")?.contains(el)) doc.defaultView?.location.assign(el.dataset.open);
+  });
+
   doc.addEventListener("click", (e) => {
     if (graphClick(e.target)) return;
     const el = (e.target)?.closest("[data-signoff],[data-queue],[data-retry],[data-cancel-confirm],[data-dismiss],[data-expand]");
