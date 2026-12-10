@@ -16,7 +16,7 @@ export const ROLE_TOOLS = {
 };
 
 /** Reads that any run may call; `list_items` and `readModel` are also in some role lists, and class "read" wins for them. */
-export const READ_TOOLS = ["list_initiatives", "get_snapshot", "get_item", "get_context", "list_items", "readModel"];
+export const READ_TOOLS = ["list_initiatives", "get_snapshot", "get_brief", "get_item", "get_context", "list_items", "readModel"];
 /** The two tools that open and close a run. */
 export const CONTROL_TOOLS = ["start_run", "end_run"];
 /** The text-writing actions (the keys of TEXT_ACTIONS), the three the writer alone offers, and createInitiative. */

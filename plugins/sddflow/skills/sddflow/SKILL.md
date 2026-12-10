@@ -17,7 +17,7 @@ The main session is the router. The initiative lives in files that the writer se
 
 ## Answering
 
-Answer from the initiative: use `get_snapshot`, `get_item` and `list_items`, plus the project's own knowledge. Dispatch only when the owner asks for a persona's view or for a scenario step.
+Answer from the initiative: use `get_snapshot`, `get_brief`, `get_item` and `list_items`, plus the project's own knowledge. Dispatch only when the owner asks for a persona's view or for a scenario step.
 
 ## Dispatch protocol
 
@@ -37,7 +37,7 @@ Grouping areas, splitting a Criterion and linking a ticket always use `action` (
 
 ## Text the owner dictates
 
-When the owner dictates text (a Criterion, a Brief note, a ticket), write it through the text tools such as `addCriterion`, `editBrief` and `addBriefNote`, with `initiative` and `epic` set.
+When the owner dictates text (a Criterion, a Brief note, a ticket), write it through the text tools such as `addCriterion`, `editBrief` and `addBriefNote`. `editBrief` replaces the whole description, so call `get_brief` first and change only what the owner asked, with `initiative` and `epic` set.
 
 ## Follow-ups
 

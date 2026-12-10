@@ -2,7 +2,7 @@
 import { ActionError } from "../actions/error.mjs";
 import { schemaOf } from "../actions/check.mjs";
 import { codeTable, listItemsTool, readModelTool } from "../roles/tools.mjs";
-import { describeSnapshot, roleContext } from "../roles/context.mjs";
+import { describeBrief, describeSnapshot, roleContext } from "../roles/context.mjs";
 import { readTitle, listInitiatives } from "../store/initiative.mjs";
 import { updateRun } from "../state/records.mjs";
 import { loadSnapshot } from "../store/snapshot.mjs";
@@ -46,6 +46,15 @@ export function readTools(ctx) {
         const a = asRecord(args);
         onlyKeys(a, ["initiative", "epic"]);
         return describeSnapshot(await loadSnapshot((await resolveTarget(ctx, a)).dir));
+      },
+    },
+    {
+      name: "get_brief", class: "read", description: "The initiative's Brief as the owner wrote it: the whole description, the references and the notes. Read it before editBrief, which replaces the whole description.",
+      inputSchema: object({ initiative }, ["initiative"]),
+      async call(args) {
+        const a = asRecord(args);
+        onlyKeys(a, ["initiative"]);
+        return describeBrief((await loadSnapshot((await resolveTarget(ctx, a)).dir)).brief, { numbered: true }) || "The Brief is empty.";
       },
     },
     {

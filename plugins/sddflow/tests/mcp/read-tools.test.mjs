@@ -22,6 +22,13 @@ describe("read tools", () => {
     const text = (await call("get_snapshot", { initiative: "x", epic: "E1" }));
     expect(text.startsWith(describeSnapshot(await loadSnapshot(p.epic)))).toBe(true);
   });
+  it("get_brief gives the Brief the main session needs before editBrief, and refuses a stray key", async () => {
+    await call("editBrief", { initiative: "x", description: "Ship the onboarding orchestrator whole.", references: [] });
+    const text = await call("get_brief", { initiative: "x" });
+    expect(text).toContain("Ship the onboarding orchestrator whole.");
+    expect(text).toContain("<brief-data>");
+    await expect(call("get_brief", { initiative: "x", epic: "E1" })).rejects.toThrow("unrecognized key");
+  });
   it("get_item finds a Criterion by the code the screens show, and names an unknown code", async () => {
     expect(await call("get_item", { initiative: "x", epic: "E1", code: "E1.C1" })).toMatchObject({ id: "E1.C1", text: "A login form exists" });
     expect(await call("get_item", { initiative: "x", code: "C1" })).toMatchObject({ id: "C1", text: "Users can log in" });
