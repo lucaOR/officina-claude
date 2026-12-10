@@ -3,7 +3,10 @@ import { html } from "./html.mjs";
 /** How many of the newest jobs the sidebar lists. */
 export const SHOWN_JOBS = 8;
 
-const target = (j) => [j.initiative, j.epic, j.focus].filter((p) => p !== undefined && p !== "").join(" · ");
+/** What the owner pastes into a Claude session so it starts the watcher and serves the queued jobs. */
+export const WATCH_PROMPT = "Run the queued sddflow jobs from the page.";
+
+const target =(j) => [j.initiative, j.epic, j.focus].filter((p) => p !== undefined && p !== "").join(" · ");
 
 /** The same request: the action, initiative, epic, focus and input a retry copies. */
 const sameRequest = (a, b) =>
@@ -34,7 +37,7 @@ export function renderQueue(jobs, watching) {
   const shown = jobs.slice(first).map((j, i) => row(j, jobs.slice(first + i + 1))).reverse();
   return html`<section class="queue-panel" aria-label="Queue">
     <h2 class="side-heading">Queue</h2>
-    ${waiting ? html`<p class="queue-waiting">waiting for a Claude session</p>` : ""}
+    ${waiting ? html`<p class="queue-waiting terminal-hint">Waiting for a Claude session. Tell Claude in your terminal: <code class="prompt">${WATCH_PROMPT}</code></p>` : ""}
     ${shown.length === 0 ? html`<p class="queue-empty">Nothing queued.</p>` : html`<ul class="job-list">${shown}</ul>`}
   </section>`;
 }

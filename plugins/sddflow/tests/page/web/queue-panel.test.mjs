@@ -1,5 +1,5 @@
 import { describe, expect, it } from "../../helpers/expect.mjs";
-import { renderQueue } from "../../../src/page/web/queue-panel.mjs";
+import { renderQueue, WATCH_PROMPT } from "../../../src/page/web/queue-panel.mjs";
 import { HOSTILE, jobOf, jobsEveryStatus, xssJobs } from "./fixtures.mjs";
 
 const all = jobsEveryStatus();
@@ -7,10 +7,15 @@ const only = (status) => all.filter((j) => j.status === status);
 
 describe("renderQueue", () => {
   it("says it waits for a Claude session only when nothing watches and a job is queued", () => {
-    expect(renderQueue(only("queued"), false).html).toContain("waiting for a Claude session");
-    expect(renderQueue(only("queued"), true).html).not.toContain("waiting for a Claude session");
-    expect(renderQueue(only("running"), false).html).not.toContain("waiting for a Claude session");
-    expect(renderQueue([], false).html).not.toContain("waiting for a Claude session");
+    expect(renderQueue(only("queued"), false).html).toContain("Waiting for a Claude session");
+    expect(renderQueue(only("queued"), true).html).not.toContain("Waiting for a Claude session");
+    expect(renderQueue(only("running"), false).html).not.toContain("Waiting for a Claude session");
+    expect(renderQueue([], false).html).not.toContain("Waiting for a Claude session");
+  });
+
+  it("gives a paste-ready prompt while waiting", () => {
+    expect(renderQueue(only("queued"), false).html).toContain(WATCH_PROMPT);
+    expect(renderQueue(only("queued"), true).html).not.toContain(WATCH_PROMPT);
   });
 
   it("offers Retry only on a failed or expired job", () => {

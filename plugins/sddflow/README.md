@@ -96,7 +96,7 @@ never by its code.
 ## The page
 
 The page is a single-page view of one project's initiatives, served by `src/page/server.mjs`. A sidebar lists the initiatives and a
-queue panel shows the jobs waiting for a Claude session ("Waiting for a Claude session" when no session is watching), with Retry on a
+queue panel shows the jobs waiting for a Claude session ("Waiting for a Claude session" plus a prompt to paste into the terminal when no session is watching), with Retry on a
 failed or expired job. The views of an initiative:
 
 - **Dashboard**: what needs your attention, and the next step, summed over the epics.
