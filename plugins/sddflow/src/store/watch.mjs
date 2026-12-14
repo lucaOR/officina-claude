@@ -37,7 +37,7 @@ export function watchInitiative(initDir, onChange) {
     const paths = [...pending];
     pending.clear();
     let external = false;
-    for (const p of paths) if (await isExternal(p)) external = true;
+    for (const p of paths) if (await isExternal(p)) { external = true; console.error("WATCHDBG external", p); }
     if (!closed) onChange(external);
   };
 
