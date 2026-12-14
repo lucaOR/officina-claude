@@ -1,6 +1,6 @@
 import { watch, } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { wasWrittenByApp } from "./fsx.mjs";
 
 const DEBOUNCE_MS = 120;
@@ -12,6 +12,8 @@ async function isExternal(path) {
     if ((await stat(path)).isDirectory()) return false;
     return !wasWrittenByApp(path, await readFile(path));
   } catch {
+    // macOS reports the watched folder under its own name (<dir>/<dir>), a path that never exists.
+    if (basename(path) === basename(dirname(path))) return false;
     return true; // deleted or unreadable: the app never deletes, so someone else did
   }
 }
@@ -37,7 +39,7 @@ export function watchInitiative(initDir, onChange) {
     const paths = [...pending];
     pending.clear();
     let external = false;
-    for (const p of paths) if (await isExternal(p)) { external = true; console.error("WATCHDBG external", p); }
+    for (const p of paths) if (await isExternal(p)) external = true;
     if (!closed) onChange(external);
   };
 
