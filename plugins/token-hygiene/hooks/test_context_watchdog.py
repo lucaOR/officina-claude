@@ -115,6 +115,29 @@ class WatchdogTest(unittest.TestCase):
         self.assertIsNone(self.tool_call(tool="Skill"))
         self.assertEqual(decision(self.tool_call()), "deny")
 
+    def handoff_call(self, tool, tool_input, session="s1"):
+        p = self.payload("PreToolUse", tool=tool, session=session)
+        p["tool_input"] = tool_input
+        return self.hook(p)
+
+    def test_the_handoffs_own_calls_pass_at_the_crossing_and_spend_the_latch(self):
+        self.at(DEFAULT_THRESHOLD)
+        cmd = 'sh "$P/hooks/run-py.cmd" skills/handoff/scripts/collect.py'
+        self.assertIsNone(self.handoff_call("Bash", {"command": cmd}))
+        self.assertIsNone(self.stop())
+        self.assertIsNone(self.tool_call())
+
+    def test_the_handoff_note_write_passes_but_another_write_is_denied(self):
+        self.at(DEFAULT_THRESHOLD)
+        note = str(self.home / ".claude" / "handoff" / "s1.md")
+        self.assertIsNone(self.handoff_call("Write", {"file_path": note, "content": "x"}))
+        self.at(1_000)
+        self.tool_call()
+        self.at(DEFAULT_THRESHOLD)
+        other = str(self.home / "elsewhere.md")
+        out = self.handoff_call("Write", {"file_path": other, "content": "x"})
+        self.assertEqual(decision(out), "deny")
+
     def test_a_replayed_stop_never_blocks(self):
         self.at(DEFAULT_THRESHOLD)
         self.assertIsNone(self.hook(self.payload("Stop", stop_hook_active=True)))
