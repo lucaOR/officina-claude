@@ -38,6 +38,13 @@ and the latch lives in a shared, unlocked file that a concurrent session can clo
 rearm this session and let the deny fire again. The exemption keeps the escape route open even
 then.
 
+Why the handoff's own tool calls are exempt too. A crossing can land in the middle of a
+handoff (the context passes the threshold while the collector runs), and then the deny hits the
+handoff's own Bash or note Write, with the text "do not retry" telling the model to give up. So a
+Bash call that runs the handoff skill's scripts, and a Write or Edit under ~/.claude/handoff/,
+pass. They also spend the latch, because the handoff is the interruption's answer and the Stop
+block that would follow it asks for the same handoff again.
+
 Loop guards. Stop honours the harness's own `stop_hook_active` re-entry flag first. And the
 interruption (deny or block) is emitted ONLY when the disarm actually persisted; a failed write
 degrades to a message, because an interruption that cannot be durably cleared would fire on every
@@ -58,6 +65,8 @@ DEFAULT_THRESHOLD = 150_000
 STATE = Path.home() / ".claude" / "state" / "context-watchdog.json"
 WILD = "wild"
 EXEMPT_TOOLS = ("Skill",)
+HANDOFF_SCRIPTS = "skills/handoff/scripts/"
+HANDOFF_DIR = Path.home() / ".claude" / "handoff"
 # Tail sizes tried in order when hunting for the last assistant response. A response's records sit
 # at the very end of the transcript, so the first is almost always enough; the larger retry covers
 # a turn that emitted an unusually large tool_result after it.
@@ -130,6 +139,24 @@ def resident_context(path: str | None) -> int | None:
         if start == 0:                             # whole file already scanned; a bigger tail won't help
             break
     return None
+
+
+def is_handoff_call(data: dict) -> bool:
+    """True for the tool calls a handoff makes: its scripts through Bash, its note through Write."""
+    tool = data.get("tool_name")
+    args = data.get("tool_input") or {}
+    if tool == "Bash":
+        return HANDOFF_SCRIPTS in str(args.get("command", ""))
+    if tool in ("Write", "Edit", "MultiEdit"):
+        target = args.get("file_path")
+        if not isinstance(target, str) or not target:
+            return False
+        try:
+            Path(os.path.realpath(target)).relative_to(os.path.realpath(HANDOFF_DIR))
+        except ValueError:
+            return False
+        return True
+    return False
 
 
 def load_state() -> dict:
@@ -211,6 +238,8 @@ def main() -> None:
         armed = bool(state.get(session, {}).get("armed", True))
         fire, next_armed = decide(ctx, limit, armed)
         persisted = True
+        if fire and event == "PreToolUse" and is_handoff_call(data):
+            fire = False                           # the handoff answers the interruption; let it run
         if next_armed != armed or session not in state:
             state[session] = {"armed": next_armed}
             persisted = save_state(state)
