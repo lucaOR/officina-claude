@@ -77,7 +77,7 @@ candidate. One-off -> DROP (surfaced, per the iron law).
 `trigger`/`rule`/`rationale` per the scope heuristic below). When the failure is
 *mechanically detectable*, ALSO draft an executable `check:` (`grep`/`awk` with numeric
 stdout + `flag_when`, in the style of the checks the project's registries already carry; its
-`.claude/knowledge/_index.md` may name one to copy) so the guardrail AUTO-ENFORCES
+`.claude/knowledge/_index.md` may name one to copy). That way the guardrail AUTO-ENFORCES
 via the edit-time hook and pre-commit — a failure that becomes a rule+check cannot recur.
 When it is not text-checkable, say so explicitly (e.g. "needs ast-grep") and leave it
 judgment-only; never invent a fragile check.

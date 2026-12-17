@@ -28,7 +28,8 @@ start a second run while one is in progress.
 
 Queue rows whose `meta.source` is `auto` (written by the SessionEnd capture hook, with a `quote`,
 a `theme` and a `kind` in `meta`) are candidates, not rules. The score is always computed by code:
-run `scripts/capture/confidence.py --root {root}` with the exact call given in step 3 of the kb skill's `run`, which prints one
+run `scripts/capture/confidence.py --root {root}` with the exact call given in step 3 of the kb
+skill's `run`. It prints one
 JSON line per unconsumed auto row with its `score` and `listed` flag (recurrence is counted over
 the whole queue, ledger hits are fixed at `0`). Use those numbers as printed.
 

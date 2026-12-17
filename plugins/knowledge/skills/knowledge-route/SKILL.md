@@ -67,7 +67,7 @@ topics, and any extra scope whose digest is rebuilt from a nested directory).
      answer is no: the digest is injected at every session start and replayed on every
      API response, so a resident line is the most expensive place a rule can live.
      Set it when the rule is (`blocking` or `binding`) AND has no `check` — a checked
-     rule is enforced by `check-on-edit.py` whether or not the model remembered it — or
+     rule is enforced by `check-on-edit.py` whether or not the model remembered it. Also set it
      when the rule is `digest_only` and prescribes an action, since `lib.file_matches()`
      returns False for `digest_only` rules and the on-edit injector can never deliver it.
      Leave it off for architecture *explainers*: they describe how a subsystem is wired
@@ -113,7 +113,7 @@ topics, and any extra scope whose digest is rebuilt from a nested directory).
      only if the entry you just wrote is marked `resident: true`, because that puts a
      full line into every session's always-on prefix. Decide whether it belongs there
      (residency is for a rule that prescribes an action which helps BEFORE an edit, so
-     a post-edit reminder is the wrong delivery); if it does, bump `digest_guard.resident`
+     a post-edit reminder is the wrong delivery). If it does, bump `digest_guard.resident`
      in `.claude/knowledge/config.yaml` in the same commit (the file is inside the commit
      pathspec, so list it among the paths you wrote) and justify it in the commit message.
    - `test_real_root_digest_stays_under_the_backstop` is a loose ceiling
