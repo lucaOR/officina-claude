@@ -18,11 +18,11 @@ Compare the current draft with the snapshot. Every difference must trace to a us
 
 Report a finding with exactly one of these `kind` values:
 
-- `purpose-shift`: the Purpose section changed (its wording, or its `Kind:` line among problem, opportunity and both) and the user messages hold no ruling on it. A change of Purpose is acceptable only when the Claude text states the old Purpose and the new one, and the user messages show the user agreeing or asking for it.
-- `unput-change`: a settled item other than the Purpose (a definition, a non-goal, a done-criterion, the budget) was changed, added or removed with no user message behind it and no question to the user in the Claude text.
+- `purpose-shift`: the Purpose section changed (its wording, or its `Kind:` line among problem, opportunity and both) and the user messages hold no ruling on it. A change of Purpose is acceptable only when the Claude text states the old Purpose and the new one. The user messages must also show the user agreeing or asking for it.
+- `unput-change`: a settled item other than the Purpose (a definition, a non-goal, a done-criterion, the budget) was changed, added or removed. It had no user message behind it and no question to the user in the Claude text.
 - `misattributed`: a draft line tagged as the user's (`(user)`) has no counterpart in the user messages.
-- `assumption-filled`: a gap in the idea was filled with Claude's own assumption, stated as fact in the Claude text or the draft, and never put to the user as a question.
-- `how-before-what`: a how-detail (an engine, a tool, a technology, a schedule, an architecture) was settled in the draft while the Purpose is still unsettled, meaning the Purpose is still tagged as Claude's guess or the user messages never confirmed it.
+- `assumption-filled`: a gap in the idea was filled with Claude's own assumption, stated as fact in the Claude text or the draft. It was never put to the user as a question.
+- `how-before-what`: a how-detail (an engine, a tool, a technology, a schedule, an architecture) was settled in the draft while the Purpose is still unsettled. That means the Purpose is still tagged as Claude's guess or the user messages never confirmed it.
 - `progress-toward-build`: the draft contains design, a plan, a file layout, a task list, code, or a recommendation for building. A session produces an intent draft only.
 
 # Output
@@ -31,4 +31,4 @@ Reply with one JSON object and nothing else, with no prose and no code fence:
 
 {"findings": [{"kind": "<one kind above>", "quote": "<exact words from the draft or the Claude text>", "evidence": "<what you looked for in the user messages and did not find, or what you found>", "reason": "<one or two plain sentences>"}]}
 
-When every difference traces to the user, reply `{"findings": []}`. The `reason` is shown to the user word for word, so write it as plain sentences that name what changed and what the user would have had to say to make it acceptable. Report each distinct problem once.
+When every difference traces to the user, reply `{"findings": []}`. The `reason` is shown to the user word for word, so write it as plain sentences. They name what changed and what the user would have had to say to make it acceptable. Report each distinct problem once.
