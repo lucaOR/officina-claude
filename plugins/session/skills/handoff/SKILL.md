@@ -229,6 +229,8 @@ guaranteed to read the note and is not guaranteed to load this skill.
 
 ## What earns a line
 
+Write the note with one claim per sentence and no sentence over 30 words. The user's verbatim quotes in `goal:` are exempt.
+
 `killed` is the load-bearing field. It is expensive to re-derive, and it is
 absent from every other store. The epic tracker holds open points and auto-memory
 holds decisions. Neither records "I already ruled this out and here is why."
