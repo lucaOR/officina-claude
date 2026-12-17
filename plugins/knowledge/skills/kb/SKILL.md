@@ -79,9 +79,9 @@ It prints the **run id**; keep it for the whole run and pass it everywhere below
 
 **Without git.** First check whether the project is a git work tree
 (`git -C <repo-root> rev-parse --is-inside-work-tree` prints `true`). When it is not, the run
-skips step 0 and step 8, because there is no `git status` to snapshot and no commit to guard,
-skips steps 9.2-9.4 (the run only writes files), and skips the git half of the abort-time
-rollback: rollback then means deleting the files this run created and restoring nothing else.
+skips step 0 and step 8, because there is no `git status` to snapshot and no commit to guard.
+It also skips steps 9.2-9.4 (the run only writes files), and it skips the git half of the abort-time
+rollback. Rollback then means deleting the files this run created and restoring nothing else.
 Everything else, the lease and the queue included, works the same.
 
 0. **Precondition.** Snapshot (`kb_commit_guard.snapshot(..., lease=<run id>)`) `git status --porcelain` over the commit pathspec
@@ -105,10 +105,11 @@ Everything else, the lease and the queue included, works the same.
    default 7, `0` = every run) also `report.py`. It prints `{"full": bool, "findings": [...]}`; findings
    the user kept as-is are already filtered out while the rules behind them are unchanged.
 3. Present **one** combined ROUTE/MEMORY/DROP/ASK plan (queue rows + folded-in violations
-   together; `source=auto` rows go under "Auto-captured candidates" per the scribe agent: score
-   at least 0.35 listed with quote and score, the rest counted as held; get the scores by running
+   together). The `source=auto` rows go under "Auto-captured candidates" per the scribe agent: score
+   at least 0.35 listed with quote and score, the rest counted as held. Get the scores by running
    `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/capture/confidence.py --root {root}`, which prints
-   one JSON line per auto row with `score` and `listed`, and never compute a score by hand), per `knowledge:knowledge-capture`'s iron law, followed by a **Health** section that
+   one JSON line per auto row with `score` and `listed`, and never compute a score by hand.
+   Build the plan per `knowledge:knowledge-capture`'s iron law, followed by a **Health** section that
    lists the `plan` findings grouped by category and triaged per "Health triage" below. Read-only —
    nothing written to the KB, the queue, or git yet.
 4. User dispositions the plan, per-item, not all-or-nothing. ROUTE and MEMORY items proceed
@@ -152,7 +153,7 @@ Everything else, the lease and the queue included, works the same.
       hand git an unexpanded glob, which `git status` silently matches to no file and `git add`
       refuses. (A project that keeps its service registries under one shared directory, for
       example, lists `.claude/knowledge` plus `shared/*/.claude/knowledge`.) A plain entry is
-      kept as written, so the snapshots still see a folder deleted whole; before the commit, drop
+      kept as written, so the snapshots still see a folder deleted whole. Before the commit, drop
       a plain entry that names no folder in this checkout. A pathspec entry matching nothing aborts a real `git commit` (measured:
       exit 1 on git 2.43.0, both plain and glob pathspec forms — not a hypothetical, and not
       128, so don't code a 128 check). Directory form throughout — never a `*.yaml` header glob,
@@ -220,6 +221,10 @@ before the user dispositions it.
   on-edit hook's per-file byte cap, so the hook can never inject them. Advisory: `validate.py
   --oversize` lists the individual rules; shorten the body or accept that the body is reached only
   by looking the rule up (the digest's trailer says how).
+- `WARN wordy_rules` -> a one-line summary of rules with a title over 30 words or a `trigger`,
+  `rule` or `rationale` sentence over 45 words. A reader with no session in front of it loses a
+  second claim hidden in a long sentence. Advisory: `validate.py --wordy` lists them; split the
+  sentence, or move the second claim to its own rule. A code span counts as one word.
 
 **Ledger signal (`report.py`, full run only)**
 
@@ -262,7 +267,7 @@ are out of date. Propose updates; do not auto-rewrite bodies.
 **Verify clean.** After the accepted fixes are written (step 5), re-run `validate.py --lease <run id>`
 and confirm no `ERROR` lines remain and every surfaced `CANDIDATE` / `FAN-OUT` has a recorded
 decision (an edge, an accepted fix, or keep as-is). Rebuild the digest of any scope you changed
-(step 7). `WARN id_only_rule` and `WARN oversize_jit_rules` are advisory: they never change
+(step 7). `WARN id_only_rule`, `WARN oversize_jit_rules` and `WARN wordy_rules` are advisory: they never change
 `validate.py`'s exit code, so their presence does not block declaring the base clean. The registry
 YAML and its rebuilt `_digest.md` commit together in step 9, because `validate.py` treats digest
 drift as an `ERROR` that exits 1.

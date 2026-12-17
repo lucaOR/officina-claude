@@ -30,8 +30,9 @@ Per rule:
 - `sweep_only` — `true` excludes the rule from `check.py`'s default per-file matching (the
    `check-on-edit.py` PostToolUse hook, the `knowledge-check` skill); only a caller that passes
    `--include-sweep-only` (a review sweep, if the project has one) still matches it. Use for a judgment-only rule (no `check`) whose `applies_to.globs` are broad
-   enough to remind on nearly every commit — `report.py`'s `noisy` list is the signal;
-   the scribe's health sweep (`/knowledge:kb run`, see its "Health triage") tries an executable `check:` first, and reaches for `sweep_only` only
+   enough to remind on nearly every commit — `report.py`'s `noisy` list is the signal.
+   The scribe's health sweep (`/knowledge:kb run`, see its "Health triage") tries an executable `check:` first.
+   It reaches for `sweep_only` only
    when the rule requires genuine semantic judgment (e.g. classifying whether a comment names
    an inbound vs. outbound caller) that a shell check cannot approximate without misfiring in
    the other direction. Default `false`. Orthogonal to `digest_only`/`resident`: a
@@ -44,7 +45,7 @@ Per rule:
    this is the field that decides whether a rule reaches you while you are writing the code.
    Set it when the body cannot help at authoring time and only applies to finished text — a
    comment-phrasing or naming nit. Leave it OFF for anything that guides how code is
-   structured or where a file goes, even when the rule is also `sweep_only`: silencing a
+   structured or where a file goes, even when the rule is also `sweep_only`. Silencing a
    noisy reminder is not a reason to withhold authoring guidance, and conflating the two is
    how tagging a rule quietly turned into losing it. Default `false`.
    `digest_only` rules already never inject, so `no_jit` on one is redundant.

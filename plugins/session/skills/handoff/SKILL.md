@@ -18,8 +18,8 @@ record.
 
 The note itself never crosses the clipboard: it is written to a file, and the
 user pastes a one-line pointer to that file. A note pasted on 2026-08-11 lost
-205 of its 3517 bytes across four places, while the `Write` that preceded it was
-byte-identical to the emitted block — the damage was in the terminal selection
+205 of its 3517 bytes across four places. The `Write` that preceded it was
+byte-identical to the emitted block. The damage was in the terminal selection
 over a soft-wrapped multi-line block, not in anything this skill produced.
 Corrupted prose reads as valid content and is lost silently; a corrupted path
 fails loudly on the first `Read`. That asymmetry is the whole design.
@@ -41,10 +41,10 @@ the user correct it. `/session:handoff boundary` and `/session:handoff mid` forc
    sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" skills/handoff/scripts/collect.py
    ```
 
-2. Use the **value** after the collector's `session_id:` label — the bare id,
-   not the label text — as `parent=` in the sentinel, because from the next
-   session's point of view this session is the parent. Two degraded cases, and
-   they are not the same:
+2. Use the **value** after the collector's `session_id:` label as `parent=` in
+   the sentinel. Use the bare id, not the label text. From the next session's
+   point of view, this session is the parent. Two degraded cases exist, and they
+   are not the same:
 
    - `session_id: (none found)` — no id could be resolved. Still emit the note
      with that value as `parent=`, and say in the line above the pointer that
@@ -59,12 +59,12 @@ the user correct it. `/session:handoff boundary` and `/session:handoff mid` forc
    fields below requires.
 
 4. Write the note to the absolute path the collector printed as `note_path:`.
-   That file IS the handoff — the next session reads it, so it is the record and
-   not a backup. Do not construct the path yourself: the collector names it by
-   session id so two sessions cannot clobber one another, and puts it under
-   `$HOME` because a worktree teardown deletes a note kept in the worktree and
+   That file IS the handoff. The next session reads it, so it is the record and
+   not a backup. Do not construct the path yourself. The collector names it by
+   session id so two sessions cannot clobber one another. It puts the file under
+   `$HOME` because a worktree teardown deletes a note kept in the worktree, and
    `.claude/` is versioned. The two Format sections below are that file's
-   content; the pointer is not part of it.
+   content. The pointer is not part of it.
 
 5. Arm the auto-clear first. Run
    `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" skills/handoff/scripts/arm_autoclear.py <session-id> "<pointer>"`
@@ -73,23 +73,24 @@ the user correct it. `/session:handoff boundary` and `/session:handoff mid` forc
    session mod reads to run `/clear` and submit the pointer itself. If it exits
    non-zero, skip it silently: the manual pointer below still works.
 
-   Then put **everything you have to say above the pointer**: the one mode line,
-   any session-id caveat from step 2, one line saying the session clears itself
-   when this turn ends and that, if it does not, the pointer is the manual
-   fallback (copy it, run `/clear`, paste). If arming failed, that line says
-   only the manual part. Then emit the pointer as the last line of
-   the message, alone, with nothing after it — no fence, no backticks, no
-   trailing punctuation, so that a single-line selection copies exactly it:
+   Then put **everything you have to say above the pointer**. That is the one
+   mode line and any session-id caveat from step 2. It is also one line saying
+   the session clears itself when this turn ends. That line adds that, if it does
+   not, the pointer is the manual fallback (copy it, run `/clear`, paste). If
+   arming failed, that line says only the manual part. Then emit the pointer as
+   the last line of the message, alone, with nothing after it. Use no fence, no
+   backticks and no trailing punctuation, so that a single-line selection copies
+   exactly it:
 
    ```
    read <note_path> — HANDOFF v1 mode=<boundary|mid> parent=<session-id>
    ```
 
    The path leads and the sentinel trails, in that order. A long line still
-   soft-wraps, so put the part whose loss costs content — the path — inside the
-   first 80 columns, and let the part whose loss costs one metrics row take the
-   tail. The token-hygiene plugin's `hooks/record-session-metrics.js` matches that sentinel
-   anywhere on the line, so it must be reproduced verbatim.
+   soft-wraps. Put the part whose loss costs content, the path, inside the first
+   80 columns. Let the part whose loss costs one metrics row take the tail. The
+   token-hygiene plugin's `hooks/record-session-metrics.js` matches that sentinel
+   anywhere on the line, so reproduce it verbatim.
 
 ## Format — boundary mode (~600 tokens)
 
@@ -130,11 +131,11 @@ instead and say in the note that no intent file exists.
 
 This rule exists because the failure it prevents was measured. Across the
 ~50-session chain of 2026-09-10/11, the `goal:` line of the notes degraded from
-the end purpose at chain position 3 into the current worklist by position 16 and
-never recovered, and the word "dashboard" — the deliverable actually asked for —
-dropped out of the goal line after position 6, with the dashboard itself not
+the end purpose at chain position 3 into the current worklist by position 16. It
+never recovered. The word "dashboard", the deliverable actually asked for,
+dropped out of the goal line after position 6. The dashboard itself was not
 built until day 2. A `goal:` holding the worklist gives the successor nothing to
-check its work against, which is how a chain carries itself somewhere nobody
+check its work against. That is how a chain carries itself somewhere nobody
 asked for.
 
 `depth=` is the chain depth. A session that read a predecessor's note writes that
@@ -144,17 +145,21 @@ predecessor note is deleted on consumption.
 
 **Depth resets to 1 when `intent=` differs from the note this session read, and
 only when both sides are real committed hashes.** A committed amendment to the
-intent file is the user re-anchoring the work, so the chain starts again from
-there and the halting check should not fire on drift away from a goal that no
-longer stands. The hash makes that reset automatic: nothing has to be remembered
-or bumped by hand, and any committed edit — the only editor of the file being the
-user — trips it. A cosmetic committed edit also resets the counter, which is the
-safe direction to be wrong in.
+intent file is the user re-anchoring the work. The chain starts again from there,
+because the halting check should not fire on drift away from a goal that no
+longer stands. The hash makes that reset automatic. Nothing has to be remembered
+or bumped by hand. Any committed edit trips it, and the only editor of the file
+is the user. A cosmetic committed edit also resets the counter, which is the safe
+direction to be wrong in.
 
 Three cases do NOT reset, and the depth counter keeps climbing through all of
-them: `dirty` on either side, because an uncommitted edit is a draft rather than
-an amendment; `-` on either side; and `-` to `-`, the work item that never had an
-intent file at all, which therefore can never re-anchor.
+them:
+
+- `dirty` on either side, because an uncommitted edit is a draft rather than an
+  amendment.
+- `-` on either side.
+- `-` to `-`. That work item never had an intent file at all, so it can never
+  re-anchor.
 
 `budget=` is `<spent>/<total>`, in whatever unit the intent file states its
 budget in — turns or sessions. The successor adds its own spend to the
@@ -162,13 +167,13 @@ carried-forward figure. With no stated budget, write `budget=-/-` rather than
 inventing one.
 
 A **turn** is one assistant response, never a user-and-assistant exchange. An
-exchange can hold several responses (every tool call and its follow-up is one),
-so the two units differ by a factor that varies from session to session; a chain
-that mixed them made `32/56` and `35/56` incomparable and let the halting check
-fire early or late. Derive your own spend from your transcript as the number of
-distinct `message.id` values among its `assistant` lines, not the number of those
-lines: the transcript writes one line per content block, so a single response
-with text and two tool calls is three lines but one turn. Subagent transcripts
+exchange can hold several responses (every tool call and its follow-up is one).
+The two units therefore differ by a factor that varies from session to session.
+A chain that mixed them made `32/56` and `35/56` incomparable, and it let the
+halting check fire early or late. Derive your own spend from your transcript as
+the number of distinct `message.id` values among its `assistant` lines. Do not
+count the lines. The transcript writes one line per content block, so a single
+response with text and two tool calls is three lines but one turn. Subagent transcripts
 are separate files and are not counted. A budget stated in sessions counts
 sessions, one per handoff note in the chain.
 
@@ -192,16 +197,16 @@ git rev-parse HEAD:.claude/intents/<slug>.md | cut -c1-8
 When the working copy differs from HEAD, write `intent=<slug>@dirty`. Write
 `intent=-` when the work item has no intent file at all.
 
-The committed blob rather than the file on disk, because an uncommitted edit is
-not yet an amendment — it is a draft, and a chain should not re-anchor onto one.
-`dirty` is a visible state rather than a hash precisely so that it cannot
-silently compare equal or unequal to anything.
+The hash comes from the committed blob rather than the file on disk. An
+uncommitted edit is not yet an amendment. It is a draft, and a chain should not
+re-anchor onto one. `dirty` is a visible state rather than a hash precisely so
+that it cannot silently compare equal or unequal to anything.
 
-Both counters sit after `parent=` on the header line inside the note, and they
-are deliberately NOT added to the pointer. `record-session-metrics.js` matches
-its sentinel unanchored, so appending them would not break the metrics row, but
-the pointer's tail is the part a soft-wrapped mis-copy eats, and losing the depth
-counter silently disables the halting check below.
+Both counters sit after `parent=` on the header line inside the note. They are
+deliberately NOT added to the pointer. `record-session-metrics.js` matches its
+sentinel unanchored, so appending them would not break the metrics row. But the
+pointer's tail is the part a soft-wrapped mis-copy eats. Losing the depth counter
+would silently disable the halting check below.
 
 ### The halting check
 
@@ -214,63 +219,64 @@ verbatim goal above. Report that answer to the user before touching any file.
 ```
 
 Eight is proposed rather than derived, and it is the user's to change. It is the
-threshold that fires while the measured drift was still recoverable: on the
-2026-09-10/11 chain the goal line was intact at position 6 and had already
-collapsed into a worklist by position 16, so a check at 8 lands inside that
-window, and repeating it every 8 keeps a long chain honest without taxing a
-short one.
+threshold that fires while the measured drift was still recoverable. On the
+2026-09-10/11 chain the goal line was intact at position 6. It had already
+collapsed into a worklist by position 16. A check at 8 lands inside that window.
+Repeating it every 8 keeps a long chain honest without taxing a short one.
 
 The line goes in the note rather than in this skill because the successor is
 guaranteed to read the note and is not guaranteed to load this skill.
 
 ## What earns a line
 
-`killed` is the load-bearing field. It is both expensive to re-derive and
-absent from every other store: the epic tracker holds open points, auto-memory
-holds decisions, and neither records "I already ruled this out and here is why."
-Write the reason, not just the hypothesis — a bare list invites the successor to
+Write the note with one claim per sentence and no sentence over 30 words. The user's verbatim quotes in `goal:` are exempt.
+
+`killed` is the load-bearing field. It is expensive to re-derive, and it is
+absent from every other store. The epic tracker holds open points and auto-memory
+holds decisions. Neither records "I already ruled this out and here is why."
+Write the reason, not just the hypothesis. A bare list invites the successor to
 re-test them.
 
-A result is written only once a tool result in this session has shown it. A
-step that is planned, about to run, or still running goes in `owed:` or `next:`
-as owed, never in a field that reads as done — "passed", "verified", "fixed" and
-"shipped" each need an output the writer saw. The successor reads the note as the
-state of the world, so it carries an unobserved result forward as fact. On
+A result is written only once a tool result in this session has shown it. A step
+that is planned, about to run, or still running goes in `owed:` or `next:` as
+owed. It never goes in a field that reads as done. "passed", "verified", "fixed"
+and "shipped" each need an output the writer saw. The successor reads the note as
+the state of the world, so it carries an unobserved result forward as fact. On
 2026-11-02 a note in the ms-extensions staging smoke chain recorded the step 6.3
-rerun as passed before the rerun had run, and the next session had to correct
-both the note's claim and the plan document that repeated it. The reading-side
-counterpart is to treat a note's facts as pointers and re-check them against the
+rerun as passed before the rerun had run. The next session had to correct both
+the note's claim and the plan document that repeated it. The reading-side
+counterpart is to treat a note's facts as pointers. Re-check them against the
 code before acting on them.
 
 Do not restate what the collector already printed. Do not summarise the
 conversation; that is what the transcript is for, and section 6 of the built-in
 compaction template already proves how expensive listing everything gets.
 
-A `pivot-gate: ESCALATE <note-id> <definition_touched> — <reason>` line, reported
-by this plugin's `hooks/pivot-gate.py` at session start, is ruled by the user, never
-by the session. *Agree*: the user rewrites the touched DEFINITIONS line to the
-new definition and commits. *Disagree*: the user widens the touched line so it
-names the flagged change as in-scope, and commits. Either way the next note
-carries the new `intent=<slug>@<hash8>`, depth resets to 1 under the rule above,
-and `killed:` records the ruling as `agreed: <definition_touched> — <one line>`
-or `disagreed: <definition_touched> — <one line>`, quoting `definition_touched`
-verbatim so the successor can match it against the intent file. A ruling the
-user does not write into the intent file re-escalates on every later note,
-because the gate is stateless and re-judges each note against HEAD; that is the
-cost of leaving it out, not a defect to work around. An ESCALATE with no ruling
-yet goes into `next:` verbatim as the first item, until the user rules on it;
-it is never dropped and never resolved by the session.
+A `pivot-gate: ESCALATE <note-id> <definition_touched> — <reason>` line is
+reported by this plugin's `hooks/pivot-gate.py` at session start. The user rules
+on it, never the session. *Agree*: the user rewrites the touched DEFINITIONS line
+to the new definition and commits. *Disagree*: the user widens the touched line
+so it names the flagged change as in-scope, and commits. Either way the next note
+carries the new `intent=<slug>@<hash8>`, and depth resets to 1 under the rule
+above. Either way `killed:` records the ruling as
+`agreed: <definition_touched> — <one line>` or
+`disagreed: <definition_touched> — <one line>`. Quote `definition_touched`
+verbatim so the successor can match it against the intent file. A ruling the user
+does not write into the intent file re-escalates on every later note. The gate is
+stateless and re-judges each note against HEAD. That is the cost of leaving it
+out, not a defect to work around. An ESCALATE with no ruling yet goes into
+`next:` verbatim as the first item, until the user rules on it. It is never
+dropped and never resolved by the session.
 
 ## Boundaries
 
-Notes accumulate under `~/.claude/handoff/` at a few KB each, and the same is
-true of the gitignored `.claude/handoff.local*.md` files a paired
-worker/adjudicator write directly in the root repo so the two roles don't
-clobber each other's note. Nothing deletes a note on "a next session started" —
-that is deliberate: on 2026-08-11 the pasted note was the only copy that
-reached the next session, and its lost content was recoverable solely because
-the emitting transcript still held it. An unread old note costs nothing, so it
-is kept forever.
+Notes accumulate under `~/.claude/handoff/` at a few KB each. The same is true of
+the gitignored `.claude/handoff.local*.md` files. A paired worker/adjudicator
+write those directly in the root repo so the two roles don't clobber each other's
+note. Nothing deletes a note on "a next session started". That is deliberate. On
+2026-08-11 the pasted note was the only copy that reached the next session. Its
+lost content was recoverable solely because the emitting transcript still held
+it. An unread old note costs nothing, so it is kept forever.
 
 What does eventually clean up is a note that was actually opened.
 This plugin's `hooks/mark-handoff-consumed.py` (PostToolUse on `Read`) drops a

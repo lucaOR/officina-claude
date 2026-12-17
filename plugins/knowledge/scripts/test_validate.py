@@ -522,3 +522,55 @@ class TestScopeMismatch(unittest.TestCase):
         found = [f for f in json.loads(proc.stdout) if "scope_mismatch" in f["text"]]
         self.assertEqual([(f["category"], f["fqids"]) for f in found],
                          [("ERROR", ["hub/api#a"])])
+
+
+class TestWordyRules(unittest.TestCase):
+    def _rule(self, **kw):
+        base = dict(fqid="hub/api#x", scope="hub", topic="api", id="x", title="Short title")
+        base.update(kw)
+        return lib.Rule(**base)
+
+    def _words(self, n):
+        return " ".join(["word"] * n)
+
+    def test_title_over_the_cap_is_flagged(self):
+        r = self._rule(title=self._words(validate.TITLE_WORDS + 1))
+        self.assertEqual(validate.wordy_rules([r]),
+                         [("hub/api#x", "title", validate.TITLE_WORDS + 1)])
+
+    def test_title_at_the_cap_is_not_flagged(self):
+        r = self._rule(title=self._words(validate.TITLE_WORDS))
+        self.assertEqual(validate.wordy_rules([r]), [])
+
+    def test_the_longest_sentence_of_a_field_is_reported(self):
+        long_one = self._words(validate.SENTENCE_WORDS + 5) + "."
+        r = self._rule(rule="Short one. " + long_one + " Another short one.")
+        self.assertEqual(validate.wordy_rules([r]),
+                         [("hub/api#x", "rule", validate.SENTENCE_WORDS + 5)])
+
+    def test_sentences_split_on_end_marks_not_on_dots_inside_names(self):
+        r = self._rule(rule="Edit plugin.json and hooks.json together. Then run build_digest.py.")
+        self.assertEqual(validate.wordy_rules([r]), [])
+
+    def test_a_code_span_counts_as_one_word(self):
+        span = "`" + self._words(40) + "`"
+        r = self._rule(rule="Never call " + span + " from a hook.")
+        self.assertEqual(validate.wordy_rules([r]), [])
+
+    def test_trigger_and_rationale_are_checked_too(self):
+        n = validate.SENTENCE_WORDS + 1
+        r = self._rule(trigger=self._words(n), rationale=self._words(n + 2))
+        self.assertEqual(sorted(validate.wordy_rules([r]), key=lambda x: x[1]),
+                         [("hub/api#x", "rationale", n + 2), ("hub/api#x", "trigger", n)])
+
+    def test_sorted_longest_first(self):
+        a = self._rule(id="a", fqid="hub/api#a", title=self._words(validate.TITLE_WORDS + 2))
+        b = self._rule(id="b", fqid="hub/api#b", title=self._words(validate.TITLE_WORDS + 12))
+        self.assertEqual([f for f, _, _ in validate.wordy_rules([a, b])],
+                         ["hub/api#b", "hub/api#a"])
+
+    def test_warning_does_not_fail_the_run(self):
+        r = self._rule(title=self._words(validate.TITLE_WORDS * 2))
+        report = validate.validate([r])
+        self.assertEqual(report["errors"], [])
+        self.assertEqual([f for f, _, _ in report["wordy"]], ["hub/api#x"])

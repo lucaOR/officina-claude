@@ -25,8 +25,8 @@ If the prompt does not start with `RECALL v1` or names no launcher, stop and say
    would involve, the error text it would print. The search matches words, not meaning, so these
    wordings stand in for search by meaning.
 2. Run the search once. Put the query and each of your wordings on its own line between the
-   heredoc delimiters, and never on the command line, because a query with a backtick or `$(`
-   would run as a command in your shell. Keep the delimiter quoted exactly as shown. Always pass
+   heredoc delimiters. Never put them on the command line, because a query with a backtick or
+   `$(` would run as a command in your shell. Keep the delimiter quoted exactly as shown. Always pass
    the project with `=`, because a directory name can start with `-`:
 
    ```bash
@@ -38,7 +38,7 @@ If the prompt does not start with `RECALL v1` or names no launcher, stop and say
    ```
 
    Leave out `--session` or `--project=` when the prompt left it empty. If the query names a
-   date or a period, such as "on 6 November" or "last week", it asks what was said then: pass
+   date or a period, such as "on 6 November" or "last week", it asks what was said then. Pass
    `--on YYYY-MM-DD` for a day or `--on YYYY-MM-DD..YYYY-MM-DD` for a period. A relative date
    counts back from today. Hits from that date then come first, and the first line counts them.
 3. Read the hit lines. Each one reads
@@ -68,7 +68,7 @@ If the prompt does not start with `RECALL v1` or names no launcher, stop and say
 
    Show the hits of this search that change your answer. A row from a nearer session (a
    smaller `N back` in tier 1) or from a later date may say that an open item was settled
-   since: report that latest state and name the session that records it. If step 4 showed no
+   since. Report that latest state and name the session that records it. If step 4 showed no
    new term and no open item, give the second search different wordings of the query instead.
 6. If nothing fits after that, you may run a third search with different wordings. Then stop.
    You run at most three searches in all.
@@ -90,7 +90,7 @@ If the prompt does not start with `RECALL v1` or names no launcher, stop and say
 Your final message goes back into the dispatching session's context, so keep it under about
 2 KB. Give at most three excerpts that answer the query, each about ten lines or fewer, with its
 session id, date and tier, and quote the decisive lines exactly. When the query names a date and
-a later session changed what was found then, give the finding from that date and name the later
+a later session changed what was found then, give the finding from that date. Name the later
 session and its change in one line, instead of answering with the later finding. When you
 relay whether something is open or done, give the latest state your second search found. End with one
 line saying what your searches did not find. Say only that they did not find it, never that the

@@ -2,15 +2,15 @@
 
 1. How is it stood up for real?
 
-   It starts no service. `BrowseTheWeb` launches Chromium through Playwright the first time an actor needs a page, headless unless `SCN_HEADFUL=1`, and registers the close as a cleanup of the ability, so the browser closes when the ability is discarded, on every exit path of `scenario()`. Playwright is installed in the lib's own `node_modules` by the adapter's `npm` entry, and `npx playwright install chromium` fetches the browser itself. The import is dynamic, so a row that never opens a browser never loads Playwright.
+   It starts no service. `BrowseTheWeb` launches Chromium through Playwright the first time an actor needs a page, headless unless `SCN_HEADFUL=1`. It registers the close as a cleanup of the ability, so the browser closes when the ability is discarded, on every exit path of `scenario()`. Playwright is installed in the lib's own `node_modules` by the adapter's `npm` entry, and `npx playwright install chromium` fetches the browser itself. The import is dynamic, so a row that never opens a browser never loads Playwright.
 
 2. How do you know it is ready, without waiting a fixed time?
 
-   Every wait is on a condition with a timeout from `TIMEOUTS`. `Navigate.to` waits for `domcontentloaded`, and a flow's `expect-screen` waits for a named screen to be reached. A browser that cannot launch (no display for a headful run, a missing system library) fails the first call that needs a page, which turns the row BLOCKED rather than KO, because nothing was learned about the product.
+   Every wait is on a condition with a timeout from `TIMEOUTS`. `Navigate.to` waits for `domcontentloaded`, and a flow's `expect-screen` waits for a named screen to be reached. A browser that cannot launch (no display for a headful run, a missing system library) fails the first call that needs a page. This turns the row BLOCKED rather than KO, because nothing was learned about the product.
 
 3. What deterministic marker shows it processed something?
 
-   A screen from `infra.env_registry.screens`. A `dom:<selector>` screen waits for a visible element and a `url:<regex>` screen waits for the page URL to match. `ScreenShows.the(screen)` answers true when the page is there and false when it never gets there, so `Ensure.that(ScreenShows.the('home'), isTrue())` is a KO and not a BLOCKED. On a KO, the ability's evidence is `page.png` and `browser.json` (console output, page errors, failed requests, and the start of every 4xx or 5xx body) in the evidence directory, and `TakeSnapshot.called(label)` numbers step shots for a rehearsal a person wants to read afterwards.
+   A screen from `infra.env_registry.screens`. A `dom:<selector>` screen waits for a visible element and a `url:<regex>` screen waits for the page URL to match. `ScreenShows.the(screen)` answers true when the page is there and false when it never gets there, so `Ensure.that(ScreenShows.the('home'), isTrue())` is a KO and not a BLOCKED. On a KO, the ability's evidence is `page.png` and `browser.json` (console output, page errors, failed requests, and the start of every 4xx or 5xx body) in the evidence directory. `TakeSnapshot.called(label)` numbers step shots for a rehearsal a person wants to read afterwards.
 
 4. How do you force it to fail and undo that?
 

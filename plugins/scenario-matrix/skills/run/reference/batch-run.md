@@ -7,10 +7,7 @@ result is `KO` or changes what the matrix records.
 
 Every command below runs from the root of the repository checkout: the
 dispatching session's working directory, or the worktree root its prompt
-names. The Node binary is `node` from `PATH`, version 20 or later. `scn_`
-below is the default database prefix; the project's prefix is `dbPrefix` in the database adapter's block
-under `adapters` in `_lib/scenarios.config.json`, so read `scn_` as that value wherever this page
-uses it.
+names. The Node binary is `node` from `PATH`, version 20 or later. `scn_` below is the default database prefix. The project's prefix is `dbPrefix` in the database adapter's block under `adapters` in `_lib/scenarios.config.json`, so read `scn_` as that value wherever this page uses it.
 
 Pull matrix rows with `query.mjs`, never by reading the whole matrix file:
 
@@ -62,14 +59,12 @@ Report that reason to the user verbatim, together with the lines the
 `lifecycle.up` command printed above it when the default hook ran: they say
 what to fix.
 
-**If the lock's holder pid is no longer running**, `run.mjs` reclaims the
-lock itself and says so on stderr (`reclaiming stale lock …`); no action is
-needed. **If the lock is held by a live pid** (or can't be parsed), `run.mjs`
-fails fast, naming the holding pid and epic in its error (`another run holds
-the scn stack: …`). Report that to the user verbatim. Never delete
-`.claude/scenarios/_lib/.lock` on your own initiative — only the user,
-having independently confirmed the holding process is actually dead, clears
-it.
+**If the lock's holder pid is no longer running**, `run.mjs` reclaims the lock itself and says so on
+stderr (`reclaiming stale lock …`). No action is needed. **If the lock is held by a live pid** (or
+can't be parsed), `run.mjs` fails fast, naming the holding pid and epic in its error (`another run
+holds the scn stack: …`). Report that to the user verbatim. Never delete
+`.claude/scenarios/_lib/.lock` on your own initiative — only the user, having independently
+confirmed the holding process is actually dead, clears it.
 
 ## Live monitoring (every batch run)
 
@@ -139,16 +134,14 @@ fatal patterns were defined, rather than claiming none fired.
    confirmed). A setup failure, meaning the run exits before any row line,
    gets one entry with the decisive error line.
 5. **When `run.mjs` exits**, `touch {dir}/STOP` so the collector stops,
-   then go on to Diagnosing a run. Its exit code is `0` once it has run the
-   selection, whatever the rows' results; `1` when it stopped before the
-   rows (a refused or failed bring-up, a `verifyUp` that threw, a held lock,
-   a selection that matched nothing); `64` on a usage error; and 128 plus
-   the signal number when a signal stopped it. `{failures}` is the first input to step 3
-   there. The report gets a `Monitoring` paragraph listing every crash and
-   every out-of-memory event the monitor recorded that the run did not plan
-   (the project's `## Monitor` says which stops its bring-up, restarts and
-   teardown cause), plus any fatal-pattern line found, or an explicit "none".
-   With no monitor, the paragraph says there was no live collector, and it
+   then go on to Diagnosing a run. Its exit code is `0` once it has run the selection, whatever the
+   rows' results. It is `1` when it stopped before the rows (a refused or failed bring-up, a
+   `verifyUp` that threw, a held lock, a selection that matched nothing). It is `64` on a usage
+   error, and 128 plus the signal number when a signal stopped it. `{failures}` is the first input
+   to step 3 there. The report gets a `Monitoring` paragraph listing every crash and every
+   out-of-memory event the monitor recorded that the run did not plan (the project's `## Monitor`
+   says which stops its bring-up, restarts and teardown cause), plus any fatal-pattern line found,
+   or an explicit "none". With no monitor, the paragraph says there was no live collector, and it
    lists the fatal-pattern lines found in the rows' log slices, or "none".
 
 `RUN/` sits under `runsDir`, which the repository must not version, so
@@ -157,21 +150,18 @@ keeps `runsDir` ignored with its own `.gitignore`.
 
 ## Per-scenario reset (DB + logs)
 
-Every compiled script resets its `scn_*` baseline before running its steps,
-via the `reset` lever (`_lib/reset.mjs`, imported from `_lib/index.mjs`),
-which also clears the service logs. An adapter whose logs are files empties
-them in its own reset step, or leaves that to the project's baseline restore
-(its page in `_lib/harness-api.md` says which), and a log the adapter reads
-as a stream is sliced from the start of each attempt instead. The log half
-matters because a service's log grows unbounded over a long unattended run,
-and once it is large, a heavy request exhausts the service's memory limit
-and every route behind it starts failing. This has happened in practice, not
-just in theory. Clearing the log at every reset means each scenario runs
-against an empty log, so the out-of-memory failure never has room to build
-up. If a `KO`'s `why` shows an out-of-memory symptom anyway, treat that as a
-genuine perf finding worth its own bug entry, not a scenario defect to write
-off — and never restart a container on your own to clear it; container
-lifecycle needs the user's explicit approval.
+Every compiled script resets its `scn_*` baseline before running its steps, via the `reset` lever
+(`_lib/reset.mjs`, imported from `_lib/index.mjs`), which also clears the service logs. An adapter
+whose logs are files empties them in its own reset step, or leaves that to the project's baseline
+restore (its page in `_lib/harness-api.md` says which), and a log the adapter reads as a stream is
+sliced from the start of each attempt instead. The log half matters because a service's log grows
+unbounded over a long unattended run, and once it is large, a heavy request exhausts the service's
+memory limit and every route behind it starts failing. This has happened in practice, not just in
+theory. Clearing the log at every reset means each scenario runs against an empty log, so the
+out-of-memory failure never has room to build up. If a `KO`'s `why` shows an out-of-memory symptom
+anyway, treat that as a genuine perf finding worth its own bug entry, not a scenario defect to write
+off. Never restart a container on your own to clear it, because container lifecycle needs the user's
+explicit approval.
 
 ## Diagnosing a run
 
@@ -198,11 +188,7 @@ by hand from its prose.
      script: …`). `evidence` is present only on a `KO` or a `BLOCKED` whose
      actors held an ability that captured something (see Evidence). `attempts` is present only on a row that retried (its
      `retries` field), so a row that needed two attempts never reads like a
-     clean pass. `phases` maps each timed span to its milliseconds, so a
-     slow row says where its `ms` went: the wrapper's own `gate`,
-     `beforeAttempt`, `reset`, `body`, `evidence`, `cleanup` and
-     `retryDelay`, with a span opened inside another filed under its
-     parent's path (`reset/baseline`, and a task's span under `body`). A parent's span
+     clean pass. `phases` maps each timed span to its milliseconds, so a slow row says where its `ms` went. The spans are the wrapper's own `gate`, `beforeAttempt`, `reset`, `body`, `evidence`, `cleanup` and `retryDelay`, with a span opened inside another filed under its parent's path (`reset/baseline`, and a task's span under `body`). A parent's span
      includes its children's. `ms` is absent on a row that never ran or
      printed no result line. `summary` totals by the same six keys (lower-cased) plus `total`,
      with `skipped_ids` and whatever the project's `summaryExtras` hook
@@ -295,17 +281,15 @@ re-running `--plan`. A `SKIPPED` row counts toward `N`: its script ran, and
 the project's `requirementGate` stopped it. A run with `SKIPPED` rows adds
 `· N SKIPPED` to the Suite line, so the counts still add up to the suite.
 
-The `why` column is the report writer's own annotation, not a verbatim copy
-of `results.json`'s raw field: for every uncompiled row that field is exactly
-`why: 'uncompiled'` (`run.mjs`'s own literal string, nothing richer), so the
-`C-05` row above adds the compile command as context. Some rows are
-uncompiled specifically because their op has no `_lib` lever yet (`env-file`,
-scenario-level `artifact`, or an op the project declares — see Ops with no
-lever yet in `/scenario-matrix:matrix`'s compile procedure, and the
-project's `_lib/project-api.md`), not just because nobody has reached them
-yet; say so in the `why` column when that's the reason, rather than letting
-it read as ordinary backlog. Either way the fix is a lever built in `_lib`,
-never a hand-edit of product config to route around the gap.
+The `why` column is the report writer's own annotation, not a verbatim copy of `results.json`'s raw
+field: for every uncompiled row that field is exactly `why: 'uncompiled'` (`run.mjs`'s own literal
+string, nothing richer), so the `C-05` row above adds the compile command as context. Some rows are
+uncompiled specifically because their op has no `_lib` lever yet (`env-file`, scenario-level
+`artifact`, or an op the project declares — see Ops with no lever yet in `/scenario-matrix:matrix`'s
+compile procedure, and the project's `_lib/project-api.md`), not just because nobody has reached
+them yet. Say so in the `why` column when that's the reason, rather than letting it read as ordinary
+backlog. Either way the fix is a lever built in `_lib`, never a hand-edit of product config to route
+around the gap.
 
 Rules:
 - `## Bugs found` holds **in-perimeter code bugs only** (per the matrix's
@@ -326,10 +310,7 @@ On `KO` **and on `BLOCKED`**, the `scenario()` wrapper calls `evidence(dir)`
 on every ability of every actor before the cleanups run, writing to
 `RUN/<id>/` (`_lib/result.mjs`'s `evidenceDir()`). The script asks for nothing:
 an ability that has something to capture, such as the browser ability's
-screenshot, gives it. `BLOCKED` is included because a sign-in inside `arrange`
-that fails is typed BLOCKED, and it is the gate every browser scenario passes
-through — a failed sign-in is the commonest browser failure there is, and a
-screenshot of the screen it actually landed on is what diagnoses it. `OK`/`INCONCLUSIVE`/`STALE`/`SKIPPED`
+screenshot, gives it. `BLOCKED` is included because a sign-in inside `arrange` that fails is typed BLOCKED, and it is the gate every browser scenario passes through. A failed sign-in is the commonest browser failure there is, and a screenshot of the screen it actually landed on is what diagnoses it. `OK`/`INCONCLUSIVE`/`STALE`/`SKIPPED`
 never get one; the next reset wipes their state regardless.
 
 On the same attempts, the wrapper also writes the slice of every log source
@@ -343,13 +324,11 @@ passed on a retry keeps that attempt's files, although its result carries no
 `evidence`. The directory is dated by the attempt, in UTC, so a run that
 crosses midnight UTC writes its later rows' evidence under the next date.
 
-Whether the hook actually writes anything for a given scenario is a property
-of the compiled script — whether `/scenario-matrix:matrix compile` wired one
-for it — not something the runner does; its job is only to read
-what's there when diagnosing, never to hand-assemble a bundle itself. Never
-committed — `runsDir` is unversioned (`run.mjs` keeps it ignored with its own
-`.gitignore`) and dumps may hold secrets/PII.
-Persists until the user clears it.
+Whether the hook actually writes anything for a given scenario is a property of the compiled script
+— whether `/scenario-matrix:matrix compile` wired one for it. It is not something the runner does.
+Its job is only to read what's there when diagnosing, never to hand-assemble a bundle itself. Never
+committed — `runsDir` is unversioned (`run.mjs` keeps it ignored with its own `.gitignore`) and
+dumps may hold secrets/PII. Persists until the user clears it.
 
 ## Guards enforced in code, not by the runner
 
@@ -368,37 +347,32 @@ now live where the ops themselves happen:
   (its `Lint:` line in `_lib/harness-api.md`), plus reading the statement —
   a statement matcher is deliberately absent, since `alias.column` is
   ubiquitous and any such regex false-positives constantly.
-- An adapter that runs code inside the application under test arms a guard
-  of its own there, at the connection, so a query on a non-`scn_` database
-  is refused at the query, including one the body itself switched to; its
-  page in `_lib/harness-api.md` documents the guard and its limits. A
-  command it runs is checked against the database prefix before it starts,
-  and a command whose targets cannot be determined is refused, so that
-  guard fails closed.
+- An adapter that runs code inside the application under test arms a guard of its own there, at the
+  connection, so a query on a non-`scn_` database is refused at the query, including one the body
+  itself switched to. Its page in `_lib/harness-api.md` documents the guard and its limits. A
+  command it runs is checked against the database prefix before it starts, and a command whose
+  targets cannot be determined is refused, so that guard fails closed.
 - Run-level artifacts (`infra.artifacts`) are injected by the project's
   bring-up, not by `run.mjs`, so the refusal of an absolute, `..`-escaping,
   or product-tree source at injection lives inside that bring-up;
   `## Bring-up` in `_lib/project-api.md` says where. The matrix self-check
   (`check.mjs`) already refuses such a source in the yaml, before any run.
-- `lint.mjs`, which Self-check already runs, refuses the KNOWN bypass shapes:
-  an import specifier under `_lib/` that isn't `index.mjs` (the one that
-  matters, since `index.mjs` doesn't re-export the raw process-boundary
-  helpers the adapters use internally), a raw `http(s)://<ip>[:port]`
-  endpoint (IPv4 or bracketed IPv6), and every rule an installed adapter or
-  the project adds: the `Lint:` lines under each adapter's "Other
-  contributions" in `_lib/harness-api.md` (an ambient database name, the
-  shell-string form of a client the adapter wraps), and the project's
-  `lint.rules` hook. It is a textual matcher, not a call-graph analysis: a
-  script that imports `node:child_process` directly, or builds a shell
-  string at run time, lints clean. Treat a clean lint as "no known bypass
-  shape is present", never as proof the script cannot reach the
-  environment — reading the script is still the guarantee.
+- `lint.mjs`, which Self-check already runs, refuses the KNOWN bypass shapes. One is an import
+  specifier under `_lib/` that isn't `index.mjs`. That is the one that matters, since `index.mjs`
+  doesn't re-export the raw process-boundary helpers the adapters use internally. Another is a raw
+  `http(s)://<ip>[:port]` endpoint (IPv4 or bracketed IPv6). The last is every rule an installed
+  adapter or the project adds. These are the `Lint:` lines under each adapter's "Other
+  contributions" in `_lib/harness-api.md` (an ambient database name, the shell-string form of a
+  client the adapter wraps), and the project's `lint.rules` hook. It is a textual matcher, not a
+  call-graph analysis: a script that imports `node:child_process` directly, or builds a shell string
+  at run time, lints clean. Treat a clean lint as "no known bypass shape is present", never as proof
+  the script cannot reach the environment — reading the script is still the guarantee.
 
-What's left as the runner's own judgment call, because no code can automate
-it: never edit a shipped service config (e.g. a file under a path config
-`check.forbiddenArtifactPaths` lists) to make a scenario pass, and never
-restart a container on your own to clear a stuck state (container lifecycle
-needs the user's explicit approval) — flag it as a finding instead.
+What's left as the runner's own judgment call, because no code can automate it, comes down to two
+rules. Never edit a shipped service config (e.g. a file under a path config
+`check.forbiddenArtifactPaths` lists) to make a scenario pass. Never restart a container on your own
+to clear a stuck state (container lifecycle needs the user's explicit approval). Flag either one as
+a finding instead.
 
 ## Self-check after a run
 
@@ -408,14 +382,12 @@ needs the user's explicit approval) — flag it as a finding instead.
    A refused or interrupted run is the exception: `results.json` says so
    (`refused` / `interrupted`), and the report says which rows never ran.
 2. An evidence subdirectory exists for every `KO` scenario and for no `OK`
-   scenario, except one that passed on a retry. The wrapper writes the log
-   slices there on every `KO` attempt by itself, so a `KO` with no directory
-   at all either failed before any attempt ran (its `why` says how) or lost
-   its capture; flag it either way. A `KO` whose
-   result carries no `evidence`, on a row with something to capture (a
-   page), isn't the runner's bug to fix, but flag it: no ability the row's
-   actors held captured anything, so the cast may be missing the ability that
-   owns the evidence, which the project fixes in its cast.
+   scenario, except one that passed on a retry. The wrapper writes the log slices there on every
+   `KO` attempt by itself, so a `KO` with no directory at all either failed before any attempt ran
+   (its `why` says how) or lost its capture; flag it either way. A `KO` whose result carries no
+   `evidence`, on a row with something to capture (a page), isn't the runner's bug to fix, but flag
+   it. No ability the row's actors held captured anything, so the cast may be missing the ability
+   that owns the evidence, which the project fixes in its cast.
 3. `node .claude/scenarios/_lib/lint.mjs <epic>`
    prints `lint: clean`.
 4. The driver's teardown actually succeeded: `run.mjs` printed no

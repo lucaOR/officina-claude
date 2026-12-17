@@ -23,8 +23,8 @@ from `compile`, `script`/`compiled_from`/`compiled` (see Field rules in
 `${CLAUDE_SKILL_DIR}/reference/schema.md`). Ongoing `status`/`last_run`/`bug_ref`
 across a full run remain `/scenario-matrix:run`'s job.
 
-**Reading it:** to inspect existing scenarios, query rather than `Read` the matrix — it
-can run to thousands of lines, and a whole-file read of it is replayed on every later turn:
+**Reading it:** to inspect existing scenarios, query rather than `Read` the matrix. It can run to
+thousands of lines, and a whole-file read of it is replayed on every later turn:
 
 ```bash
 node .claude/scenarios/_lib/query.mjs <epic> <id>              # one record
@@ -54,13 +54,12 @@ down, the scenario gets `expected: OPEN` rather than a guess.
 | `.claude/scenarios/_lib/project-api.md` | the project's tasks, questions and cast, and what the project declares beyond the schema | before `build` and `compile` |
 | `.claude/scenarios/_lib/scenarios.config.json` | `dbPrefix` (in the database adapter's block under `adapters`), `intent_sources`, and the `check` lists the self-check reads | before `build` |
 
-The schema in this skill documents what the core self-check knows. Everything
-else a row or the registry may carry is declared by the project or by an
-installed adapter: extra row fields and registry keys (the `check.rowFields` and
-`check.keys` hooks), `env` hints, artifact kinds (config
-`check.artifactKinds`, and each adapter's own). Those are documented in
-`_lib/project-api.md` and `_lib/harness-api.md`, which is why both are read
-before `build` and `compile`.
+The schema in this skill documents what the core self-check knows. Everything else a row or the
+registry may carry is declared by the project or by an installed adapter. These are extra row fields
+and registry keys (the `check.rowFields` and `check.keys` hooks), `env` hints, artifact kinds
+(config `check.artifactKinds`, and each adapter's own). Those are documented in
+`_lib/project-api.md` and `_lib/harness-api.md`, which is why both are read before `build` and
+`compile`.
 
 ## Safety — dedicated databases only
 
@@ -114,39 +113,33 @@ billing").
    none exists, ask the user once; if still unresolved, write
    `expected: OPEN` and note why in the `behaviour` line. Never infer
    `expected` from what the code currently does.
-3. Where a code `file:line` locator helps whoever runs the scenario later,
-   put it in the `behaviour` line or a trailing comment — a locator aid, not
-   the source of `expected`, and never required.
+3. Where a code `file:line` locator helps whoever runs the scenario later, put it in the `behaviour`
+   line or a trailing comment. It is a locator aid, not the source of `expected`, and never
+   required.
 4. Establish `perimeter.in`/`perimeter.out` from the epic's known repo
    boundaries; ask if unclear.
-5. Resolve `infra.provisioning`/`infra.teardown`/`infra.baseline_restore` —
-   search for an already-existing out-of-band mechanism first (compose
-   overlays, dump/load scripts, worker/queue startup commands, a prior
-   harness's setup docs, the `lifecycle` and `reset` commands in
-   `_lib/scenarios.config.json`) before asking. Check what each scenario's
-   `reach` and `setup` actually need (containers, `.env` corrections,
-   queued/async processing needing a worker) so `provisioning` is complete,
-   not DB-only — and confirm `teardown` reverses every one of those. Only ask
-   the user once per epic if genuinely nothing is found, and record the
-   answer as given — including "not built yet" if that's the honest state.
-   Never leave this unresolved silently; a matrix with `db`/`mutate` ops and
-   no `infra` block, or an `infra` block missing `teardown`, is an incomplete
-   build.
+5. Resolve `infra.provisioning`/`infra.teardown`/`infra.baseline_restore`. Search for an
+   already-existing out-of-band mechanism first (compose overlays, dump/load scripts, worker/queue
+   startup commands, a prior harness's setup docs, the `lifecycle` and `reset` commands in
+   `_lib/scenarios.config.json`) before asking. Check what each scenario's `reach` and `setup`
+   actually need (containers, `.env` corrections, queued/async processing needing a worker) so
+   `provisioning` is complete, not DB-only. Also confirm `teardown` reverses every one of those.
+   Only ask the user once per epic if genuinely nothing is found, and record the answer as given —
+   including "not built yet" if that's the honest state. Never leave this unresolved silently; a
+   matrix with `db`/`mutate` ops and no `infra` block, or an `infra` block missing `teardown`, is an
+   incomplete build.
 6. Assign `reach` and `priority` per scenario, draft `setup`/`steps` per the
    State ops rules in `${CLAUDE_SKILL_DIR}/reference/schema.md` (respecting the
    dedicated-database safety rule).
-7. **Verify every referenced mechanism actually exists** before assigning
-   `status: open` — an op that names a config key, a service, or any other
-   mechanism must resolve against the real local stack, not be assumed.
-   Concretely: an `env-file.set` key must be grep-confirmed present in the
-   target service's `.env`/`.env.example`; anything else is checked with the
-   `Verify:` lines under each adapter's "Other contributions" in
-   `_lib/harness-api.md` (a table in a database, a command in a service, a
-   file inside a container), or with a check the project documents in
-   `_lib/project-api.md`. A target the local stack does not have is given a
-   store artifact per Artifacts in `${CLAUDE_SKILL_DIR}/reference/schema.md`.
-   A referenced mechanism that doesn't exist is a fabricated op — never write
-   it; author the artifact, mark `blocked`, or ask.
+7. **Verify every referenced mechanism actually exists** before assigning `status: open`. An op that
+   names a config key, a service, or any other mechanism must resolve against the real local stack,
+   not be assumed. Concretely, an `env-file.set` key must be grep-confirmed present in the target
+   service's `.env`/`.env.example`. Anything else is checked with the `Verify:` lines under each
+   adapter's "Other contributions" in `_lib/harness-api.md` (a table in a database, a command in a
+   service, a file inside a container), or with a check the project documents in
+   `_lib/project-api.md`. A target the local stack does not have is given a store artifact per
+   Artifacts in `${CLAUDE_SKILL_DIR}/reference/schema.md`. A referenced mechanism that doesn't exist
+   is a fabricated op — never write it; author the artifact, mark `blocked`, or ask.
 8. Write the yaml, then run the Self-check below. Do not author any
    per-scenario directory, README, or run script.
 
@@ -169,15 +162,13 @@ billing").
 node .claude/scenarios/_lib/check.mjs .claude/scenarios/<epic>.yaml
 ```
 
-`check.mjs` is the self-check. It replaces the inline check this method used
-to carry, and it reads from the project what that check hard-coded: the
-database prefix from the database adapter's config `dbPrefix` (default `scn_`), the artifact kinds
-from config `check.artifactKinds` plus each installed adapter's, the product
-paths an artifact source may not point into from config
-`check.forbiddenArtifactPaths`, the allowed `reach` names from config `check.reaches`
-(empty accepts any non-empty string), the actor names from the project's
-exported `cast`, and the extra `env_registry` keys and row
-fields from the adapters and from the project's `check.keys` and
+`check.mjs` is the self-check. It replaces the inline check this method used to carry. It reads from
+the project what that check hard-coded. The database prefix comes from the database adapter's config
+`dbPrefix` (default `scn_`). The artifact kinds come from config `check.artifactKinds` plus each
+installed adapter's. The product paths an artifact source may not point into come from config
+`check.forbiddenArtifactPaths`. The allowed `reach` names come from config `check.reaches` (empty
+accepts any non-empty string). The actor names come from the project's exported `cast`. The extra
+`env_registry` keys and row fields come from the adapters and from the project's `check.keys` and
 `check.rowFields` hooks. It checks:
 
 - `epic` is a non-empty string; `perimeter.in`, `perimeter.out` and
@@ -200,9 +191,9 @@ fields from the adapters and from the project's `check.keys` and
   screen name -> literal assertion string. Once screens exist, every flow's
   `expect-screen <screen>` must name a defined screen. Every other key is
   checked by the adapter or the project hook that declares it.
-- The browser adapter's `check.ops` reports an `expect-screen` that names no
-  screen, and a leftover `login:` op, which 0.3.0 removed in favour of the
-  row's `actor` and a flow performed in the script.
+- The browser adapter's `check.ops` reports an `expect-screen` that names no screen, and a leftover
+  `login:` op. 0.3.0 removed that op in favour of the row's `actor` and a flow performed in the
+  script.
 - Each extra row field the project declares passes its `check.rowFields`
   validator.
 
@@ -221,10 +212,8 @@ node lint.mjs <epic>        # every compiled script clean
 node run.mjs <epic> --plan  # no unexpected stale/uncompiled
 ```
 
-`lint.mjs` only lints scripts that exist on disk, so an epic where nothing
-has been compiled yet also prints `lint: clean` — a clean lint is never
-proof that everything is compiled. `run.mjs --plan` is what answers
-completeness: it prints `fresh N · stale N · uncompiled N` plus the stale and
-uncompiled id lists, taking no lock and running nothing. Any `stale` or
-`uncompiled` count belongs only to scenarios `compile` hasn't reached yet —
-never leave it unexplained.
+`lint.mjs` only lints scripts that exist on disk, so an epic where nothing has been compiled yet
+also prints `lint: clean`. A clean lint is never proof that everything is compiled. `run.mjs --plan`
+is what answers completeness: it prints `fresh N · stale N · uncompiled N` plus the stale and
+uncompiled id lists, taking no lock and running nothing. Any `stale` or `uncompiled` count belongs
+only to scenarios `compile` hasn't reached yet — never leave it unexplained.
