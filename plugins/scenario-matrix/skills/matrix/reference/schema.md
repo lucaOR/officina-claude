@@ -93,10 +93,9 @@ means `run.mjs --plan` lists the scenario as `uncompiled`.
 - `reach` is a non-empty string. The allowed names come from the project's
   config `check.reaches`; when that list is empty, any non-empty string is
   accepted. The names below are examples only.
-- `reach` picks the levers the compiled script is written against. Every
-  reach runs the same way — a Node script under `_scripts/` importing from
-  `_lib/index.mjs` — so this is a statement about which levers the script
-  needs, not about who or what drives it. The levers themselves are listed in
+- `reach` picks the levers the compiled script is written against. Every reach runs the same way — a
+  Node script under `_scripts/` importing from `_lib/index.mjs`. This is a statement about which
+  levers the script needs, not about who or what drives it. The levers themselves are listed in
   `_lib/harness-api.md`, never here:
   - `browser` — drives the UI, so the row's actor has the browser ability and
     the script performs the flows and clicks through it. Not a browser MCP
@@ -112,15 +111,12 @@ means `run.mjs --plan` lists the scenario as `uncompiled`.
   - `ops` — scheduler / queue / infra behaviour: the command and log levers,
     queue observation.
 - The `login:` op and `env_registry.login` were removed in 0.3.0. A flow is no
-  longer a row op: the compiled script performs it through the row's actor,
-  with the browser adapter's `Flow.called(name, params)`. The anti-loop
-  contract is now the `actor` field: the cast names how that actor
-  authenticates, so `/scenario-matrix:run --plan` treats a row whose `actor`
-  is one of the cast's names as NOT a gap (it closes the
-  `auth_reality`/`exact_cmd` classes for that scenario, as a resolvable
-  `login:` op used to). A row with no `actor`, or one the cast does not list,
-  closes nothing. A leftover `login:` op is reported by the browser adapter's
-  check.
+  longer a row op: the compiled script performs it through the row's actor, with the browser
+  adapter's `Flow.called(name, params)`. The anti-loop contract is now the `actor` field. The cast
+  names how that actor authenticates, so `/scenario-matrix:run --plan` treats a row whose `actor` is
+  one of the cast's names as NOT a gap (it closes the `auth_reality`/`exact_cmd` classes for that
+  scenario, as a resolvable `login:` op used to). A row with no `actor`, or one the cast does not
+  list, closes nothing. A leftover `login:` op is reported by the browser adapter's check.
 - `status` lifecycle: `open` (not yet run, or expected unknown) -> `verified`
   (ran OK) / `drift` (ran, diverged from expected — a bug) / `blocked`
   (cannot run: missing infra or precondition). `build`/`add` always start a
@@ -149,44 +145,36 @@ means `run.mjs --plan` lists the scenario as `uncompiled`.
   `compiled: "pending <bug ref>"` and the discrepancy is reported as a bug
   against the code under test, never fixed by loosening the script's assert
   to match what was observed.
-- `infra.provisioning`/`infra.teardown`/`infra.baseline_restore` are mandatory
-  as soon as any scenario carries a `db`/`mutate`/`env-file` op — this is what
-  `/scenario-matrix:run` reads for its precondition check, its once-per-run
-  bring-up/tear-down, and its between-scenario restore, instead of discovering
-  (or asking ad hoc) mid-run. Point at a concrete, already-real mechanism (a
-  script path, a documented command) — never "TBD" or a vague description. If
-  no such mechanism exists yet, say so explicitly (e.g.
-  `"not built yet — ask before first run"`) rather than inventing one.
-- `provisioning` and `teardown` are a matched pair covering the FULL run-level
-  environment, not just the databases: every container/service the epic's
-  scenarios need running, every `.env` value that needs correcting (DB
-  host/name, and any queue/worker config if a scenario's `reach` depends on
-  queued/async processing), and any worker process that must be started.
-  `teardown` must reverse all of it — an epic where `provisioning` starts a
-  worker but `teardown` doesn't stop it is an incomplete build.
+- `infra.provisioning`/`infra.teardown`/`infra.baseline_restore` are mandatory as soon as any
+  scenario carries a `db`/`mutate`/`env-file` op. This is what `/scenario-matrix:run` reads for its
+  precondition check, its once-per-run bring-up/tear-down, and its between-scenario restore, instead
+  of discovering (or asking ad hoc) mid-run. Point at a concrete, already-real mechanism (a script
+  path, a documented command) — never "TBD" or a vague description. If no such mechanism exists yet,
+  say so explicitly (e.g. `"not built yet — ask before first run"`) rather than inventing one.
+- `provisioning` and `teardown` are a matched pair covering the FULL run-level environment, not just
+  the databases. They cover every container/service the epic's scenarios need running, every `.env`
+  value that needs correcting (DB host/name, and any queue/worker config if a scenario's `reach`
+  depends on queued/async processing), and any worker process that must be started. `teardown` must
+  reverse all of it — an epic where `provisioning` starts a worker but `teardown` doesn't stop it is
+  an incomplete build.
 - `baseline_restore` is the per-scenario **clean**, and clean means DB data
-  AND service logs — not DB alone. The mechanism MUST also clear every log
-  source an adapter declares (each adapter's page in `_lib/harness-api.md`
-  says which logs it reads, and whether its own reset step already clears
-  them); a DB-only reset lets a long run's logs grow until a heavy request
-  exhausts a service's memory and blocks every route behind it. Wire the
-  log-clear into the same reset chokepoint every execution shape already
-  calls (e.g. the DB-restore function itself calls the log-clear), so no
-  path can skip it — not a separate step an agent might forget.
-- `env_registry` (optional) is the once-per-epic home for stable environment
-  facts every scenario reuses — host aliases, and the keys the
-  installed adapters and the project declare (database access commands, in-app
-  exec targets, the auth reality per surface, cross-cutting gotchas, and the
-  like). It lets authoring and compiling tell a genuinely missing fact from
-  one already resolvable: a step whose command/host/db/auth resolves against
-  `env_registry` needs no new fact, and the compiled script reads it through
-  the registry instead of repeating it. Author it once from known facts; never
-  repeat these per scenario. The core knows one key: `hosts`, a map of
-  `{alias: "host"}`. The browser adapter declares `flows` and `screens`. Every
-  other key's shape is set by the adapter, or the project's `check.keys`
-  hook, that declares it; read it in `_lib/harness-api.md` and
-  `_lib/project-api.md`. Placeholders such as `{host}`/`{db}`/`{file}` resolve
-  against the maps.
+  AND service logs — not DB alone. The mechanism MUST also clear every log source an adapter
+  declares (each adapter's page in `_lib/harness-api.md` says which logs it reads, and whether its
+  own reset step already clears them). A DB-only reset lets a long run's logs grow until a heavy
+  request exhausts a service's memory and blocks every route behind it. Wire the log-clear into the
+  same reset chokepoint every execution shape already calls (e.g. the DB-restore function itself
+  calls the log-clear), so no path can skip it. This is not a separate step an agent might forget.
+- `env_registry` (optional) is the once-per-epic home for stable environment facts every scenario
+  reuses. These are host aliases, and the keys the installed adapters and the project declare
+  (database access commands, in-app exec targets, the auth reality per surface, cross-cutting
+  gotchas, and the like). It lets authoring and compiling tell a genuinely missing fact from one
+  already resolvable. A step whose command/host/db/auth resolves against `env_registry` needs no new
+  fact, and the compiled script reads it through the registry instead of repeating it. Author it
+  once from known facts; never repeat these per scenario. The core knows one key: `hosts`, a map of
+  `{alias: "host"}`. The browser adapter declares `flows` and `screens`. Every other key's shape is
+  set by the adapter, or the project's `check.keys` hook, that declares it; read it in
+  `_lib/harness-api.md` and `_lib/project-api.md`. Placeholders such as `{host}`/`{db}`/`{file}`
+  resolve against the maps.
 
 ## State ops
 
@@ -245,12 +233,10 @@ permanently changes local behaviour — pollution. The store + ephemeral-inject
 path keeps the fixture clearly namespaced as test scaffolding and the shipped
 image untouched.
 
-**Build-time remedy for a target the local stack lacks.** When a scenario's
-target (a service, a registry entry, a tenant) isn't registered in the local
-stack, do **not** leave it `open` in the hope it runs, and do not silently
-plan a product-config edit. Either (a) author a local-adjusted fixture under
-the store and declare it in `infra.artifacts`, or (b) if that's a whole
-provisioning job (services + properties + theme assets), mark the scenario
-`blocked` with that reason. Verify the target actually exists locally (a
-`Verify:` line in `_lib/harness-api.md`, a check in `_lib/project-api.md`, or
-the local config) at build time rather than discovering it mid-run.
+**Build-time remedy for a target the local stack lacks.** When a scenario's target (a service, a
+registry entry, a tenant) isn't registered in the local stack, do **not** leave it `open` in the
+hope it runs. Also do not silently plan a product-config edit. Either (a) author a local-adjusted
+fixture under the store and declare it in `infra.artifacts`, or (b) if that's a whole provisioning
+job (services + properties + theme assets), mark the scenario `blocked` with that reason. Verify the
+target actually exists locally (a `Verify:` line in `_lib/harness-api.md`, a check in
+`_lib/project-api.md`, or the local config) at build time rather than discovering it mid-run.

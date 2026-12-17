@@ -6,29 +6,23 @@ argument-hint: '<epic> [<id> | <family>...] [--plan]'
 
 # /scenario-matrix:run
 
-Phase 2 of the scenario-testing method. Phase 1 (`/scenario-matrix:matrix`)
-compiles each scenario into an executable script at
-`.claude/scenarios/_scripts/<epic>/<id>.mjs`. This skill's job is to run
-those scripts — through `.claude/scenarios/_lib/run.mjs` for a batch, or
-directly for a single fresh one — and turn what they report into a run
-report and bug entries. It never interprets scenario prose, never drives a
-browser or a service by hand, and never invents a command: every op a
-compiled script performs is code that already lives in `_lib/` (the
-activities, questions and tasks a script imports from `_lib/index.mjs`,
-documented in `_lib/harness-api.md` and `_lib/project-api.md`),
-and this skill only ever reads what already ran.
+Phase 2 of the scenario-testing method. Phase 1 (`/scenario-matrix:matrix`) compiles each scenario
+into an executable script at `.claude/scenarios/_scripts/<epic>/<id>.mjs`. This skill's job is to
+run those scripts — through `.claude/scenarios/_lib/run.mjs` for a batch, or directly for a single
+fresh one — and turn what they report into a run report and bug entries. It never interprets
+scenario prose, never drives a browser or a service by hand, and never invents a command. Every op a
+compiled script performs is code that already lives in `_lib/` (the activities, questions and tasks
+a script imports from `_lib/index.mjs`, documented in `_lib/harness-api.md` and
+`_lib/project-api.md`), and this skill only ever reads what already ran.
 
-Every command below runs from the root of the repository checkout: the
-session's primary working directory, or the worktree's root when working in
-one. The Node binary used throughout is `node` from `PATH`, version 20 or
-later. `scn_` below is the default database prefix; the project's prefix is
-`dbPrefix` in the database adapter's block under `adapters` in
-`_lib/scenarios.config.json`, so read `scn_` as that value
-wherever this skill uses it.
+Every command below runs from the root of the repository checkout: the session's primary working
+directory, or the worktree's root when working in one. The Node binary used throughout is `node`
+from `PATH`, version 20 or later. `scn_` below is the default database prefix. The project's prefix
+is `dbPrefix` in the database adapter's block under `adapters` in `_lib/scenarios.config.json`, so
+read `scn_` as that value wherever this skill uses it.
 
-**Loading the matrix:** pull only the selected scenarios, not the whole file — the
-matrix can run to thousands of lines, and a whole-file read of it is replayed on every
-later turn of the run:
+**Loading the matrix:** pull only the selected scenarios, not the whole file. The matrix can run to
+thousands of lines, and a whole-file read of it is replayed on every later turn of the run:
 
 ```bash
 node .claude/scenarios/_lib/query.mjs <epic> <sel>      # one id, or a family prefix
@@ -82,15 +76,13 @@ Two shapes, depending on selection.
 node .claude/scenarios/_scripts/<epic>/<id>.mjs
 ```
 
-This bypasses `run.mjs` entirely: no provisioning, no lock, no teardown. It
-only makes sense when the scn stack is already up — typically because a
-fuller run provisioned it earlier in the session, or because this particular
-scenario needs no `scn_*` infra at all. The script still runs its own
-staleness gate, reset, and evidence capture regardless of the driver being
-skipped (that machinery lives in the script and in `_lib/scenario.mjs`, not
-in `run.mjs`). If the stack genuinely isn't up, the script's own reset step
-fails loudly — a thrown error, reported as the scenario's result (`BLOCKED`,
-because a failed reset is the environment's failure) — rather than silently
+This bypasses `run.mjs` entirely: no provisioning, no lock, no teardown. It only makes sense when
+the scn stack is already up — typically because a fuller run provisioned it earlier in the session,
+or because this particular scenario needs no `scn_*` infra at all. The script still runs its own
+staleness gate, reset, and evidence capture regardless of the driver being skipped (that machinery
+lives in the script and in `_lib/scenario.mjs`, not in `run.mjs`). If the stack genuinely isn't up,
+the script's own reset step fails loudly. The failure is a thrown error, reported as the scenario's
+result (`BLOCKED`, because a failed reset is the environment's failure), rather than silently
 passing against nothing.
 
 **Family or whole matrix — one background runner agent.** `run.mjs` owns
@@ -100,10 +92,9 @@ procedure). The `scenario-matrix:runner` agent starts it, watches it,
 diagnoses its results and writes the report. Because this is a long,
 unattended sequence:
 
-1. **Check permission mode first.** If the session's permission mode would
-   interactively prompt for any tool call the runner makes, the runner stalls
-   invisibly on the first prompt — nobody sees it, it just looks hung.
-   Confirm autonomous execution is viable before dispatching; if not, tell
+1. **Check permission mode first.** If the session's permission mode would interactively prompt for
+   any tool call the runner makes, the runner stalls invisibly on the first prompt. Nobody sees it,
+   and it just looks hung. Confirm autonomous execution is viable before dispatching; if not, tell
    the user rather than dispatching into a stall.
 2. **Dispatch exactly one `Agent` call with `subagent_type: "scenario-matrix:runner"`,
    in the background.** Its definition pins Sonnet, so either omit `model` or
@@ -117,14 +108,12 @@ unattended sequence:
    - the worktree root, when the session works in a worktree;
    - anything the user asked of this run, such as keeping the stack warm.
 
-   Don't paste the procedure or matrix rows into the prompt, because the
-   runner reads both itself. A fork would already see them in its inherited
-   context, but it would also run on this session's model and carry this
-   whole conversation into every turn, which is why the run does not use one.
-3. **Report and return immediately.** Tell the user what was dispatched
-   (epic + selection, and that no live monitor runs when config `monitor` is
-   `null`) and that its completion notification arrives on its own; do not
-   poll for progress in the meantime. When it arrives, relay the runner's
+   Don't paste the procedure or matrix rows into the prompt, because the runner reads both itself. A
+   fork would already see them in its inherited context, but it would also run on this session's
+   model and carry this whole conversation into every turn. That is why the run does not use one.
+3. **Report and return immediately.** Tell the user what was dispatched (epic + selection, and that
+   no live monitor runs when config `monitor` is `null`) and that its completion notification
+   arrives on its own. Do not poll for progress in the meantime. When it arrives, relay the runner's
    summary and the report path.
 4. **While the runner runs**, the invoking session must not touch the `scn_*`
    databases directly. The lock only stops a second `run.mjs` invocation —
@@ -133,11 +122,10 @@ unattended sequence:
 
 ## Plan mode (`--plan`)
 
-`--plan` is a mechanical report `run.mjs` computes itself, not something this
-skill reads scenario prose to guess at: for each selected row it hashes the
-row's behavioural fields and checks whether a compiled script exists and
-whether its stamped hash still matches, then prints the fresh/stale/uncompiled
-counts and the stale/uncompiled id lists. Nothing is provisioned, run, or
+`--plan` is a mechanical report `run.mjs` computes itself, not something this skill reads scenario
+prose to guess at. For each selected row it hashes the row's behavioural fields and checks whether a
+compiled script exists and whether its stamped hash still matches. It then prints the
+fresh/stale/uncompiled counts and the stale/uncompiled id lists. Nothing is provisioned, run, or
 torn down, and no file is written.
 
 This supersedes an earlier version of this method, in which the model itself

@@ -55,7 +55,7 @@ Read `assets` from the same output. It lists the existing harness files (`_lib`,
 
 ## 3. Proposal
 
-Show one table with exactly these columns: need, found, decision, evidence. Include one row per adapter that matched, and one row per asset that bears on a need: bring-up, seed and restore, login state, an existing harness. Cite the `file:line` from `detect` in the evidence column. The browser adapter is detected by its browser-driver config or dependency, or by an `env_registry.flows` key in a matrix; a matrix that still has the 0.2.x `login` key gives no registry-key evidence, so tell the user to rename that key to `flows` and its `markers` to `screens`.
+Show one table with exactly these columns: need, found, decision, evidence. Include one row per adapter that matched, and one row per asset that bears on a need: bring-up, seed and restore, login state, an existing harness. Cite the `file:line` from `detect` in the evidence column. The browser adapter is detected by its browser-driver config or dependency, or by an `env_registry.flows` key in a matrix. A matrix that still has the 0.2.x `login` key gives no registry-key evidence, so tell the user to rename that key to `flows` and its `markers` to `screens`.
 
 A technology with no catalog adapter gets the decision "no adapter: a project lever when a row first needs it".
 

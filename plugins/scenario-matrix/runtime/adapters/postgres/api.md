@@ -40,4 +40,4 @@ The adapter contributes no `rehearse` command, so the pre-rehearsal of a matrix'
 
 ### Other contributions
 
-- Fatal log patterns: `ERROR:  ` (the server's prefix, with two spaces). It also matches an error a scenario provokes on purpose, such as a constraint violation the row asserts on, so read a hit against the row's intent before calling it fatal.
+- Fatal log patterns: `ERROR:  ` (the server's prefix, with two spaces). It also matches an error a scenario provokes on purpose, such as a constraint violation the row asserts on. For that reason, read a hit against the row's intent before calling it fatal.

@@ -67,7 +67,7 @@ The client `apiClient` returns has these members:
 5. `Content-Type` and `Content-Length`, when there is a body
 6. the caller's own `headers`
 
-An installed adapter extends the client by exporting `httpClient(client, { reg, scope })` from its contribution module. The project does the same with the `http.extendClient(client, { reg, scope, opts })` hook, where `opts` are the options `apiClient` was called with, `transport` included, so a member the project adds can send through the same transport. Every contribution runs first, in adapter order, and the hook runs last, so the project has the final say.
+An installed adapter extends the client by exporting `httpClient(client, { reg, scope })` from its contribution module. The project does the same with the `http.extendClient(client, { reg, scope, opts })` hook, where `opts` are the options `apiClient` was called with, `transport` included. A member the project adds can then send through the same transport. Every contribution runs first, in adapter order, and the hook runs last, so the project has the final say.
 
 ### Hooks
 

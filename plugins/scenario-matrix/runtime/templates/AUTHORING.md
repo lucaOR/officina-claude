@@ -12,17 +12,17 @@ A **scenario matrix** is `.claude/scenarios/<epic>.yaml`: one row per behaviour,
 
 These outrank every other instruction here.
 
-**Correct a provably wrong row.** A script's asserts must come from the row's own `expected` and `setup`. When either is provably wrong, correct the row and record the edit in the corrections table at the end of this file. The matrix stays the single source of truth and keeps its regression guards. "Provably wrong" means demonstrated against the product's source or a live observation, never "the run printed something else". The usual defects are a `setup` that never reaches the branch the row tests, so the row passes on a path that never executed, and an `expected` whose count or wording is wrong once the fixture is right.
+**Correct a provably wrong row.** A script's asserts must come from the row's own `expected` and `setup`. When either is provably wrong, correct the row and record the edit in the corrections table at the end of this file. The matrix stays the single source of truth and keeps its regression guards. "Provably wrong" means demonstrated against the product's source or a live observation, never "the run printed something else". The usual defects are a `setup` that never reaches the branch the row tests. The row then passes on a path that never executed. The other usual defect is an `expected` whose count or wording is wrong once the fixture is right.
 
-**Never bend an assert to make a run green.** If the product does something `expected` forbids, that is a finding: report it, mark the row as pending that finding, and leave the assert alone. A red row that found a real bug is worth more than a green one.
+**Never bend an assert to make a run green.** If the product does something `expected` forbids, that is a finding. Report it, mark the row as pending that finding, and leave the assert alone. A red row that found a real bug is worth more than a green one.
 
 The two policies pull in opposite directions on purpose. The first says to correct the row when the row is wrong, and the second says never to touch the assert when the product is wrong. Telling them apart is the judgement that makes the harness worth having. If you cannot tell, raise it instead of deciding quietly.
 
 ## 1. Author (offline, no environment needed)
 
-Authoring reads the product's source and writes one file. Keep it offline on purpose: a script written while watching a run tends to encode what the run printed instead of what the row claims, which is exactly what section 0 forbids.
+Authoring reads the product's source and writes one file. Keep it offline on purpose. A script written while watching a run tends to encode what the run printed instead of what the row claims, which is exactly what section 0 forbids.
 
-Read the row first with `node _lib/query.mjs <epic> <id>`. Then start from an existing compiled script with the same `reach`, because each reach has a settled shape that is easier to copy than to rederive. Every script has the same outline: it gets its actor by calling `actorCalled` with the row's `actor` as a quoted literal, for example `actorCalled('admin')` (the lint rule refuses a variable there), does its preconditions inside `arrange`, and then has the actor attempt the behaviour and `Ensure` the outcome. When the row's `actor` is missing from the cast, the project writes the cast entry first.
+Read the row first with `node _lib/query.mjs <epic> <id>`. Then start from an existing compiled script with the same `reach`, because each reach has a settled shape that is easier to copy than to rederive. Every script has the same outline. It gets its actor by calling `actorCalled` with the row's `actor` as a quoted literal, for example `actorCalled('admin')` (the lint rule refuses a variable there). It does its preconditions inside `arrange`, and then has the actor attempt the behaviour and `Ensure` the outcome. When the row's `actor` is missing from the cast, the project writes the cast entry first.
 
 Before writing asserts, re-check the row's own verdict. A row classified as compilable by reading alone can turn out to need a lever that does not exist. Section 6 covers what to do then.
 
@@ -36,7 +36,7 @@ Lint-clean means no known bypass shape is present. It never means the script can
 
     node .claude/scenarios/_lib/run.mjs <epic> [family|id]
 
-Run it serially: one `run.mjs` at a time, and nothing else touching the scenario environment while it goes. If you drive it from an agent, dispatch exactly one, and check the session's permission mode first, because an interactive prompt inside a background task stalls it invisibly and the run just looks hung.
+Run it serially: one `run.mjs` at a time, and nothing else touching the scenario environment while it goes. If you drive it from an agent, dispatch exactly one, and check the session's permission mode first. This matters because an interactive prompt inside a background task stalls it invisibly and the run just looks hung.
 
 `run.mjs` owns the environment's lifecycle at both ends. After it finishes, the environment is down, so a compiled script run by hand straight afterwards fails on the missing environment. That failure is typed BLOCKED and has nothing to do with the script. Bring the environment up with `_infra/up.sh` first, or set `SCN_KEEP_WARM=1` on the run before it.
 
@@ -51,13 +51,13 @@ Run it serially: one `run.mjs` at a time, and nothing else touching the scenario
 
 The exit codes are `0` OK, `1` KO, `2` INCONCLUSIVE, `3` STALE, `4` BLOCKED, `5` SKIPPED.
 
-BLOCKED is not a silent pass. Every BLOCKED gets read and attributed, because the harness routes the conditions it cannot judge here instead of guessing, and an unexamined BLOCKED is the one way a batch can quietly lose a real signal.
+BLOCKED is not a silent pass. Every BLOCKED gets read and attributed. The harness routes the conditions it cannot judge here instead of guessing, and an unexamined BLOCKED is the one way a batch can quietly lose a real signal.
 
 Attributing a BLOCKED never licenses fixing it by hand. Never edit a shipped service config or a deployment file to make a scenario pass. A scenario that cannot pass without such a change is a finding: report it and leave the row BLOCKED. A typed BLOCKED that names a real environment defect is the harness succeeding.
 
 ## 5. Traps that bite a batch
 
-- **A fixture that omits a column the product treats specially.** A missing value is not the same as a default, and a null can take a different branch from the value the product would have written itself. Seed every column the branch under test reads, explicitly.
+- **A fixture that omits a column the product treats specially.** A missing value is not the same as a default. A null can take a different branch from the value the product would have written itself. Seed every column the branch under test reads, explicitly.
 - **A fixture that never reaches the branch.** Before trusting a green row, check that its `setup` makes the product take the path the row names. Make the negative control as real as the positive one: a row that claims "X is not sent" needs a live path on which something else is sent.
 - **A shared singleton that a retry loop can exhaust.** A component that gives up for good after a few failed attempts will fail every later row, however correct. When a stub is broken, stop and ask for the restart; do not keep retrying.
 - **A fixture identity shared with another row.** Rows run on one shared environment, so make each row's identities unique.
@@ -81,7 +81,7 @@ The commonest genuine non-compilable is a row whose `expected` is a placeholder 
 - No unused imports and no unused top-level helper or constant. A helper copied from a sibling script and never called reads like an assert the row makes, and `lint.mjs` reports both.
 - Put every precondition inside `arrange`. A failure there reads BLOCKED, which is what a failed sign-in or a failed fixture is, and it never reads KO.
 - `fail()` is a product failure, `blocked()` is an unmet precondition, and `inconclusive()` means the harness cannot tell. Never use `fail()` for a missing precondition.
-- Make fixture identity unique to the row, and delete the row's own rows before seeding, so a half-finished earlier run cannot make this one pass or fail for the wrong reason.
+- Make fixture identity unique to the row, and delete the row's own rows before seeding. Then a half-finished earlier run cannot make this one pass or fail for the wrong reason.
 - One assert per clause of `expected`, each with a failure message that names the expected and the observed value.
 - Cardinality as well as identity. An assert that only checks "item X has outcome Y" cannot see a spurious extra item, so every bucket for which `expected` gives a count gets an explicit count assert.
 - Asserts come from `expected`, never from what the first rehearsal printed.
@@ -90,13 +90,13 @@ The commonest genuine non-compilable is a row whose `expected` is a placeholder 
 
 ## 8. Classification rules
 
-**Never let a `try` span an action that drives the product when its catch classifies `blocked()`.** Laundering a KO into BLOCKED is the worst failure this harness can have: it removes a real product bug from the count and points the reader at innocent infrastructure. Where a case is ambiguous, resolve it before the action, on independent evidence, instead of in a catch around it. Diagnose a precondition first, and then leave the action free to mean exactly what it says.
+**Never let a `try` span an action that drives the product when its catch classifies `blocked()`.** Laundering a KO into BLOCKED is the worst failure this harness can have. It removes a real product bug from the count and points the reader at innocent infrastructure. Where a case is ambiguous, resolve it before the action, on independent evidence, instead of in a catch around it. Diagnose a precondition first, and then leave the action free to mean exactly what it says.
 
 **An action against a stand-in's own interface must rethrow `blocked()`, and an action against the product's must stay KO.** The test is always whose interface it is. A failure in a stand-in the harness supplies would otherwise accuse the product.
 
-**Check a screen's `.kind` before using its `.value`.** `reg.screen()` returns `{kind, value}`. Screens sit outside the hashed fields and the lint is textual, so retyping a screen from one kind to another can make an assert test a value of the wrong kind, never match, and pass vacuously forever. A task that reads a screen directly guards the kind and calls `inconclusive()` when it changes.
+**Check a screen's `.kind` before using its `.value`.** `reg.screen()` returns `{kind, value}`. Screens sit outside the hashed fields and the lint is textual. Retyping a screen from one kind to another can therefore make an assert test a value of the wrong kind, never match, and pass vacuously forever. A task that reads a screen directly guards the kind and calls `inconclusive()` when it changes.
 
-**Let the ability capture the evidence.** On KO and BLOCKED the wrapper calls `evidence(dir)` on every ability of every actor, so a script never captures anything itself. An actor that lacks the ability a row needs has nothing to capture on exactly the failing runs where the evidence is needed, so give the actor that ability in the cast.
+**Let the ability capture the evidence.** On KO and BLOCKED the wrapper calls `evidence(dir)` on every ability of every actor, so a script never captures anything itself. An actor that lacks the ability a row needs has nothing to capture on exactly the failing runs where the evidence is needed. For that reason, give the actor that ability in the cast.
 
 ## 9. Observation-point preference
 
@@ -113,7 +113,7 @@ A single-row read that throws `Ko` on more than one row deserves care, because `
 
 ## 10. Poll and wait triage follows the row's own `expected`
 
-No fixed rule says what a terminal status means. It depends on what the row claims. One row may treat a terminal status as a real `fail()` because its `expected` says that outcome must not happen, and another may treat the same observation as the signal that it is safe to check a stand-in, because its `expected` is silent on that status.
+No fixed rule says what a terminal status means. It depends on what the row claims. One row may treat a terminal status as a real `fail()` because its `expected` says that outcome must not happen. Another may treat the same observation as the signal that it is safe to check a stand-in, because its `expected` is silent on that status.
 
 Asserting on something `expected` is silent about is an invented assert. For the same reason a poll timeout is triaged by what the row's own `expected` makes of each state, never collapsed to one verdict.
 

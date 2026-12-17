@@ -18,7 +18,7 @@
 
 5. What does it do that the others don't?
 
-   It runs PHP inside a container behind a guard that keeps a scenario out of the developer's real database. Every `tinker` body is wrapped in a connection guard that refuses the first query on any connection whose database name does not start with `dbPrefix`, and a refusal is Blocked because nothing ran. `artisan` is stricter. Before it runs a command, it asks which databases the command writes to and refuses unless every one starts with `dbPrefix`. An empty answer is a refusal, never "touches nothing". The prefix check is in code, so a project hook that names its own targets cannot widen it.
+   It runs PHP inside a container behind a guard that keeps a scenario out of the developer's real database. Every `tinker` body is wrapped in a connection guard that refuses the first query on any connection whose database name does not start with `dbPrefix`. A refusal is Blocked because nothing ran. `artisan` is stricter. Before it runs a command, it asks which databases the command writes to and refuses unless every one starts with `dbPrefix`. An empty answer is a refusal, never "touches nothing". The prefix check is in code, so a project hook that names its own targets cannot widen it.
 
 ### Levers
 
@@ -38,7 +38,7 @@
 
 `scope` is the opaque value of the project's `scope` hook. It is passed through to the hooks below and never read. `RunInTheApp` hands it to `artisan` and `tinker` as the `scope` option, and to the two worker levers as their `scope` argument. `LogLines` and `NoLogLine` are the core's log readers, which this adapter backs for a service named in `exec`.
 
-The connection guard checks every query that runs through the framework's connections, including a connection the body switches to or causes to be created, and a refusal is Blocked. It has two limits: a statement sent through the raw PDO handle bypasses it, and it checks the prefix of the database name but not the host, so a prefixed database on another server passes.
+The connection guard checks every query that runs through the framework's connections, including a connection the body switches to or causes to be created, and a refusal is Blocked. It has two limits. A statement sent through the raw PDO handle bypasses it, and it checks the prefix of the database name but not the host, so a prefixed database on another server passes.
 
 ### Registry keys
 
@@ -81,12 +81,12 @@ These three live in the project's `hooks.mjs`. They are optional, and the genera
 - `workerUser`: the user a detached worker starts as (`docker exec -u`). When null, docker's default user. Default: null.
 - `truncateLogsOnReset`: when true, reset empties every `storage/logs/*.log` of every `exec` service. Set it to false when the project's baseline restore already does that, because the step costs one exec per service per row. Default: true.
 - `noDatabaseOptions`: further `artisan` option names that make the same claim as `touchesNoDatabase`, for a project whose scripts already spell it another way. Each is still an explicit claim at the call site, and only the value `true` counts. Default: none.
-- `noDatabaseConflicts`: `artisan` option names that contradict the no-database claim, such as an option saying the command binds every database. A call that claims no database and sets one of these to `true` is `Blocked` before anything is probed or run, naming both options, because the guard must not pick between them. Default: none.
+- `noDatabaseConflicts`: `artisan` option names that contradict the no-database claim, such as an option saying the command binds every database. A call that claims no database and sets one of these to `true` is `Blocked` before anything is probed or run, naming both options. The reason is that the guard must not pick between them. Default: none.
 - `selftest.service`: an `exec` service. When set, `selftest.mjs` runs the artisan and tinker probes against it. When null, they are skipped.
 
 ### Other contributions
 
-- Reset, in the `normalize` phase: `storage-perms` widens `storage/logs` and `storage/framework/cache/data` to group-writable with `www-data` ownership and setgid directories, and never deletes. `truncate-logs` runs only when `truncateLogsOnReset` is true. A failure in either is Blocked. Keep the logs cleared on every reset, by this step or by the project's baseline restore: without it, a long run's daily log grows until a heavy request exhausts PHP's `memory_limit`, and every route behind it answers 500.
+- Reset, in the `normalize` phase: `storage-perms` widens `storage/logs` and `storage/framework/cache/data` to group-writable with `www-data` ownership and setgid directories, and never deletes. `truncate-logs` runs only when `truncateLogsOnReset` is true. A failure in either is Blocked. Keep the logs cleared on every reset, by this step or by the project's baseline restore. Without it, a long run's daily log grows until a heavy request exhausts PHP's `memory_limit`, and every route behind it answers 500.
 - Lint: `php-artisan` rejects a raw `php artisan` in compiled scripts. Use `artisan` or `tinker`.
 - Fatal log patterns: `Allowed memory size` and `PHP Fatal`.
 - Selftest: `artisan: runs in the container`, `artisan: a failing command surfaces as an error`, `artisan: refuses a write target outside the database prefix`, `tinker: multi-line file executes`, `tinker: dirs a root tinker creates are group-writable (worker gid can write them)` and `tinker: a failing script surfaces as an error`.

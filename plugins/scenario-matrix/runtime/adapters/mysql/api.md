@@ -14,7 +14,7 @@
 
 4. How do you force it to fail and undo that?
 
-   `FreezeSchema.named(schema)` (from the sql adapter) takes, through this adapter's `schemaFreeze` driver, a WRITE lock on every base table of one schema from a single long-lived client, so every query against that schema waits while every other schema and service carries on. The driver returns `{ restore }`, which unlocks and waits for the confirmation, and the interaction runs it when the actor's database ability is discarded. It needs `SCN_ALLOW_CONTAINER_FAULT=1`, and only a database whose name starts with `dbPrefix` can be frozen. The listing, the lock and the recovery all connect with the `db` entry's client. The lock lives as long as the client's connection, so a recovery armed on process exit, SIGTERM and SIGINT issues `KILL <connection id>` through a second connection. A lock that is not confirmed within 15 seconds is Blocked and the client is killed.
+   `FreezeSchema.named(schema)` (from the sql adapter) takes, through this adapter's `schemaFreeze` driver, a WRITE lock on every base table of one schema from a single long-lived client. Every query against that schema then waits, while every other schema and service carries on. The driver returns `{ restore }`, which unlocks and waits for the confirmation, and the interaction runs it when the actor's database ability is discarded. It needs `SCN_ALLOW_CONTAINER_FAULT=1`, and only a database whose name starts with `dbPrefix` can be frozen. The listing, the lock and the recovery all connect with the `db` entry's client. The lock lives as long as the client's connection, so a recovery armed on process exit, SIGTERM and SIGINT issues `KILL <connection id>` through a second connection. A lock that is not confirmed within 15 seconds is Blocked and the client is killed.
 
 5. What does it do that the others don't?
 
@@ -48,6 +48,6 @@ It runs every scenario's `db` setup statements against the real schema, so a mis
 ### Other contributions
 
 - Lint: `mysql-cli` rejects `mysql -u...` in compiled scripts. Use `sql`.
-- Fatal log patterns: `SQLSTATE`. It also matches an error a scenario provokes on purpose, such as a constraint violation the row asserts on, so read a hit against the row's intent before calling it fatal.
+- Fatal log patterns: `SQLSTATE`. It also matches an error a scenario provokes on purpose, such as a constraint violation the row asserts on. For that reason, read a hit against the row's intent before calling it fatal.
 - Selftest: `sql: positive` and `sql: guard refuses a dev database`. The guard probe never reaches docker.
 - Verify: `docker exec {container} {client} -N -e "SELECT COUNT(*) ..."` checks that a table exists in a database. `{container}` and `{client}` come from `reg.dbTarget('<db>')`.

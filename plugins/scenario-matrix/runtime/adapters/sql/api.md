@@ -4,7 +4,7 @@ This adapter is internal: detection never proposes it, and it arrives through th
 
 1. How is it stood up for real?
 
-   The databases run inside containers that the project's own compose file or `lifecycle.up` command starts. The adapter starts nothing. It reaches a database with `docker exec -i <container> <client...> <database>` and pipes the SQL over stdin, so the `docker` CLI must be on `PATH` and the container running. The call goes through the docker adapter's `dockerExecPooled`, which reuses one shell per container: each statement still starts its own client process, so no session state (an open transaction, a session variable, a temporary table) carries from one statement to the next. A container that is stopped, removed or unreachable fails as Blocked, never as a product failure.
+   The databases run inside containers that the project's own compose file or `lifecycle.up` command starts. The adapter starts nothing. It reaches a database with `docker exec -i <container> <client...> <database>` and pipes the SQL over stdin, so the `docker` CLI must be on `PATH` and the container running. The call goes through the docker adapter's `dockerExecPooled`, which reuses one shell per container. Each statement still starts its own client process. As a result, no session state (an open transaction, a session variable, a temporary table) carries from one statement to the next. A container that is stopped, removed or unreachable fails as Blocked, never as a product failure.
 
 2. How do you know it is ready, without waiting a fixed time?
 
@@ -12,7 +12,7 @@ This adapter is internal: detection never proposes it, and it arrives through th
 
 3. What deterministic marker shows it processed something?
 
-   A row. `Rows.from(db, text)` answers the rows a statement produced, so write the state the code under test should have left (an inserted row, a changed column) and read it back with `OneRow` or `Value`. Select the specific row by a unique key instead of counting.
+   A row. `Rows.from(db, text)` answers the rows a statement produced. To use it, write the state the code under test should have left (an inserted row, a changed column) and read it back with `OneRow` or `Value`. Select the specific row by a unique key instead of counting.
 
 4. How do you force it to fail and undo that?
 
@@ -20,7 +20,7 @@ This adapter is internal: detection never proposes it, and it arrives through th
 
 5. What does it do that the others don't?
 
-   It owns the guard that keeps a scenario inside its own databases, and it picks the client by dialect. `assertScnTarget` refuses any database whose name does not start with the configured `dbPrefix` (default `scn_`), before the registry is even consulted. A `db` entry names its dialect either by stating `dialect` or by its client: the adapter asks every installed `sql.<dialect>` driver whether its `clients` pattern matches the client's first word, and a client nobody claims is Blocked with the two remedies.
+   It owns the guard that keeps a scenario inside its own databases, and it picks the client by dialect. `assertScnTarget` refuses any database whose name does not start with the configured `dbPrefix` (default `scn_`), before the registry is even consulted. A `db` entry names its dialect either by stating `dialect` or by its client. The adapter asks every installed `sql.<dialect>` driver whether its `clients` pattern matches the client's first word, and a client nobody claims is Blocked with the two remedies.
 
 ### Registry keys
 
@@ -45,7 +45,7 @@ steps:
   - mutate: { db: { target: scn_app, sql: "UPDATE account SET disabled = 1 WHERE email = 'a@example.test'" } }
 ```
 
-`target` must start with `dbPrefix`, and the matrix self-check refuses any other. The adapter also owns the `seed` artifact kind: a seed artifact must name a `target` that starts with `dbPrefix`, and a matrix with any db target needs a top-level `infra` block with `provisioning`, `teardown` and `baseline_restore`. A dialect adapter's setup rehearsal, when it has one, runs these statements against the real schema.
+`target` must start with `dbPrefix`, and the matrix self-check refuses any other. The adapter also owns the `seed` artifact kind. A seed artifact must name a `target` that starts with `dbPrefix`, and a matrix with any db target needs a top-level `infra` block with `provisioning`, `teardown` and `baseline_restore`. A dialect adapter's setup rehearsal, when it has one, runs these statements against the real schema.
 
 ### The ability
 
