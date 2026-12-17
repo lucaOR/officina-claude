@@ -9,6 +9,7 @@ import functools
 import importlib.util
 import json
 import os
+import re
 import sys
 from itertools import combinations
 from pathlib import Path
@@ -192,6 +193,39 @@ def oversize_jit_rules(rules: list) -> list:
     return sorted([(f, n) for f, n in sized if n > cap], key=lambda x: (-x[1], x[0]))
 
 
+# A rule is read later by a model that has none of the session in front of it. These
+# caps are advisory and set to flag the long tail only: on this project's own 23 rules
+# a 25/30 cap flagged 22 of them, which is wallpaper, while 30/45 flags 4.
+TITLE_WORDS = 30
+SENTENCE_WORDS = 45
+_CODE_SPAN = re.compile(r"`[^`]*`")
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+
+
+def _words(text: str) -> int:
+    return len(_CODE_SPAN.sub("X", text).split())
+
+
+def wordy_rules(rules: list) -> list:
+    """Rules whose title or prose is long enough to hide a second claim: a title over
+    TITLE_WORDS, or a sentence over SENTENCE_WORDS in `trigger`, `rule` or `rationale`.
+    A code span counts as one word, so a command or a path does not make a rule wordy.
+
+    Advisory, not an error. Returns (fqid, field, words) for the longest offender in
+    each field, longest first."""
+    out = []
+    for r in rules:
+        n = _words(r.title or "")
+        if n > TITLE_WORDS:
+            out.append((r.fqid, "title", n))
+        for name in ("trigger", "rule", "rationale"):
+            text = getattr(r, name) or ""
+            longest = max((_words(x) for x in _SENTENCE_END.split(text.strip())), default=0)
+            if longest > SENTENCE_WORDS:
+                out.append((r.fqid, name, longest))
+    return sorted(out, key=lambda x: (-x[2], x[0], x[1]))
+
+
 # Build output and dependency trees dwarf the source and can never be a rule's target.
 _PRUNE = {".git", "node_modules", "vendor", "dist", "build", "coverage", "__pycache__",
           ".yarn", ".angular", ".gradle", ".venv", ".pytest_cache", "storage"}
@@ -373,6 +407,7 @@ def validate(rules: list, focus: str | None = None, roots: list | None = None,
         "fan_out": [f for f in fan_out(rules, focus, config) if f[2] != "none"],
         "id_only": id_only_rules(rules),
         "oversize_jit": oversize_jit_rules(rules),
+        "wordy": wordy_rules(rules),
         "unreachable_globs": unreachable_globs(rules, roots, config) if roots else [],
     }
 
@@ -393,7 +428,16 @@ def digest_drift(roots: list, config: dict | None = None) -> list:
     return out
 
 
-def findings(report: dict, oversize: bool = False) -> list:
+def wordy_text(report: dict) -> str:
+    worst_fqid, worst_field, worst_n = report["wordy"][0]
+    count = len({f for f, _, _ in report["wordy"]})
+    return (f"WARN wordy_rules: {count} rules have a title over {TITLE_WORDS} words or a "
+            f"sentence over {SENTENCE_WORDS} (longest: {worst_fqid} {worst_field}, "
+            f"{worst_n} words). One claim per sentence reads better with no session "
+            f"around it. Re-run with --wordy to list them.")
+
+
+def findings(report: dict, oversize: bool = False, wordy: bool = False) -> list:
     """The findings main() prints, as `{"category", "fqids", "text"}` dicts, in print order.
     `text` is the exact line the text output prints; `category` is its leading token. Unlike
     the text output, candidate clusters are always included, because the health sweep wants
@@ -434,6 +478,11 @@ def findings(report: dict, oversize: bool = False) -> list:
     if oversize:
         for fqid, n in report["oversize_jit"]:
             add("OVERSIZE", [fqid], f"OVERSIZE {n} B {fqid}")
+    if report["wordy"]:
+        add("WARN", sorted({f for f, _, _ in report["wordy"]}), wordy_text(report))
+    if wordy:
+        for fqid, field, n in report["wordy"]:
+            add("WORDY", [fqid], f"WORDY {n} words {fqid} {field}")
     for path in report["digest_drift"]:
         add("ERROR", [],
             f"ERROR digest_out_of_sync: {path} (rebuild with build_digest.py for that scope)")
@@ -445,6 +494,8 @@ def main():
     ap.add_argument("--focus", default=None, help="restrict candidates/fan-out to this FQID; candidate clusters print ONLY when focused")
     ap.add_argument("--oversize", action="store_true",
                     help="list every collapsed rule too large for the on-edit hook's per-file cap")
+    ap.add_argument("--wordy", action="store_true",
+                    help="list every rule whose title or prose has a sentence that is too long")
     ap.add_argument("--json", action="store_true",
                     help="print the findings as a JSON list of {category, fqids, text} instead "
                          "of text (candidate clusters included); the exit status is unchanged")
@@ -464,7 +515,7 @@ def main():
     failing = bool(report["errors"] or report["digest_drift"] or report["unreachable_globs"]
                    or report["scope_mismatch"])
     if a.json:
-        print(json.dumps(findings(report, a.oversize), indent=2))
+        print(json.dumps(findings(report, a.oversize, a.wordy), indent=2))
         sys.exit(1 if failing else 0)
 
     for kind, subject, target in report["errors"]:
@@ -496,10 +547,15 @@ def main():
     if a.oversize:
         for fqid, n in report["oversize_jit"]:
             print(f"OVERSIZE {n} B {fqid}")
+    if report["wordy"]:
+        print(wordy_text(report))
+    if a.wordy:
+        for fqid, field, n in report["wordy"]:
+            print(f"WORDY {n} words {fqid} {field}")
     for path in report["digest_drift"]:
         print(f"ERROR digest_out_of_sync: {path} (rebuild with build_digest.py for that scope)")
     printed = report["errors"] or report["fan_out"] or report["digest_drift"] \
-        or report["id_only"] or report["oversize_jit"] or report["unreachable_globs"] \
+        or report["id_only"] or report["oversize_jit"] or report["wordy"] or report["unreachable_globs"] \
         or report["scope_mismatch"] or (a.focus and report["candidates"])
     if not printed:
         print("Knowledge base clean: no errors, fan-out, or digest drift.")

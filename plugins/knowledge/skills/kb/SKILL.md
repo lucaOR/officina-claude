@@ -220,6 +220,10 @@ before the user dispositions it.
   on-edit hook's per-file byte cap, so the hook can never inject them. Advisory: `validate.py
   --oversize` lists the individual rules; shorten the body or accept that the body is reached only
   by looking the rule up (the digest's trailer says how).
+- `WARN wordy_rules` -> a one-line summary of rules with a title over 30 words or a `trigger`,
+  `rule` or `rationale` sentence over 45 words. A reader with no session in front of it loses a
+  second claim hidden in a long sentence. Advisory: `validate.py --wordy` lists them; split the
+  sentence, or move the second claim to its own rule. A code span counts as one word.
 
 **Ledger signal (`report.py`, full run only)**
 
@@ -262,7 +266,7 @@ are out of date. Propose updates; do not auto-rewrite bodies.
 **Verify clean.** After the accepted fixes are written (step 5), re-run `validate.py --lease <run id>`
 and confirm no `ERROR` lines remain and every surfaced `CANDIDATE` / `FAN-OUT` has a recorded
 decision (an edge, an accepted fix, or keep as-is). Rebuild the digest of any scope you changed
-(step 7). `WARN id_only_rule` and `WARN oversize_jit_rules` are advisory: they never change
+(step 7). `WARN id_only_rule`, `WARN oversize_jit_rules` and `WARN wordy_rules` are advisory: they never change
 `validate.py`'s exit code, so their presence does not block declaring the base clean. The registry
 YAML and its rebuilt `_digest.md` commit together in step 9, because `validate.py` treats digest
 drift as an `ERROR` that exits 1.
