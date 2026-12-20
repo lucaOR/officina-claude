@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Blocked } from './errors.mjs';
-import { LIB, REPO } from './paths.mjs';
+import { LIB, REPO, SCENARIOS_REL } from './paths.mjs';
 
 export const DEFAULTS = Object.freeze({
   version: 1,
@@ -16,7 +16,7 @@ export const DEFAULTS = Object.freeze({
     up: null,
     down: null,
     refusedExit: 78,
-    warmMarker: '.claude/scenarios/_infra/.scn-warm',
+    warmMarker: `${SCENARIOS_REL}/_infra/.scn-warm`,
     keepWarmEnv: 'SCN_KEEP_WARM',
   },
   reset: { baseline: null },

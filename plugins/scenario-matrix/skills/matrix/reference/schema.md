@@ -4,8 +4,8 @@ This page holds the matrix schema, its field rules, the state ops and the
 artifact store. It documents what the core self-check (`check.mjs`) knows.
 A row field, op, `env` hint, artifact kind or `env_registry` key beyond it is
 declared by the project or by an installed adapter, and is documented in
-`.claude/scenarios/_lib/project-api.md` and
-`.claude/scenarios/_lib/harness-api.md`. `scn_` stands for the database
+`<scn>/_lib/project-api.md` and
+`<scn>/_lib/harness-api.md`. `scn_` stands for the database
 prefix, `dbPrefix` in the database adapter's block under `adapters` in
 `_lib/scenarios.config.json` (default `scn_`).
 
@@ -65,7 +65,7 @@ scenarios:
     status: open                   # open|verified|drift|blocked
     last_run: null                 # date + OK/KO, set by /scenario-matrix:run
     bug_ref: null                  # bug id in a run report, set by /scenario-matrix:run
-    script: _scripts/billing/B-06.mjs     # relative to .claude/scenarios/; absent = uncompiled
+    script: _scripts/billing/B-06.mjs     # relative to <scn>/; absent = uncompiled
     compiled_from: 9f31ac4b2e77           # hash of id+behaviour+reach+actor+env+setup+expected at compile time
     compiled: "verified 2026-07-29"       # or "pending <reason>"; never set from a KO run
 ```
@@ -208,7 +208,7 @@ service-registry entry, a stub fixture, an oversized seed blob. These live in
 a **versioned artifact store** beside the matrix, and are injected into the
 *ephemeral* `scn_*` stack at run time — never written into product config.
 
-- **Store layout:** `.claude/scenarios/_artifacts/<epic>/` (the `_` prefix
+- **Store layout:** `<scn>/_artifacts/<epic>/` (the `_` prefix
   keeps it out of the `<epic>.yaml` matrix glob). Subdirs by kind, such as
   `seeds/*` for oversized seed blobs. The project documents its own kinds'
   subdirs in `_lib/project-api.md`.

@@ -9,6 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { basename } from 'node:path';
 import { Blocked } from './errors.mjs';
 import { adapterConfig } from './config.mjs';
+import { SCENARIOS_REL } from './paths.mjs';
 import { addEnvironmentFailure, addReadyProbe } from './docker.mjs';
 import { armRecovery, defaultReraiseSignal, requireOptIn } from './adapter-docker.mjs';
 import { assertScnTarget, dbPrefix, dockerRun, parseDbEntry, parseRows, scalar, sql } from './db.mjs';
@@ -272,7 +273,7 @@ export const fatalLogPatterns = ['SQLSTATE'];
 // --- rehearse and verify ---
 
 export const rehearse = {
-  command: 'node .claude/scenarios/_lib/rehearse-sql.mjs {matrix} [--family {family}] [--mutates]',
+  command: `node ${SCENARIOS_REL}/_lib/rehearse-sql.mjs {matrix} [--family {family}] [--mutates]`,
 };
 
 // `{container}` and `{client}` come from `reg.dbTarget('{db}')`.

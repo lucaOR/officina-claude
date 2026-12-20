@@ -63,6 +63,8 @@ Then ask the user to confirm or edit the table. Write nothing, and run no `apply
 
 ## 4. Write
 
+By default the harness lives in `.claude/scenarios`. If the user wants it elsewhere (for example `contract/conformance`), pass `--dir <repo-relative dir>` to `detect`, `plan` and `apply`; `apply` then writes `.claude/scenario-matrix.json` with `scenariosDir`, and every later command (`upgrade`, `verify`, the skills) finds the harness through it. `where <repo>` prints the dir in use. To move an installed harness, `git mv` the folder and edit `scenariosDir`.
+
 Run `plan <repo> --adapters a,b` and read it. Then run `apply <repo> --adapters a,b`.
 
 The plan tells you what `apply` writes. Fresh mode copies the core and the chosen adapters, and generates `adapters.mjs`, `index.mjs` and `harness-api.md`. It seeds `hooks.mjs`, `project-exports.mjs`, `project-api.md`, the config and the docs from templates, and never overwrites one that already exists. Then fill the seeded `hooks.mjs` from the inventory: uncomment the hooks the project needs, and leave a comment wherever the inventory found nothing, as the template shows.
@@ -75,7 +77,7 @@ When the project does not start the system under test, because it tests a server
 
 Adopt replaces the existing harness files in place. The plan also lists `replace`, `keep`, `tests replaced`, the export lines moved to `project-exports.mjs`, and `skillMentions`.
 
-1. If `apply` exits 3, ask the user to commit or revert `.claude/scenarios/`, then rerun. The swap must be one reviewable diff.
+1. If `apply` exits 3, ask the user to commit or revert the scenarios dir (`.claude/scenarios/` by default), then rerun. The swap must be one reviewable diff.
 2. Before you rely on any new test, move the project-specific cases of each replaced test into a `project-*.test.mjs` that tests `hooks.mjs` and the moved modules. Read the old test with `git show HEAD:<path>`. Other tests are kept as they are.
 3. Write `hooks.mjs`. For each replaced file, read the old version with `git show HEAD:<path>` against `${CLAUDE_SKILL_DIR}/../../reference/harness-api.md`, and move its project-specific behaviour into hooks or into a project module. Project-owned files stay byte for byte.
 4. Write the project's cast and tasks. Export `cast = Cast.of({ name: prepare })` from `hooks.mjs`, so that each actor a row names gets its persona abilities there, with its own credentials. Write the project's tasks and questions, such as how an actor signs in, in files under `_lib/`, and export them by name through `project-exports.mjs`. A 0.2.x `login:` op becomes a task the script performs inside `arrange`, which for a browser flow is `Flow.called`.

@@ -1,12 +1,38 @@
 // The one place the harness works out where it is on disk. Every path is
 // derived from this file's own location, so a clone runs wherever it sits, and
 // a move of the harness needs one edit here rather than one per module.
-import { existsSync, realpathSync } from 'node:fs';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { delimiter, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-export const SCENARIOS = join(REPO, '.claude/scenarios');
+// The harness dir is wherever this lib sits (<scenarios dir>/_lib), so moving the folder needs no
+// edit. The repo root is found from it: the default .claude/scenarios is two levels below it; any
+// other dir is named by the pointer file .claude/scenario-matrix.json at the root, or failing that
+// sits under the nearest .git.
+export const SCENARIOS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+const POINTER = join('.claude', 'scenario-matrix.json');
+
+function pointsAt(root, dir) {
+  try {
+    const rel = JSON.parse(readFileSync(join(root, POINTER), 'utf8')).scenariosDir;
+    return typeof rel === 'string' && resolve(root, rel) === dir;
+  } catch {
+    return false;
+  }
+}
+
+function findRepo(dir) {
+  if (dir.endsWith(`${sep}.claude${sep}scenarios`)) return resolve(dir, '../..');
+  for (let at = dirname(dir); ; at = dirname(at)) {
+    if (pointsAt(at, dir) || existsSync(join(at, '.git'))) return at;
+    if (dirname(at) === at) throw new Error(`no repository root above ${dir}: add ${POINTER} with {"scenariosDir": ...} at the root`);
+  }
+}
+
+export const REPO = findRepo(SCENARIOS);
+// Repo-relative, POSIX-style: what a config default or a message shows the user.
+export const SCENARIOS_REL = relative(REPO, SCENARIOS).split(sep).join('/');
 export const LIB = join(SCENARIOS, '_lib');
 export const INFRA = join(SCENARIOS, '_infra');
 export const SCRIPTS = join(SCENARIOS, '_scripts');

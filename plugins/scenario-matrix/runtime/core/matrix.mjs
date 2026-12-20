@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import YAML from 'yaml';
 import { Blocked } from './errors.mjs';
+import { SCENARIOS_REL } from './paths.mjs';
 
 const BOOL = 'tag:yaml.org,2002:bool';
 
@@ -76,7 +77,7 @@ export function assertPyYamlParity(parse = text => parseMatrixText(text, '<yaml 
     throw new Blocked(
       `the installed yaml package no longer parses a matrix as PyYAML does (got ${JSON.stringify(got)}, `
       + `want ${JSON.stringify(PARITY_WANT)}), so compiled_from hashes would drift. Pin "yaml": "2.9.1" in `
-      + '.claude/scenarios/_lib/package.json and run npm install there.',
+      + `${SCENARIOS_REL}/_lib/package.json and run npm install there.`,
     );
   }
 }

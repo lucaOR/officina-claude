@@ -3,7 +3,8 @@ import { dirname, join, relative } from 'node:path';
 import { loadCatalog, resolveAdapters, PLUGIN_ROOT } from './catalog.mjs';
 import { adaptersModule, harnessApi, indexModule, parseProjectExports } from './generate.mjs';
 import { sha256, writeManifest } from './manifest.mjs';
-import { GENERATED, LIB_DIR, npmDependencies } from './plan.mjs';
+import { GENERATED, LIB_DIR, SCENARIOS_DIR, npmDependencies } from './plan.mjs';
+import { DEFAULT_SCENARIOS_DIR } from './scenarios-dir.mjs';
 
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'));
 const writeJson = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
@@ -67,6 +68,14 @@ function seededConfig(template, chosen, infra) {
   return config;
 }
 
+// The seeded docs and infra placeholders name the default dir; a project that chose another gets its own.
+function retarget(file) {
+  if (SCENARIOS_DIR === DEFAULT_SCENARIOS_DIR) return;
+  const text = readFileSync(file, 'utf8');
+  const from = DEFAULT_SCENARIOS_DIR.split('\\').join('/');
+  if (text.includes(from)) writeFileSync(file, text.split(from).join(SCENARIOS_DIR.split('\\').join('/')));
+}
+
 // Writes a plan: the plugin-owned files, the seeded project files, the infra placeholders, the
 // merged package.json, the generated files, and last the manifest. Returns the repo-relative paths written.
 export function apply(repo, plan, { pluginRoot = PLUGIN_ROOT } = {}) {
@@ -95,13 +104,17 @@ export function apply(repo, plan, { pluginRoot = PLUGIN_ROOT } = {}) {
     if (w.kind === 'config') {
       mkdirSync(dirname(abs(w.path)), { recursive: true });
       writeJson(abs(w.path), seededConfig(w.from, chosen, plan.infra));
-    } else putFile(abs(w.path), w.from);
+    } else {
+      putFile(abs(w.path), w.from);
+      retarget(abs(w.path));
+    }
     written.push(w.path);
   }
 
   for (const { path, from } of plan.infra) {
     if (existsSync(abs(path))) continue;
     putFile(abs(path), from);
+    retarget(abs(path));
     written.push(path);
   }
 

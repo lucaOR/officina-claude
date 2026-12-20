@@ -12,8 +12,8 @@ names. The Node binary is `node` from `PATH`, version 20 or later. `scn_` below 
 Pull matrix rows with `query.mjs`, never by reading the whole matrix file:
 
 ```bash
-node .claude/scenarios/_lib/query.mjs <epic> <sel>      # one id, or a family prefix
-node .claude/scenarios/_lib/query.mjs <epic> --infra    # provisioning/perimeter preamble
+node <scn>/_lib/query.mjs <epic> <sel>      # one id, or a family prefix
+node <scn>/_lib/query.mjs <epic> --infra    # provisioning/perimeter preamble
 ```
 
 
@@ -21,10 +21,10 @@ node .claude/scenarios/_lib/query.mjs <epic> --infra    # provisioning/perimeter
 
 | File | Holds | Read it |
 |---|---|---|
-| `.claude/scenarios/_lib/scenarios.config.json` | `runsDir` (where a run writes), `monitor` (the live collector command, or `null`), `lifecycle` (the bring-up and teardown commands, `refusedExit`) | before every batch run |
-| `.claude/scenarios/_lib/harness-api.md` | the result contract, the lifecycle hooks `run.mjs` calls and `summaryExtras`; then one page per installed adapter, whose "Other contributions" list its `Fatal log patterns:`, its reset steps and its `Lint:` rules; then the project's levers | before every batch run, and when diagnosing a `KO` |
-| `.claude/scenarios/_lib/project-api.md` | what the project documents beyond its levers, each section only when it has one: `## Run environment` (the variables to export when starting `run.mjs`), `## Bring-up` (what its bring-up starts, checks and refuses), `## Teardown` (the lines a successful teardown prints), `## Monitor` (what its monitor records, and where), `## Fatal log patterns` (patterns no adapter contributes) | before every batch run, and when diagnosing |
-| `.claude/scenarios/_lib/hooks.mjs` | the project's lifecycle hooks, when it defines them | when a bring-up, its verification or a teardown fails |
+| `<scn>/_lib/scenarios.config.json` | `runsDir` (where a run writes), `monitor` (the live collector command, or `null`), `lifecycle` (the bring-up and teardown commands, `refusedExit`) | before every batch run |
+| `<scn>/_lib/harness-api.md` | the result contract, the lifecycle hooks `run.mjs` calls and `summaryExtras`; then one page per installed adapter, whose "Other contributions" list its `Fatal log patterns:`, its reset steps and its `Lint:` rules; then the project's levers | before every batch run, and when diagnosing a `KO` |
+| `<scn>/_lib/project-api.md` | what the project documents beyond its levers, each section only when it has one: `## Run environment` (the variables to export when starting `run.mjs`), `## Bring-up` (what its bring-up starts, checks and refuses), `## Teardown` (the lines a successful teardown prints), `## Monitor` (what its monitor records, and where), `## Fatal log patterns` (patterns no adapter contributes) | before every batch run, and when diagnosing |
+| `<scn>/_lib/hooks.mjs` | the project's lifecycle hooks, when it defines them | when a bring-up, its verification or a teardown fails |
 
 ## What run.mjs does
 
@@ -63,7 +63,7 @@ what to fix.
 stderr (`reclaiming stale lock …`). No action is needed. **If the lock is held by a live pid** (or
 can't be parsed), `run.mjs` fails fast, naming the holding pid and epic in its error (`another run
 holds the scn stack: …`). Report that to the user verbatim. Never delete
-`.claude/scenarios/_lib/.lock` on your own initiative — only the user, having independently
+`<scn>/_lib/.lock` on your own initiative — only the user, having independently
 confirmed the holding process is actually dead, clears it.
 
 ## Live monitoring (every batch run)
@@ -108,7 +108,7 @@ fatal patterns were defined, rather than claiming none fired.
    `monitor` is set: `mkdir -p {dir}`, then the config command, with `{dir}`
    filled in.
 2. **Start `run.mjs`** in the background with its output in `{log}`
-   (`mkdir -p RUN && node .claude/scenarios/_lib/run.mjs <epic> <sel> > {log} 2>&1`).
+   (`mkdir -p RUN && node <scn>/_lib/run.mjs <epic> <sel> > {log} 2>&1`).
    When `_lib/project-api.md` has a `## Run environment` section, prefix the
    command with the variables it lists. You run in a fresh context, so a
    variable the parent session was told to export reaches you only this way.
@@ -202,11 +202,11 @@ by hand from its prose.
      `results.json` for this path. Cross-check the Bash call's exit code
      against `_lib/result.mjs`'s exit contract as a sanity check.
 2. **Cross-reference the matrix**
-   (`node .claude/scenarios/_lib/query.mjs <epic> <id>`) for each id's
+   (`node <scn>/_lib/query.mjs <epic> <id>`) for each id's
    `behaviour` text — the results carry only the id, not the behaviour
    description.
 3. **Diagnose every `KO`** into a bug entry (format below): read the script
-   at `.claude/scenarios/_scripts/<epic>/<id>.mjs` plus its evidence
+   at `<scn>/_scripts/<epic>/<id>.mjs` plus its evidence
    directory, `RUN/<id>/` (its `logs/` slices included), and its entry in
    `{failures}`, to find the in-perimeter root cause. `BLOCKED` and
    `INCONCLUSIVE` are not bugs — report them as such with their `why`, never
@@ -222,7 +222,7 @@ by hand from its prose.
    changes what was previously recorded.
 5. **Stamp the matrix**: for each selected scenario, write `last_run`
    (today's date + the driver's result string) and `bug_ref` (if a bug entry
-   was created) into `.claude/scenarios/<epic>.yaml`. Map `result` onto the
+   was created) into `<scn>/<epic>.yaml`. Map `result` onto the
    matrix's own `status` lifecycle (`open` / `verified` / `drift` /
    `blocked` — see Field rules in `/scenario-matrix:matrix`'s schema
    reference): `OK` -> `verified`, `KO` -> `drift`, `BLOCKED` -> `blocked`.
@@ -266,7 +266,7 @@ Ran `run.mjs billing <selection>` -> provisioned -> ran suite -> torn down
 - **Root cause:** email comparison is case-sensitive (`===` on the raw email);
   `Alice@x.com` and `alice@x.com` miss each other, so the dedup guard never
   fires.
-- **Reproduction:** `.claude/scenarios/_scripts/billing/B-06.mjs` — the
+- **Reproduction:** `<scn>/_scripts/billing/B-06.mjs` — the
     compiled script already is the reproduction; run it again to replay it
     verbatim. Decisive check baked into the script: the accounts of
     `scn_accounts` grouped by lower-cased email — observed one group with
@@ -388,7 +388,7 @@ a finding instead.
    `evidence`, on a row with something to capture (a page), isn't the runner's bug to fix, but flag
    it. No ability the row's actors held captured anything, so the cast may be missing the ability
    that owns the evidence, which the project fixes in its cast.
-3. `node .claude/scenarios/_lib/lint.mjs <epic>`
+3. `node <scn>/_lib/lint.mjs <epic>`
    prints `lint: clean`.
 4. The driver's teardown actually succeeded: `run.mjs` printed no
    `teardown step failed:` line, and the teardown's own output in `{log}`

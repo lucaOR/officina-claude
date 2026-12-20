@@ -7,5 +7,5 @@
 # Exit 0 once the data is restored. Any other exit fails the row's reset, so the row is BLOCKED.
 # This placeholder exits 78 on purpose: a baseline that restored nothing would let every row run on
 # whatever the previous one left behind.
-echo "baseline.sh is a placeholder: edit .claude/scenarios/_infra/baseline.sh so it restores the data to its known state." >&2
+echo "baseline.sh is a placeholder: edit this file (_infra/baseline.sh) so it restores the data to its known state." >&2
 exit 78

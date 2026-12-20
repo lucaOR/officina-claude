@@ -25,7 +25,8 @@ export function verify(repo, { live = false } = {}, { run = defaultRun, out = co
     check(`lint ${epic}`, 'node', ['_lib/lint.mjs', epic], scenarios);
     check(`plan ${epic}`, 'node', ['_lib/run.mjs', epic, '--plan'], scenarios);
   }
-  check('import index.mjs', 'node', ['--input-type=module', '-e', "await import('./index.mjs')"], libDir);
+  // No space in the probe: on Windows the runner goes through a shell that splits arguments at spaces.
+  check('import index.mjs', 'node', ['--input-type=module', '-e', "import('./index.mjs')"], libDir);
   check('npm test', 'npm', ['test'], libDir);
   for (const epic of epics) {
     if (live) check(`selftest ${epic}`, 'node', ['_lib/selftest.mjs', epic], scenarios);
