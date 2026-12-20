@@ -117,7 +117,7 @@ export function checkExports(libDir, chosen, catalog, previous) {
   }
 }
 
-// Writes the plan in place. Exit 3 before any write unless `.claude/scenarios` is clean in git;
+// Writes the plan in place. Exit 3 before any write unless the scenarios dir is clean in git;
 // exit 4 after the writes when an old export name is no longer provided.
 export function applyAdopt(repo, plan, { pluginRoot = PLUGIN_ROOT } = {}) {
   const status = spawnSync('git', ['status', '--porcelain', '--', SCENARIOS_DIR], { cwd: repo, encoding: 'utf8' });

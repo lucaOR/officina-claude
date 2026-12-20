@@ -1,6 +1,6 @@
 # Compile procedure (`<epic> compile [selection]`)
 
-Turns a built row into an executable script under `.claude/scenarios/_scripts/<epic>/<id>.mjs` and
+Turns a built row into an executable script under `<scn>/_scripts/<epic>/<id>.mjs` and
 rehearses it once, live, before the row is trusted. A compiled script shares the whole-file exit
 contract: `0` OK, `1` KO, `2` INCONCLUSIVE, `3` STALE, `4` BLOCKED. STALE means the script's own
 runtime gate found the `compiledFrom` it was given no longer matches the row's current hash.
@@ -11,7 +11,7 @@ compile time only ever meaningfully lands on `0`/`1`/`2`. A script can't be STAL
 was just compiled from, and a BLOCKED rehearsal reads as a compile-time precondition problem to fix,
 not a result to stamp.
 
-Read `.claude/scenarios/_lib/harness-api.md` and `.claude/scenarios/_lib/project-api.md` before
+Read `<scn>/_lib/harness-api.md` and `<scn>/_lib/project-api.md` before
 compiling. Together they list the names a compiled script may import. They are the core's Screenplay
 names, one section per installed adapter (its ability, its activities and its raw levers), then the
 project's own tasks and questions. This page never lists them by name. A name those pages do not
@@ -100,7 +100,7 @@ The route is one of two:
 1. Require the scn stack up and `_lib/selftest.mjs` green before compiling
    anything — compiling against a broken lever bakes in a false green:
    ```bash
-   cd <repo-root>/.claude/scenarios
+   cd <repo-root>/<scn>
    node _lib/selftest.mjs <epic>
    ```
    `selftest: N check(s) ran, M failed` with `M` above `0` — stop and fix the
@@ -152,7 +152,7 @@ The route is one of two:
    using the same hash for the header and for `compiledFrom`. Never write one without the other.
 5. Rehearse:
    ```bash
-   cd <repo-root>/.claude/scenarios
+   cd <repo-root>/<scn>
    node _scripts/<epic>/<id>.mjs
    ```
 6. Exit `0` (OK) -> stamp `script` (the path just written), `compiled_from`

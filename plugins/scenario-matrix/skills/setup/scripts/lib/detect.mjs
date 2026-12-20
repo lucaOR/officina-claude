@@ -1,12 +1,16 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
+import { SCENARIOS_DIR, LIB_DIR } from './scenarios-dir.mjs';
 
 const SKIPPED_DIRS = new Set(['node_modules', 'vendor', '.git']);
 const MAX_DEPTH = 2; // directories below the repo root
-const SCENARIOS = '.claude/scenarios';
-const LIB = `${SCENARIOS}/_lib`;
+// The harness dir is chosen per project (scenarios-dir.mjs), so these are read at call time.
+const posix = p => p.split('\\').join('/');
+const scenarios = () => posix(SCENARIOS_DIR);
+const lib = () => posix(LIB_DIR);
+const matrixFile = f => f.startsWith(`${scenarios()}/`) && /^[^/]+\.yaml$/.test(f.slice(scenarios().length + 1));
 const RUNNABLE_NAME = /up|down|start|stop|seed|dump|restore|reset|baseline/i;
-const MANIFEST = `${LIB}/.plugin-manifest.json`;
+const manifest = () => `${lib()}/.plugin-manifest.json`;
 
 // Anchored at the repo root: `*` stays inside one segment, `**/` spans zero or more directories.
 export function globToRegExp(glob) {
@@ -39,9 +43,13 @@ function walk(repo) {
     }
   };
   visit('', 0);
-  // The harness lib sits deeper than the limit, but its own manifest is a signal source.
-  if (existsSync(join(repo, LIB))) {
-    for (const entry of listDir(join(repo, LIB))) if (!entry.isDirectory()) files.push(`${LIB}/${entry.name}`);
+  // The harness dir and its lib may sit deeper than the limit; the matrices and the lib's own
+  // manifest are signal sources. Add what the walk did not reach.
+  for (const dir of [scenarios(), lib()]) {
+    for (const entry of listDir(join(repo, dir))) {
+      const path = `${dir}/${entry.name}`;
+      if (!entry.isDirectory() && !files.includes(path)) files.push(path);
+    }
   }
   return files;
 }
@@ -160,17 +168,17 @@ function listTree(repo, rel) {
 }
 
 function inventory(repo, files) {
-  const matrices = files.filter(f => /^\.claude\/scenarios\/[^/]+\.yaml$/.test(f)).map(f => basename(f));
-  const libFiles = files.filter(f => f.startsWith(`${LIB}/`)).map(f => basename(f)).filter(n => n !== '.plugin-manifest.json').sort();
+  const matrices = files.filter(matrixFile).map(f => basename(f));
+  const libFiles = files.filter(f => f.startsWith(`${lib()}/`)).map(f => basename(f)).filter(n => n !== '.plugin-manifest.json').sort();
   let packageScripts = [];
   if (files.includes('package.json')) {
     try { packageScripts = Object.keys(JSON.parse(readText(repo, 'package.json')).scripts ?? {}); } catch { /* an unreadable manifest has no scripts */ }
   }
   const makefile = files.find(f => f === 'Makefile');
   const makeTargets = makefile ? [...readTextOrEmpty(repo, makefile).matchAll(/^([A-Za-z0-9_][A-Za-z0-9_./-]*)\s*:(?!=)/gm)].map(m => m[1]) : [];
-  const scriptFiles = files.filter(f => !f.startsWith('.claude/') && /\.sh$/.test(f) && RUNNABLE_NAME.test(basename(f)));
+  const scriptFiles = files.filter(f => !f.startsWith('.claude/') && !f.startsWith(`${scenarios()}/`) && /\.sh$/.test(f) && RUNNABLE_NAME.test(basename(f)));
   return {
-    harness: { libFiles, matrices, scripts: listTree(repo, `${SCENARIOS}/_scripts`), infra: listTree(repo, `${SCENARIOS}/_infra`) },
+    harness: { libFiles, matrices, scripts: listTree(repo, `${scenarios()}/_scripts`), infra: listTree(repo, `${scenarios()}/_infra`) },
     compose: files.filter(f => /(^|\/|-)compose[^/]*\.ya?ml$/.test(f)),
     scripts: [...scriptFiles, ...packageScripts.map(name => `npm run ${name}`)],
     makeTargets,
@@ -179,11 +187,11 @@ function inventory(repo, files) {
 }
 
 export function detect(repo, catalog) {
-  const mode = !existsSync(join(repo, LIB)) ? 'fresh' : existsSync(join(repo, MANIFEST)) ? 'upgrade' : 'adopt';
+  const mode = !existsSync(join(repo, lib())) ? 'fresh' : existsSync(join(repo, manifest())) ? 'upgrade' : 'adopt';
   const files = walk(repo);
   let cache;
   const registries = () => (cache ??= files
-    .filter(f => /^\.claude\/scenarios\/[^/]+\.yaml$/.test(f))
+    .filter(matrixFile)
     .flatMap(file => registryKeys(repo, file).map(k => ({ ...k, file }))));
   const ctx = { repo, files, registries };
   const adapters = [];

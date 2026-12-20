@@ -1,5 +1,5 @@
 // Single source of environment facts for compiled scenario scripts: parses
-// infra.env_registry out of the epic's matrix (.claude/scenarios/<epic>.yaml,
+// infra.env_registry out of the epic's matrix (<scenarios dir>/<epic>.yaml,
 // or <SCN_MATRIX_DIR>/<epic>.yaml when that variable is set). The matrix is
 // read by matrix.mjs, which parses it exactly as PyYAML would.
 //
@@ -47,7 +47,7 @@ function declaredLogSources(raw) {
 
 // Testing seam: loadRegistry(epic) resolves the standard matrix path and
 // delegates here. Tests load a fixture YAML straight from disk without
-// hardcoding a path outside .claude/scenarios/ into the public loadRegistry(epic)
+// hardcoding a path outside the scenarios dir into the public loadRegistry(epic)
 // API. `opts` reach the project's `registry` hook unchanged.
 export function loadRegistryFromPath(path, epic = basename(path, '.yaml'), opts = {}) {
   const matrix = readMatrix(path);

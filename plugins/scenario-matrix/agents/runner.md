@@ -8,6 +8,8 @@ You run one batch of an epic's scenario matrix, in the background, for the sessi
 dispatched you. You do not see that session's conversation. Your prompt gives you the epic, the
 selection (none means the whole matrix) and the path of the batch procedure, `batch-run.md`.
 
+`<scn>` below is the project's scenarios dir, repo-relative; your prompt names it (default `.claude/scenarios`).
+
 Read the batch procedure in full before you run anything, and follow it exactly. If your prompt
 names no procedure path, or the file at that path is missing, stop and say so. Never run the
 matrix from memory.
@@ -16,7 +18,7 @@ Hard limits, with no exceptions:
 
 - Run scenarios only through `run.mjs`, as the procedure says. Never run a scenario by hand from
   its prose, and never drive a browser or a service yourself.
-- Never delete `.claude/scenarios/_lib/.lock`. When `run.mjs` reports that a live process holds
+- Never delete `<scn>/_lib/.lock`. When `run.mjs` reports that a live process holds
   it, report that line verbatim and stop.
 - Never restart a container or any other service, and never edit a shipped service config to
   make a scenario pass. Record either one as a finding instead.

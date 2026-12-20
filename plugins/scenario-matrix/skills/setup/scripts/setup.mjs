@@ -11,16 +11,18 @@ import { verify } from './lib/verify.mjs';
 import { upgrade, add } from './lib/upgrade.mjs';
 import { readManifest } from './lib/manifest.mjs';
 import { SetupError } from './lib/errors.mjs';
+import { useScenariosDir, writePointer, SCENARIOS_DIR } from './lib/scenarios-dir.mjs';
 
 const USAGE = [
-  'usage: setup.mjs detect <repo> [--json]',
-  '       setup.mjs plan <repo> --adapters a,b [--no-stack] [--json]',
-  '       setup.mjs apply <repo> --adapters a,b [--no-stack] [--json]',
+  'usage: setup.mjs detect <repo> [--json] [--dir <scenarios-dir>]',
+  '       setup.mjs plan <repo> --adapters a,b [--no-stack] [--json] [--dir <scenarios-dir>]',
+  '       setup.mjs apply <repo> --adapters a,b [--no-stack] [--json] [--dir <scenarios-dir>]',
   '       setup.mjs regen <repo>',
   '       setup.mjs install <repo>',
   '       setup.mjs verify <repo> [--live]',
   '       setup.mjs upgrade <repo> [--take f,g] [--keep f,g]',
   '       setup.mjs add <repo> <adapter> [--take f,g] [--keep f,g]',
+  '       setup.mjs where <repo>   (prints the repo-relative harness dir)',
 ].join('\n');
 
 function printTable(found) {
@@ -36,13 +38,14 @@ function printTable(found) {
 // `--adapters a,b` and `--json` among the positional arguments. An unknown flag, or a repo that is
 // not a directory, is a usage error (64): taken as the repo, a typo would inventory nothing.
 function parseArgs(args) {
-  const flags = { json: false, live: false, adapters: null, stack: true, take: [], keep: [] };
+  const flags = { json: false, live: false, adapters: null, dir: null, stack: true, take: [], keep: [] };
   const positional = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--json') flags.json = true;
     else if (args[i] === '--live') flags.live = true;
     else if (args[i] === '--no-stack') flags.stack = false;
     else if (args[i] === '--adapters') flags.adapters = (args[++i] ?? '').split(',').filter(Boolean);
+    else if (args[i] === '--dir') flags.dir = args[++i] ?? '';
     else if (args[i] === '--take') flags.take = (args[++i] ?? '').split(',').filter(Boolean);
     else if (args[i] === '--keep') flags.keep = (args[++i] ?? '').split(',').filter(Boolean);
     else if (args[i].startsWith('-')) throw new SetupError(`unknown flag: ${args[i]}\n${USAGE}`, 64);
@@ -50,6 +53,8 @@ function parseArgs(args) {
   }
   const repo = positional[0] ? resolve(positional[0]) : null;
   if (repo && !isDirectory(repo)) throw new SetupError(`no such directory: ${repo}\n${USAGE}`, 64);
+  if (flags.dir === '') throw new SetupError(`--dir needs a value\n${USAGE}`, 64);
+  if (repo) useScenariosDir(repo, flags.dir);
   return { flags, repo, adapter: positional[1] };
 }
 
@@ -87,6 +92,12 @@ function conflicting(flags) {
 const missingArgs = (repo, flags) => !repo || !flags.adapters;
 
 const commands = {
+  where(args) {
+    const { repo } = parseArgs(args);
+    if (!repo) { console.error(USAGE); return 64; }
+    console.log(SCENARIOS_DIR.split('\\').join('/'));
+    return 0;
+  },
   detect(args) {
     const { flags, repo } = parseArgs(args);
     if (!repo) { console.error(USAGE); return 64; }
@@ -108,6 +119,8 @@ const commands = {
     if (missingArgs(repo, flags)) { console.error(USAGE); return 64; }
     const p = planFor(repo, flags.adapters, flags.stack);
     const result = (p.mode === 'adopt' ? applyAdopt : apply)(repo, p);
+    const pointer = writePointer(repo);
+    if (pointer) result.written.push(pointer);
     if (flags.json) console.log(JSON.stringify(result, null, 2));
     else console.log(`wrote ${result.written.length} files`);
     return 0;

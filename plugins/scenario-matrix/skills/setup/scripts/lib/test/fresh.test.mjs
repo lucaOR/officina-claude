@@ -202,7 +202,7 @@ test('verify runs selftest only with --live', () => {
   const offline = record();
   const { lines, out } = quiet();
   const result = verify(repo, { live: false }, { run: offline.run, out });
-  assert.deepEqual(offline.calls, ['node check.mjs demo.yaml', 'node lint.mjs demo', 'node run.mjs demo --plan', "node --input-type=module -e await import('./index.mjs')", 'npm test']);
+  assert.deepEqual(offline.calls, ['node check.mjs demo.yaml', 'node lint.mjs demo', 'node run.mjs demo --plan', "node --input-type=module -e import('./index.mjs')", 'npm test']);
   assert.equal(result.ok, true);
   assert.ok(lines.some(l => /selftest/.test(l) && /skipped/.test(l)));
   const live = record();

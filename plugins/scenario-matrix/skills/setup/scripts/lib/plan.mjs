@@ -2,9 +2,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import { loadCatalog, resolveAdapters, PLUGIN_ROOT } from './catalog.mjs';
 
-export const SCENARIOS_DIR = join('.claude', 'scenarios');
-export const LIB_DIR = join(SCENARIOS_DIR, '_lib');
-export const INFRA_DIR = join(SCENARIOS_DIR, '_infra');
+import { SCENARIOS_DIR, LIB_DIR, INFRA_DIR } from './scenarios-dir.mjs';
+export { SCENARIOS_DIR, LIB_DIR, INFRA_DIR };
 export const GENERATED = ['adapters.mjs', 'index.mjs', 'harness-api.md'];
 const INFRA_SCRIPTS = ['up.sh', 'down.sh', 'baseline.sh'];
 

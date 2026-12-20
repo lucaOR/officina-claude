@@ -1,6 +1,6 @@
 ---
 name: matrix
-description: Use when the user invokes /scenario-matrix:matrix, or asks to build, add, update, remove, list, or compile scenarios in a behaviour-driven test matrix for an epic — the living scenario tracker stored in .claude/scenarios/<epic>.yaml, whose rows compile into executable scripts.
+description: Use when the user invokes /scenario-matrix:matrix, or asks to build, add, update, remove, list, or compile scenarios in a behaviour-driven test matrix for an epic — the living scenario tracker stored in <scn>/<epic>.yaml, whose rows compile into executable scripts.
 argument-hint: '[<epic> [list | show <id> | build | add "<behaviour>" | update <id> <text> | remove <id> | compile [selection]]]'
 effort: medium
 ---
@@ -11,8 +11,10 @@ effort: medium
 session's primary working directory, or the worktree's root when working in one.
 Substitute it before running a command; never hardcode a machine-specific path.
 
+`<scn>` below stands for the project's scenarios dir, repo-relative: `.claude/scenarios` unless `.claude/scenario-matrix.json` sets `scenariosDir`. Resolve it once with `node ${CLAUDE_SKILL_DIR}/../setup/scripts/setup.mjs where <repo-root>` and substitute it in every command and path below.
+
 Living, behaviour-driven test matrix per epic, stored versioned at
-`.claude/scenarios/<epic>.yaml` (repo root). Hand-editable; this skill is how
+`<scn>/<epic>.yaml` (repo root). Hand-editable; this skill is how
 Claude builds, compiles, and mutates it. Phase 1 of a two-phase method —
 phase 2 is `/scenario-matrix:run`, which executes the compiled scripts
 across a full run and reports results. This skill's own execution stays
@@ -27,9 +29,9 @@ across a full run remain `/scenario-matrix:run`'s job.
 thousands of lines, and a whole-file read of it is replayed on every later turn:
 
 ```bash
-node .claude/scenarios/_lib/query.mjs <epic> <id>              # one record
-node .claude/scenarios/_lib/query.mjs <epic> <family> --list   # id + status + behaviour
-node .claude/scenarios/_lib/query.mjs <epic> --infra           # the preamble only
+node <scn>/_lib/query.mjs <epic> <id>              # one record
+node <scn>/_lib/query.mjs <epic> <family> --list   # id + status + behaviour
+node <scn>/_lib/query.mjs <epic> --infra           # the preamble only
 ```
 
 A selector matches an id exactly (case-insensitive), or else as an id prefix. No
@@ -50,9 +52,9 @@ down, the scenario gets `expected: OPEN` rather than a guess.
 |---|---|---|
 | `${CLAUDE_SKILL_DIR}/reference/schema.md` | the matrix schema, field rules, state ops and artifacts | before `build`, `add`, `update` and `compile`, and whenever a field's meaning is in question |
 | `${CLAUDE_SKILL_DIR}/reference/compile.md` | the compile procedure, and the ops with no lever yet | before `compile` |
-| `.claude/scenarios/_lib/harness-api.md` | every name a compiled script may import: the core page, one page per installed adapter (its ability, its activities and raw levers, its registry keys, hooks, the setup rehearsal a database adapter contributes, and its `Verify:` lines), then the project's tasks and questions | before `build` and `compile` |
-| `.claude/scenarios/_lib/project-api.md` | the project's tasks, questions and cast, and what the project declares beyond the schema | before `build` and `compile` |
-| `.claude/scenarios/_lib/scenarios.config.json` | `dbPrefix` (in the database adapter's block under `adapters`), `intent_sources`, and the `check` lists the self-check reads | before `build` |
+| `<scn>/_lib/harness-api.md` | every name a compiled script may import: the core page, one page per installed adapter (its ability, its activities and raw levers, its registry keys, hooks, the setup rehearsal a database adapter contributes, and its `Verify:` lines), then the project's tasks and questions | before `build` and `compile` |
+| `<scn>/_lib/project-api.md` | the project's tasks, questions and cast, and what the project declares beyond the schema | before `build` and `compile` |
+| `<scn>/_lib/scenarios.config.json` | `dbPrefix` (in the database adapter's block under `adapters`), `intent_sources`, and the `check` lists the self-check reads | before `build` |
 
 The schema in this skill documents what the core self-check knows. Everything else a row or the
 registry may carry is declared by the project or by an installed adapter. These are extra row fields
@@ -78,7 +80,7 @@ database adapter's block under `adapters` in `_lib/scenarios.config.json`: read 
   never creates or tears it down — it only records the mechanism
   `/scenario-matrix:run` will execute.
 - Every `artifact.source` (in `infra.artifacts` or a `setup` op) MUST resolve
-  inside `.claude/scenarios/_artifacts/<epic>/`. Refuse to write an op whose
+  inside `<scn>/_artifacts/<epic>/`. Refuse to write an op whose
   `source` is absolute, `..`-escapes the store, or points at a product tree
   (a path config `check.forbiddenArtifactPaths` lists, a service's real config).
   A test fixture is authored in the store, never by editing shipped config.
@@ -87,7 +89,7 @@ database adapter's block under `adapters` in `_lib/scenarios.config.json`: read 
 
 | Invocation | Behavior |
 |---|---|
-| `/scenario-matrix:matrix` | List every file in `.claude/scenarios/`: epic slug + scenario count + open count |
+| `/scenario-matrix:matrix` | List every file in `<scn>/`: epic slug + scenario count + open count |
 | `/scenario-matrix:matrix <epic>` or `list <epic>` | Render the matrix as a table: id, behaviour, reach, priority, status |
 | `/scenario-matrix:matrix <epic> show <id>` | Print one scenario in full |
 | `/scenario-matrix:matrix <epic> build` | Derive the full matrix from the epic's intent sources and memory (see Build procedure) |
@@ -146,8 +148,8 @@ billing").
 ## Error handling
 
 - Unknown epic on `add`/`build`: offer to create
-  `.claude/scenarios/<epic>.yaml` with `perimeter` established first.
-- Unknown epic on read: list available epic files under `.claude/scenarios/`.
+  `<scn>/<epic>.yaml` with `perimeter` established first.
+- Unknown epic on read: list available epic files under `<scn>/`.
 - Duplicate `id` on `add`: ask — suffix the new id or merge into the existing
   scenario.
 - Malformed YAML on read: report the parse error and STOP. Never overwrite or
@@ -159,7 +161,7 @@ billing").
 ## Self-check after every write
 
 ```bash
-node .claude/scenarios/_lib/check.mjs .claude/scenarios/<epic>.yaml
+node <scn>/_lib/check.mjs <scn>/<epic>.yaml
 ```
 
 `check.mjs` is the self-check. It replaces the inline check this method used to carry. It reads from
@@ -206,7 +208,7 @@ After compiling (or whenever a compiled script might have drifted from its
 row), also run:
 
 ```bash
-cd <repo-root>/.claude/scenarios/_lib
+cd <repo-root>/<scn>/_lib
 npm test                    # lib unit tests green
 node lint.mjs <epic>        # every compiled script clean
 node run.mjs <epic> --plan  # no unexpected stale/uncompiled

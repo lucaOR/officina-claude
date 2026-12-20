@@ -7,5 +7,5 @@
 # marker line in a log), never on a fixed sleep.
 # Exit 0 when the stack is ready. Exit 78 when it refuses to start and changed nothing:
 # run.mjs then reports the run as blocked and tears nothing down.
-echo "up.sh is a placeholder: edit .claude/scenarios/_infra/up.sh so it starts the stack and waits until it is ready, without sleeping a fixed time." >&2
+echo "up.sh is a placeholder: edit this file (_infra/up.sh) so it starts the stack and waits until it is ready, without sleeping a fixed time." >&2
 exit 78
