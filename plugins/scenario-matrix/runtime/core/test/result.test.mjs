@@ -53,6 +53,13 @@ test('buildResult adds attempts only when a retry happened', () => {
   assert.equal(buildResult({ id: 'A-01', result: 'OK', ms: 1, attempts: 2 }).attempts, 2);
 });
 
+test('buildResult keeps asserts at 0 and omits it when the body never ran', () => {
+  assert.equal(buildResult({ id: 'A-01', result: 'OK', ms: 1, asserts: 0 }).asserts, 0);
+  const bare = buildResult({ id: 'A-01', result: 'OK', ms: 1 });
+  assert.equal('asserts' in bare, false);
+  assert.equal('control' in bare, false);
+});
+
 test('ndjson is a single line', () => {
   const line = ndjson(buildResult({ id: 'A-01', result: 'OK', ms: 10 }));
   assert.equal(line.includes('\n'), false);

@@ -8,7 +8,7 @@ import { loadRegistry } from './registry.mjs';
 import { markLogSlice, captureLogs, ReadLogs } from './observe.mjs';
 import { Ko, Blocked, Inconclusive } from './errors.mjs';
 import { hook, hookValue, contributions } from './ext.mjs';
-import { Stage, Cast, TakeNotes, arrange, drainCleanups } from './screenplay.mjs';
+import { Stage, Cast, TakeNotes, arrange, drainCleanups, newLedger, withLedger } from './screenplay.mjs';
 import { timed, takeTimings } from './timing.mjs';
 
 // Re-exported so scenario.mjs stays the one place a script (or a test) has to
@@ -54,6 +54,14 @@ async function checkStale(compiledFrom, reg, id) {
   const expected = hashOf(reg.row(id));
   if (compiledFrom === expected) return;
   throw new Stale(`compiled_from ${compiledFrom} != ${expected} — recompile`);
+}
+
+// A control run (`node <script> --control`) runs the row with its claim made
+// false, and only the script can say how. One that does not say cannot be run
+// that way, so the body never starts.
+function checkControl(control, id) {
+  if (typeof control === 'string' && control.trim()) return;
+  throw new Inconclusive(`row ${id} declares no control: describe the change in the control key of scenario()`);
 }
 
 // The same private-class pattern as Stale, and for the same reason: the
@@ -112,6 +120,10 @@ export async function scenario(id, fn, deps = {}) {
     metaUrl,
     compiledFrom,
     reset = async () => {},
+    // What a control run changes so that the row's claim no longer holds.
+    control,
+    // TEST SEAM: where --control is read from.
+    argv = process.argv,
     // Same TEST SEAM convention as onCtx below: no compiled script passes it.
     captureServerLogs = captureLogs,
     today = () => new Date().toISOString().slice(0, 10),
@@ -125,7 +137,8 @@ export async function scenario(id, fn, deps = {}) {
 
   const epic = deps.epic ?? epicFromScript(metaUrl);
   const started = performance.now(); // monotonic: Date.now() can step backwards when WSL2 resyncs its clock
-  const ctx = { epic, id, row: null, reg: null, cleanups: [], arrange };
+  const controlRun = argv.includes('--control');
+  const ctx = { epic, id, row: null, reg: null, cleanups: [], arrange, control: controlRun };
   // The current attempt's Stage. ctx.actorCalled forwards to it, so a script
   // asks for an actor by name and never sees the Stage itself.
   let stage = null;
@@ -142,6 +155,8 @@ export async function scenario(id, fn, deps = {}) {
   let attempt = 0;
   let cleanupMark = 0;
   let reg = null;
+  // The current attempt's asserts; null until its body starts.
+  let ledger = null;
 
   // The actors' evidence first, then every service's log slice beside it
   // without a compiled script having to ask for it, then whatever each adapter
@@ -168,6 +183,7 @@ export async function scenario(id, fn, deps = {}) {
       ctx.reg = reg;
       ctx.row = reg.row(id);
       await checkStale(compiledFrom, reg, id);
+      if (controlRun) checkControl(control, id);
       await checkRequires(reg, id, ctx);
 
       // Retries are opt-in per row (`retries: N` in the yaml; every row that
@@ -183,7 +199,8 @@ export async function scenario(id, fn, deps = {}) {
         throw new Inconclusive(`row ${id} declares retries: ${JSON.stringify(retriesRaw)}, `
           + 'expected a non-negative integer');
       }
-      maxAttempts = 1 + retries;
+      // One failure is all a control run looks for, so it never retries one away.
+      maxAttempts = controlRun ? 1 : 1 + retries;
 
       const delayRaw = reg.row(id).retry_delay_ms ?? 0;
       retryDelayMs = Number(delayRaw);
@@ -220,6 +237,7 @@ export async function scenario(id, fn, deps = {}) {
     // A fresh Stage per attempt, so each attempt's actors and the abilities
     // they hold start clean and are dismissed before the next attempt begins.
     stage = null;
+    ledger = null;
     try {
       stage = newStage(reg, ctx.row);
       // Before reset(), not after: a stdout log source is sliced by time, and
@@ -230,12 +248,21 @@ export async function scenario(id, fn, deps = {}) {
         for (const { fn: before } of contributions('beforeAttempt')) await before(ctx);
       });
       await timed('reset', () => reset(ctx));
-      await timed('body', () => fn(ctx));
+      await timed('body', () => {
+        ledger = newLedger({ control: controlRun });
+        return withLedger(ledger, () => fn(ctx));
+      });
       result = 'OK';
       why = undefined;
     } catch (err) {
       result = classify(err);
       why = err?.message ?? String(err);
+    }
+    // In a control run a failed assert does not throw, so it decides here. It
+    // wins over a later throw, which is often only its consequence.
+    if (controlRun && ledger?.failed.length) {
+      result = 'KO';
+      why = ledger.failed[0];
     }
 
     // Evidence must be captured while THIS attempt's actors and what they hold
@@ -253,8 +280,10 @@ export async function scenario(id, fn, deps = {}) {
     // it (what state set-up actually left behind), and capturing only on KO
     // left that case with an empty evidence directory. INCONCLUSIVE, STALE,
     // and SKIPPED get none: none of the three
-    // reached the environment in a state worth photographing.
-    const failing = result === 'KO' || result === 'BLOCKED';
+    // reached the environment in a state worth photographing. A control run
+    // gets none either: its failure is intended, and a capture would overwrite
+    // the evidence of a real one.
+    const failing = !controlRun && (result === 'KO' || result === 'BLOCKED');
     evidence = null;
     if (failing) await timed('evidence', () => captureAll());
 
@@ -288,6 +317,8 @@ export async function scenario(id, fn, deps = {}) {
     ms: Math.round(performance.now() - started),
     attempts: attempt,
     phases: takeTimings(),
+    asserts: ledger?.asserts,
+    control: controlRun && ledger ? { change: control, failed: ledger.failed, held: ledger.held } : null,
   }));
   process.exit(exitCodeFor(result));
 }

@@ -13,7 +13,7 @@ export function exitCodeFor(result) {
   return EXIT[result];
 }
 
-export function buildResult({ id, result, why, evidence, ms, attempts, phases }) {
+export function buildResult({ id, result, why, evidence, ms, attempts, phases, asserts, control }) {
   const out = { id, result, ms };
   if (why) out.why = why;
   if (evidence) out.evidence = evidence;
@@ -28,6 +28,11 @@ export function buildResult({ id, result, why, evidence, ms, attempts, phases })
   // timed, so a line from a script built before phases existed and one from a
   // run that timed nothing read the same.
   if (phases && Object.keys(phases).length > 0) out.phases = phases;
+  // How many product asserts the last attempt ran, 0 included: a passing row
+  // that asserted nothing must be visible. Omitted when no body ran.
+  if (typeof asserts === 'number') out.asserts = asserts;
+  // Only in a control run: { change, failed, held } (see scenario.mjs).
+  if (control) out.control = control;
   return out;
 }
 

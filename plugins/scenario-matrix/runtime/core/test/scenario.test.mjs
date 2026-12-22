@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Ko, Blocked, Inconclusive } from '../errors.mjs';
-import { Ability, Cast } from '../screenplay.mjs';
+import { Ability, Actor, Cast, Ensure, equals } from '../screenplay.mjs';
 import { __setForTest } from '../ext.mjs';
 import { runScenario } from './support/run-scenario.mjs';
 import { timed } from '../timing.mjs';
@@ -162,7 +162,7 @@ test('the attempt context carries only the core members', async (t) => {
   withHooks(t, {});
   let seen;
   await runScenario('E-07', ctx => { seen = Object.keys(ctx); }, { registry: () => ({ row: () => ({ id: 'E-07' }) }) });
-  assert.deepEqual(seen.sort(), ['actorCalled', 'arrange', 'cleanups', 'epic', 'id', 'reg', 'row']);
+  assert.deepEqual(seen.sort(), ['actorCalled', 'arrange', 'cleanups', 'control', 'epic', 'id', 'reg', 'row']);
 });
 
 test('an environment contribution gives each actor its ability', async (t) => {
@@ -272,4 +272,75 @@ test('a retried row sums each phase over its attempts and counts the wait betwee
   assert.equal(out.attempts, 2);
   assert.ok(out.phases.body >= 25, `body ${out.phases.body}ms should cover both 15ms attempts`);
   assert.ok(out.phases.retryDelay >= 15, `retryDelay ${out.phases.retryDelay}ms should cover the 20ms wait`);
+});
+
+// --- The control run ---------------------------------------------------------
+
+const CONTROL = { argv: ['node', 'x.mjs', '--control'], control: 'the value is six' };
+const regOf = (row = {}) => ({ registry: () => ({ row: id => ({ id, ...row }) }) });
+const ann = new Actor('ann');
+const ensure = (actual, expected) => ann.attemptsTo(Ensure.that(actual, equals(expected)));
+
+test('a normal run reports asserts, passes control false and has no control field', async (t) => {
+  withHooks(t, {});
+  let seen;
+  const out = await runScenario('C-01', async ({ control }) => { seen = control; await ensure(5, 5); }, { ...regOf(), control: 'x' });
+  assert.equal(seen, false);
+  assert.equal(out.result, 'OK');
+  assert.equal(out.asserts, 1);
+  assert.equal('control' in out, false);
+});
+
+test('a control run with a failed Ensure is KO and lists both groups', async (t) => {
+  withHooks(t, {});
+  const out = await runScenario('C-02', async ({ control }) => { await ensure(control ? 6 : 5, 5); await ensure(1, 1); }, { ...regOf(), ...CONTROL });
+  assert.equal(out.result, 'KO');
+  assert.equal(out.exit, 1);
+  assert.deepEqual(out.control, { change: 'the value is six', failed: ['6: expected equal to 5, got 6'], held: ['1: equal to 1'] });
+});
+
+test('a control run that crashes after a failed Ensure is still KO with the assert listed', async (t) => {
+  withHooks(t, {});
+  const out = await runScenario('C-03', async () => { await ensure(6, 5); throw new Blocked('later'); }, { ...regOf(), ...CONTROL });
+  assert.equal(out.result, 'KO');
+  assert.equal(out.control.failed.length, 1);
+});
+
+test('a control run that crashes with no failed Ensure lists none', async (t) => {
+  withHooks(t, {});
+  const out = await runScenario('C-04', () => { throw new Error('boom'); }, { ...regOf(), ...CONTROL });
+  assert.equal(out.result, 'KO');
+  assert.equal(out.why, 'boom');
+  assert.deepEqual(out.control.failed, []);
+});
+
+test('a control run makes one attempt whatever retries says, and captures no evidence', async (t) => {
+  withHooks(t, {});
+  let calls = 0, logs = 0;
+  const out = await runScenario('C-05', () => { calls++; throw new Blocked('down'); },
+    { ...regOf({ retries: 2 }), ...CONTROL, captureServerLogs: () => { logs++; } });
+  assert.equal(out.result, 'BLOCKED');
+  assert.equal(calls, 1);
+  assert.equal(logs, 0);
+  assert.equal('evidence' in out, false);
+});
+
+for (const control of [undefined, '', '  ', true]) {
+  test(`--control with control ${JSON.stringify(control)} is INCONCLUSIVE and never runs the body`, async (t) => {
+    withHooks(t, {});
+    let ran = false;
+    const out = await runScenario('C-06', () => { ran = true; }, { ...regOf(), argv: CONTROL.argv, control });
+    assert.equal(out.result, 'INCONCLUSIVE');
+    assert.equal(out.why, 'row C-06 declares no control: describe the change in the control key of scenario()');
+    assert.equal(ran, false);
+  });
+}
+
+test('asserts counts the last attempt only', async (t) => {
+  withHooks(t, {});
+  let calls = 0;
+  const out = await runScenario('C-07', async () => { calls++; await ensure(1, 1); await ensure(calls, 2); }, regOf({ retries: 1 }));
+  assert.equal(out.result, 'OK');
+  assert.equal(out.attempts, 2);
+  assert.equal(out.asserts, 2);
 });

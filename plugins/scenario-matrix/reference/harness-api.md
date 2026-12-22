@@ -8,15 +8,16 @@ Every export below is available from the project's `index.mjs`. A compiled scrip
 
 ### Scenario wrapper (`scenario.mjs`)
 
-`scenario(id, fn, deps = {})` runs one row. `fn` receives a context `{ epic, id, row, reg, actorCalled, arrange, cleanups }`. `row` and `reg` are filled once the gate has loaded the registry. `actorCalled(name)` returns the named actor of the current attempt, built from the project's `cast` hook the first time it is asked for. `arrange(fn)` runs set-up work and turns a `Ko` or untyped throw from it into a `Blocked`. The wrapper checks that the compiled script is not stale and applies `requirementGate`. Then, for each attempt, it builds a fresh Stage of actors, runs the `reset` it was given, runs `fn`, and collects evidence when the attempt is KO or BLOCKED. It then runs that attempt's registered cleanups in reverse order, each one guarded so that a throwing cleanup never changes the verdict. Last, it dismisses the attempt's actors, which discards every ability they hold once. It reports the typed outcome as one result record.
+`scenario(id, fn, deps = {})` runs one row. `fn` receives a context `{ epic, id, row, reg, actorCalled, arrange, cleanups, control }`. `row` and `reg` are filled once the gate has loaded the registry. `actorCalled(name)` returns the named actor of the current attempt, built from the project's `cast` hook the first time it is asked for. `arrange(fn)` runs set-up work and turns a `Ko` or untyped throw from it into a `Blocked`. `control` is a boolean that is true only in a control run. The wrapper checks that the compiled script is not stale and applies `requirementGate`. Then, for each attempt, it builds a fresh Stage of actors, runs the `reset` it was given, runs `fn`, and collects evidence when the attempt is KO or BLOCKED. It then runs that attempt's registered cleanups in reverse order, each one guarded so that a throwing cleanup never changes the verdict. Last, it dismisses the attempt's actors, which discards every ability they hold once. It reports the typed outcome as one result record.
 
 A compiled script passes these members of `deps`:
 
 - `metaUrl: import.meta.url`, always. The wrapper takes the epic from the name of the script's parent directory, `_scripts/<epic>/`, so a script never hardcodes it.
 - `compiledFrom: '<hash>'`, always, with the same hash as the script's header line. It is the only input of the runtime staleness gate. When it is absent, the gate is skipped without a warning, and a stale script runs as if it were fresh.
 - `reset: ctx => reset(loadRegistry(ctx.epic))`, when the row needs the environment in its known state. The wrapper calls it before each attempt. When it is absent, the wrapper resets nothing.
+- `control: '<what changes>'`, which describes how the body makes the row's claim false when `ctx.control` is true. `compile` needs it to prove the row. When it is absent, a control run is INCONCLUSIVE and the body never runs.
 
-The other members, `captureServerLogs`, `today`, `registry`, `onCtx` and `epic`, are test seams that compiled scripts never pass.
+The other members, `captureServerLogs`, `today`, `registry`, `onCtx`, `argv` and `epic`, are test seams that compiled scripts never pass.
 
 The wrapper types the outcome of `fn`:
 
@@ -29,6 +30,10 @@ The wrapper types the outcome of `fn`:
 | `Blocked` | BLOCKED | 4 | The environment failed, so nothing was learned about the product. |
 
 STALE (3) is reported when the row's `compiled_from` hash no longer matches the matrix, and SKIPPED (5) when `requirementGate` returned a reason.
+
+The result line carries `asserts`, the number of product asserts the last attempt ran. It is absent when no body ran.
+
+`node <script> --control` is a control run. The body receives `control: true` and makes the row's claim false, so its asserts should fail. A failed `Ensure` or `NoLogLine.in` is recorded and the body continues, so one run shows every assert that failed and every assert that held. The result is KO when at least one failed, even if the body threw later. There is one attempt whatever the row's `retries` says, and no evidence is captured. The result line also carries `control: { change, failed, held }`, where `change` is the script's description and the other two list the asserts.
 
 - `fail(why)` throws `Ko(why)`.
 - `blocked(why)` throws `Blocked(why)`.
@@ -55,7 +60,7 @@ The core models a scenario as actors performing activities, following the names 
 - `Cast.of({ [name]: (actor, { row, reg, scope }) => actor })` maps actor names to the entries that give an actor its abilities. An entry must return the actor it was given, not a promise.
 - `TakeNotes.usingAnEmptyNotepad()` is the ability that holds notes, and `notes()` returns `{ get(key), set(key, value) }`, a question and an interaction on the performing actor's notes. Reading a note that was never taken is `Inconclusive`.
 - The wrapper builds a Stage per attempt. Preparing an actor, which runs the `scope` hook, the cast entry, each adapter's `environment` contribution and the core abilities, is arranging. A `Ko` or untyped throw from it is `Blocked`, while `Blocked` and `Inconclusive` keep their type. The project's `cast` export is a `Cast.of({...})` and its `scope({ row, actorName })` hook returns the value that decides which actors share an ability. An adapter's `environment(scope, { reg, row }) -> Ability | null` is shared by every actor with an equal scope, and the Stage discards it once.
-- `Ensure.that(questionOrValue, expectation)` is an activity that throws a `Ko` reading `<description>: expected <expectation>, got <actual>` when the expectation fails. The expectations are `equals(x)` (deep equality), `includes(x)` (strings and arrays), `matches(re)` and `isTrue()`.
+- `Ensure.that(questionOrValue, expectation)` is an activity that throws a `Ko` reading `<description>: expected <expectation>, got <actual>` when the expectation fails. The expectations are `equals(x)` (deep equality), `includes(x)` (strings and arrays), `matches(re)` and `isTrue()`. An assert inside `arrange`, or inside an ability's `initialise()`, checks a precondition. It is not counted in `asserts`, and it blocks the run when it fails, in a control run too.
 
 ### Observation (`observe.mjs`)
 
