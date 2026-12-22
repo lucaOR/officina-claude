@@ -369,3 +369,27 @@ test('inControlRun is true under a control ledger only, arrange included', async
   assert.equal(withLedger(newLedger({ control: true }), inControlRun), true);
   assert.equal(await withLedger(newLedger({ control: true }), () => arrange(inControlRun)), true);
 });
+
+test('inControlRun is false inside arrange when no ledger is open', async () => {
+  assert.equal(await arrange(inControlRun), false);
+});
+
+test('a value JSON cannot serialise never breaks an assert', async () => {
+  const ann = new Actor('ann');
+  const rows = Question.about('rows', () => [{ n: 1 }, { n: 2n }]);
+  const ledger = newLedger();
+  await withLedger(ledger, () => ann.attemptsTo(Ensure.that(rows, includes({ n: 1 }))));
+  assert.equal(ledger.asserts, 1);
+  const control = newLedger({ control: true });
+  await withLedger(control, () => ann.attemptsTo(Ensure.that([2n], includes(2n)), Ensure.that(rows, includes(3))));
+  assert.deepEqual(control.held, ['[ 2n ]: including 2n']);
+  assert.deepEqual(control.failed, ['rows: expected including 3, got [ { n: 1 }, { n: 2n } ]']);
+});
+
+test('a passing assert in a normal run does not serialise the value', async () => {
+  let serialised = 0;
+  const big = Question.about('big', () => ({ toJSON() { serialised++; return 'big'; } }));
+  const any = { description: 'anything', test: () => true };
+  await withLedger(newLedger(), () => new Actor('ann').attemptsTo(Ensure.that(big, any)));
+  assert.equal(serialised, 0);
+});

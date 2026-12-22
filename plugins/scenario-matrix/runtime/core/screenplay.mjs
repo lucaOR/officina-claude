@@ -11,12 +11,15 @@
 // so any import back into those would close a cycle around this module's own
 // declarations.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { isDeepStrictEqual } from 'node:util';
+import { inspect, isDeepStrictEqual } from 'node:util';
 import { Ko, Blocked, Inconclusive } from './errors.mjs';
 import { timed } from './timing.mjs';
 import { canonical } from './hash.mjs';
 
-const json = value => JSON.stringify(value);
+// JSON.stringify throws on a BigInt or a circular value, and wording a message must never decide an assert.
+function json(value) {
+  try { return JSON.stringify(value); } catch { return inspect(value, { breakLength: Infinity }); }
+}
 
 // A Ko or an untyped throw out of setup says nothing about the product, so it
 // becomes Blocked with the same message. Blocked and Inconclusive keep their type.
@@ -38,21 +41,22 @@ export function newLedger({ control = false } = {}) {
 export const withLedger = (ledger, fn) => ledgers.run({ ledger, counting: true }, fn);
 
 // True in the run that makes the claim false, set-up work included.
-export const inControlRun = () => ledgers.getStore()?.ledger.control === true;
+export const inControlRun = () => ledgers.getStore()?.ledger?.control === true;
 
 const uncounted = fn => ledgers.run({ ...ledgers.getStore(), counting: false }, fn);
 
 // Every assert goes through here. A failed one throws Ko, except in a control run,
 // where it is recorded and the body goes on, so one run shows every assert that failed.
+// `label` and `why` are functions, so a passing assert never pays for a message nobody reads.
 export function judge(holds, label, why) {
   const { ledger, counting } = ledgers.getStore() ?? {};
   if (!ledger || !counting) {
-    if (!holds) throw new Ko(why);
+    if (!holds) throw new Ko(why());
     return;
   }
   ledger.asserts += 1;
-  if (ledger.control) (holds ? ledger.held : ledger.failed).push(holds ? label : why);
-  else if (!holds) throw new Ko(why);
+  if (ledger.control) (holds ? ledger.held : ledger.failed).push(holds ? label() : why());
+  else if (!holds) throw new Ko(why());
 }
 
 // Abilities already discarded, across every actor and every stage of this process.
@@ -213,9 +217,9 @@ export const Ensure = {
   that: (questionOrValue, expectation) => ({
     async performAs(actor) {
       const actual = await actor.answer(questionOrValue);
-      const what = questionOrValue?.description ?? json(questionOrValue);
-      judge(expectation.test(actual), `${what}: ${expectation.description}`,
-        `${what}: expected ${expectation.description}, got ${json(actual)}`);
+      const what = () => questionOrValue?.description ?? json(questionOrValue);
+      judge(expectation.test(actual), () => `${what()}: ${expectation.description}`,
+        () => `${what()}: expected ${expectation.description}, got ${json(actual)}`);
     },
   }),
 };

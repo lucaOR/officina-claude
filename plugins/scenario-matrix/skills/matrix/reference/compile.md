@@ -60,7 +60,8 @@ that change.
 - For a row that claims "nothing happens", skipping the action still passes. The control must make the thing happen.
 - Change something the asserts read through the product. If the control makes a task throw before any `Ensure`, that is a crash and not a proof.
 - Never put an `Ensure` in a retry loop. A control run records its first failure as the proof, even if a later try would hold.
-- Read the asserts that held. Each one is a clause that this control did not falsify.
+- Read the asserts that failed. Each one must have failed because of the declared change, and not because of what the rehearsal left behind. A script that cannot pass twice in a row fails its second run whatever the control does, so make it repeatable first.
+- Read the asserts that held, and any that were not reached. Each one is a clause that this control did not falsify.
 
 Section 7 of `<scn>/AUTHORING.md` carries the same rules. A project set up before 0.5.0 keeps its own
 copy of that file without them, so follow this list there.
@@ -179,13 +180,13 @@ The route is one of two:
    node _lib/prove.mjs <epic> <id>
    ```
    It rehearses the script and, when the rehearsal is OK and ran at least one assert, runs it again
-   with `--control`. Its last lines give the verdict, the asserts that failed and the asserts that
-   still held.
+   with `--control`. Its last lines give the verdict, the asserts that failed, the asserts that
+   still held, and what the control run did not reach.
 6. Act on the exit code:
 
    | Exit | Meaning | What to do |
    |---|---|---|
-   | 0 | proved | Read the held asserts, then stamp the row as below. |
+   | 0 | proved | Read the failed asserts and every line marked `review`, then stamp the row as below. |
    | 1 | the rehearsal is KO | Decide script-wrong or product-wrong, as below. |
    | 2 | the rehearsal is INCONCLUSIVE | The assert is subjective-UX and the script correctly called `inconclusive()` rather than guessing. Keep that call and record `compiled: "pending inconclusive"`. |
    | 3, 4, 5 | the rehearsal is STALE, BLOCKED or SKIPPED | Fix the cause and rerun. Stamp nothing. |
@@ -193,8 +194,11 @@ The route is one of two:
 
    - **The stamp** is `script` (the path just written), `compiled_from` (the hash `_lib/hash.mjs`'s
      `compiledFrom()` computed for this row), and `compiled: "verified <date>"`. Only exit `0` earns it.
-   - **Held asserts** do not block the stamp, because one control rarely falsifies every clause. Each
-     one is a clause this control did not test, so check that it still reads the product.
+   - **Failed asserts** are the proof only if the declared change caused them. When one failed because
+     of what the rehearsal left behind, make the script repeatable and rerun.
+   - **Held asserts**, and asserts not reached, do not block the stamp, because one control rarely
+     falsifies every clause. Each one is a clause this control did not test, so check that it still
+     reads the product.
    - **Script-wrong** is a bad selector, endpoint or assert in the script itself: fix the script and
      rerun.
    - **Product-wrong** means the code under test does not do what `expected` says: leave

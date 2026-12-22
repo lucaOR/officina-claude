@@ -33,7 +33,7 @@ STALE (3) is reported when the row's `compiled_from` hash no longer matches the 
 
 The result line carries `asserts`, the number of product asserts the last attempt ran. It is absent when no body ran.
 
-`node <script> --control` is a control run. The body receives `control: true` and makes the row's claim false, so its asserts should fail. A failed `Ensure` or `NoLogLine.in` is recorded and the body continues, so one run shows every assert that failed and every assert that held. The result is KO when at least one failed, even if the body threw later. There is one attempt whatever the row's `retries` says, and no evidence is captured. The result line also carries `control: { change, failed, held }`, where `change` is the script's description and the other two list the asserts.
+`node <script> --control` is a control run. The body receives `control: true` and makes the row's claim false, so its asserts should fail. A failed `Ensure` or `NoLogLine.in` is recorded and the body continues, so one run shows every assert that failed and every assert that held. The result is KO when at least one failed, even if the body threw later. There is one attempt whatever the row's `retries` says, and no evidence is captured. The result line also carries `control: { change, failed, held }`, where `change` is the script's description and the other two list the asserts. When the body threw after a failed assert, `control` also carries `stopped`, the message of that throw, because the asserts after it never ran.
 
 - `fail(why)` throws `Ko(why)`.
 - `blocked(why)` throws `Blocked(why)`.

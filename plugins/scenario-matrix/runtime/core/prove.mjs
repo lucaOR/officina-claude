@@ -23,19 +23,23 @@ export function rehearsalVerdict({ result, why, asserts }) {
   return null;
 }
 
-export function controlVerdict({ result, why, control }) {
+// `rehearsed` is how many asserts the rehearsal ran: fewer here means some were never reached.
+export function controlVerdict({ result, why, control }, rehearsed = 0) {
   if (result === 'OK') return notProved(`the script passes with its claim made false (${control?.change})`);
   // A crash is not a red proof: only an assert that failed shows the script can tell.
   if (result !== 'KO' || !control?.failed?.length) {
     return notProved(`the control run ended ${result} with no failed assert: ${why}`);
   }
-  const { change, failed, held } = control;
+  const { change, failed, held, stopped } = control;
+  const ran = failed.length + held.length;
   return {
     code: 0,
     message: [
-      `proved: ${failed.length} of ${failed.length + held.length} asserts failed with the claim made false (${change})`,
+      `proved: ${failed.length} of ${ran} asserts failed with the claim made false (${change})`,
       ...failed.map(line => `  failed: ${line}`),
       ...held.map(line => `  held, review: ${line}`),
+      ...(stopped ? [`  stopped, review: ${stopped}`] : []),
+      ...(ran < rehearsed ? [`  not reached, review: the rehearsal ran ${rehearsed} asserts, the control run ${ran}`] : []),
     ].join('\n'),
   };
 }
@@ -63,7 +67,8 @@ export function prove(argv = process.argv, {
     return lastJsonLine(r.stdout) ?? { id, result: 'BLOCKED', why: whyNoResultLine(r) };
   };
 
-  const verdict = rehearsalVerdict(run()) ?? controlVerdict(run('--control'));
+  const rehearsal = run();
+  const verdict = rehearsalVerdict(rehearsal) ?? controlVerdict(run('--control'), rehearsal.asserts);
   log(verdict.message);
   return verdict.code;
 }

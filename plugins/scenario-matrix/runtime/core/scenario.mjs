@@ -157,6 +157,7 @@ export async function scenario(id, fn, deps = {}) {
   let reg = null;
   // The current attempt's asserts; null until its body starts.
   let ledger = null;
+  let stopped;
 
   // The actors' evidence first, then every service's log slice beside it
   // without a compiled script having to ask for it, then whatever each adapter
@@ -261,6 +262,7 @@ export async function scenario(id, fn, deps = {}) {
     // In a control run a failed assert does not throw, so it decides here. It
     // wins over a later throw, which is often only its consequence.
     if (controlRun && ledger?.failed.length) {
+      if (result !== 'OK') stopped = why; // the asserts after the throw never ran
       result = 'KO';
       why = ledger.failed[0];
     }
@@ -318,7 +320,7 @@ export async function scenario(id, fn, deps = {}) {
     attempts: attempt,
     phases: takeTimings(),
     asserts: ledger?.asserts,
-    control: controlRun && ledger ? { change: control, failed: ledger.failed, held: ledger.held } : null,
+    control: controlRun && ledger ? { change: control, failed: ledger.failed, held: ledger.held, stopped } : null,
   }));
   process.exit(exitCodeFor(result));
 }

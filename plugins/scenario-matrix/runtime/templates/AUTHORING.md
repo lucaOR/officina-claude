@@ -92,7 +92,8 @@ The commonest genuine non-compilable is a row whose `expected` is a placeholder 
   - For a row that claims "nothing happens", skipping the action still passes. The control must make the thing happen.
   - Change something the asserts read through the product. If the control makes a task throw before any `Ensure`, that is a crash and not a proof.
   - Never put an `Ensure` in a retry loop. A control run records its first failure as the proof, even if a later try would hold.
-  - Read the asserts that held. Each one is a clause that this control did not falsify.
+  - Read the asserts that failed. Each one must have failed because of the declared change, and not because of what the rehearsal left behind. A script that cannot pass twice in a row fails its second run whatever the control does, so make it repeatable first.
+  - Read the asserts that held, and any that were not reached. Each one is a clause that this control did not falsify.
 - Retries are opt-in per row: `retries: N`, and optionally `retry_delay_ms: N`, which backs off linearly. They make `scenario()` rerun the whole attempt, reset and setup included, up to N extra times on KO or BLOCKED. INCONCLUSIVE never retries, because it means the row asked for something no attempt count can fix. Evidence on disk reflects the last failing attempt, and the NDJSON line carries `attempts` whenever more than one attempt ran, so a retried pass stays visible in triage. Reserve retries for a row whose root cause is genuinely unknown. When the cause is known, fix the design, because retrying a known coin flip only rerolls it.
 
 ## 8. Classification rules

@@ -79,7 +79,7 @@ export const NoLogLine = {
     const description = `check ${source} holds no log line matching ${pattern}`;
     return Interaction.where(description, async (actor) => {
       const why = await whyLogged(ReadLogs.as(actor).reg, source, pattern, opts);
-      judge(why === null, description, why);
+      judge(why === null, () => description, () => why);
     });
   },
 };

@@ -32,6 +32,18 @@ test('a failed Ensure in the control run is the proof, and held asserts are list
   assert.equal(v.message, ['proved: 1 of 2 asserts failed with the claim made false (not managed)', '  failed: f1', '  held, review: h1'].join('\n'));
 });
 
+test('a control run that stopped early names the throw and the asserts it never reached', () => {
+  const line = { result: 'KO', control: { change: 'c', failed: ['f1'], held: [], stopped: 'missing record' } };
+  const v = controlVerdict(line, 4);
+  assert.equal(v.code, 0);
+  assert.equal(v.message, [
+    'proved: 1 of 1 asserts failed with the claim made false (c)',
+    '  failed: f1',
+    '  stopped, review: missing record',
+    '  not reached, review: the rehearsal ran 4 asserts, the control run 1',
+  ].join('\n'));
+});
+
 test('any other control result is not a proof', () => {
   const control = { change: 'c', failed: [], held: [] };
   assert.deepEqual(controlVerdict({ result: 'OK', control }), { code: 6, message: 'not proved: the script passes with its claim made false (c)' });
@@ -75,6 +87,12 @@ test('both runs pass the gate', () => {
     { cmd: process.execPath, argv: [script], timeout: PER_ROW_TIMEOUT_MS },
     { cmd: process.execPath, argv: [script, '--control'], timeout: PER_ROW_TIMEOUT_MS },
   ]);
+});
+
+test('prove compares the assert counts of the two runs', () => {
+  const { code, said } = proveWith([child(0, { result: 'OK', asserts: 3 }), FAILED]);
+  assert.equal(code, 0);
+  assert.match(said, /the rehearsal ran 3 asserts, the control run 1/);
 });
 
 test('a KO rehearsal skips the control run', () => {

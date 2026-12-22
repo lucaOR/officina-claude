@@ -31,7 +31,7 @@ export function buildResult({ id, result, why, evidence, ms, attempts, phases, a
   // How many product asserts the last attempt ran, 0 included: a passing row
   // that asserted nothing must be visible. Omitted when no body ran.
   if (typeof asserts === 'number') out.asserts = asserts;
-  // Only in a control run: { change, failed, held } (see scenario.mjs).
+  // Only in a control run: { change, failed, held, stopped? } (see scenario.mjs).
   if (control) out.control = control;
   return out;
 }

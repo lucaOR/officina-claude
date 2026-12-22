@@ -304,6 +304,7 @@ test('a control run that crashes after a failed Ensure is still KO with the asse
   const out = await runScenario('C-03', async () => { await ensure(6, 5); throw new Blocked('later'); }, { ...regOf(), ...CONTROL });
   assert.equal(out.result, 'KO');
   assert.equal(out.control.failed.length, 1);
+  assert.equal(out.control.stopped, 'later');
 });
 
 test('a control run that crashes with no failed Ensure lists none', async (t) => {
