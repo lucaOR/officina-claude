@@ -3,7 +3,7 @@
 // actor a page, with the interactions and questions built on it. It contributes no driver: the
 // `drivers` array of adapter.json is empty.
 import { Blocked } from './errors.mjs';
-import { Ability, Interaction, Question, Task, TakeNotes, leverContext, drainCleanups } from './screenplay.mjs';
+import { Ability, Interaction, Question, Task, TakeNotes, leverContext, drainCleanups, inControlRun } from './screenplay.mjs';
 import { openBrowser, screenshot, snap, routeFault } from './browser.mjs';
 import {
   assertScreen, clickLabel, gotoUrl, hostUrl, parseScreen, resolveHostFor, runFlow, typeInto,
@@ -190,6 +190,7 @@ export const Enter = {
 
 export const TakeSnapshot = {
   called: label => Interaction.where(`take a snapshot called ${label}`, async (actor) => {
+    if (inControlRun()) return; // the first shot of a run wipes the rehearsal's shots
     await BrowseTheWeb.as(actor).snapshot(label);
   }),
 };

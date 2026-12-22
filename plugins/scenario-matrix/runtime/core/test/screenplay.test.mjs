@@ -9,6 +9,7 @@ import { takeTimings } from '../timing.mjs';
 import {
   Actor, Ability, Interaction, Task, Question, Cast, TakeNotes, notes,
   Ensure, equals, includes, matches, isTrue, arrange, Stage, leverContext, drainCleanups,
+  newLedger, withLedger, inControlRun,
 } from '../screenplay.mjs';
 
 class FakeAbility extends Ability {
@@ -313,4 +314,58 @@ test('drainCleanups from a mark runs only what was registered after it', async (
   ctx.cleanups.push(() => ran.push('b'));
   assert.equal(await drainCleanups(ctx, mark), 2);
   assert.deepEqual(ran, ['a', 'b']);
+});
+
+const five = Question.about('five', () => 5);
+
+test('a ledger counts each Ensure, and a failed one still throws in a normal run', async () => {
+  const ann = new Actor('ann');
+  const ledger = newLedger();
+  await assert.rejects(withLedger(ledger, () => ann.attemptsTo(
+    Ensure.that(five, equals(5)), Ensure.that(five, equals(6)), Ensure.that(five, equals(5)),
+  )), Ko);
+  assert.deepEqual(ledger, { control: false, asserts: 2, failed: [], held: [] });
+});
+
+test('a control ledger records failed and held asserts and lets the body continue', async () => {
+  const ann = new Actor('ann');
+  const ledger = newLedger({ control: true });
+  await withLedger(ledger, () => ann.attemptsTo(Ensure.that(five, equals(6)), Ensure.that(five, equals(5))));
+  assert.deepEqual(ledger, {
+    control: true,
+    asserts: 2,
+    failed: ['five: expected equal to 6, got 5'],
+    held: ['five: equal to 5'],
+  });
+});
+
+test('an Ensure inside arrange is not counted, even beside a counted one', async () => {
+  const ann = new Actor('ann');
+  const ledger = newLedger({ control: true });
+  const slow = Question.about('slow', () => new Promise(r => setTimeout(() => r(5), 5)));
+  await withLedger(ledger, () => Promise.all([
+    arrange(() => ann.attemptsTo(Ensure.that(slow, equals(5)))),
+    ann.attemptsTo(Ensure.that(slow, equals(5))),
+  ]));
+  assert.equal(ledger.asserts, 1);
+  await assert.rejects(withLedger(ledger, () => arrange(() => ann.attemptsTo(Ensure.that(five, equals(6))))), Blocked);
+  assert.deepEqual(ledger.failed, []);
+});
+
+test("an Ensure inside an ability's initialise is not counted", async () => {
+  class Checks extends Ability {
+    async initialise() { await new Actor('probe').attemptsTo(Ensure.that(five, equals(6))); }
+  }
+  const ann = new Actor('ann').whoCan(new Checks());
+  const ledger = newLedger({ control: true });
+  await assert.rejects(withLedger(ledger, () => ann.attemptsTo(Ensure.that(five, equals(5)))), Blocked);
+  assert.equal(ledger.asserts, 0);
+  assert.deepEqual(ledger.failed, []);
+});
+
+test('inControlRun is true under a control ledger only, arrange included', async () => {
+  assert.equal(inControlRun(), false);
+  assert.equal(withLedger(newLedger(), inControlRun), false);
+  assert.equal(withLedger(newLedger({ control: true }), inControlRun), true);
+  assert.equal(await withLedger(newLedger({ control: true }), () => arrange(inControlRun)), true);
 });

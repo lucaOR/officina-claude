@@ -10,6 +10,7 @@
 // hooks.mjs imports this module at its top level and ext.mjs imports hooks.mjs,
 // so any import back into those would close a cycle around this module's own
 // declarations.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { isDeepStrictEqual } from 'node:util';
 import { Ko, Blocked, Inconclusive } from './errors.mjs';
 import { timed } from './timing.mjs';
@@ -22,6 +23,36 @@ const json = value => JSON.stringify(value);
 function retype(error) {
   if (error instanceof Blocked || error instanceof Inconclusive) return error;
   return new Blocked(error?.message ?? String(error));
+}
+
+// The assert ledger of the current attempt. scenario() opens one around the body.
+// The store is { ledger, counting }: `counting` is off inside set-up work, where an
+// assert checks a precondition and says nothing about the claim. It is async-local,
+// not a module variable, because set-up and a counted assert can run concurrently.
+const ledgers = new AsyncLocalStorage();
+
+export function newLedger({ control = false } = {}) {
+  return { control, asserts: 0, failed: [], held: [] };
+}
+
+export const withLedger = (ledger, fn) => ledgers.run({ ledger, counting: true }, fn);
+
+// True in the run that makes the claim false, set-up work included.
+export const inControlRun = () => ledgers.getStore()?.ledger.control === true;
+
+const uncounted = fn => ledgers.run({ ...ledgers.getStore(), counting: false }, fn);
+
+// Every assert goes through here. A failed one throws Ko, except in a control run,
+// where it is recorded and the body goes on, so one run shows every assert that failed.
+export function judge(holds, label, why) {
+  const { ledger, counting } = ledgers.getStore() ?? {};
+  if (!ledger || !counting) {
+    if (!holds) throw new Ko(why);
+    return;
+  }
+  ledger.asserts += 1;
+  if (ledger.control) (holds ? ledger.held : ledger.failed).push(holds ? label : why);
+  else if (!holds) throw new Ko(why);
 }
 
 // Abilities already discarded, across every actor and every stage of this process.
@@ -85,7 +116,7 @@ export class Actor {
   async #initialise() {
     for (const ability of this.#abilities) {
       if (typeof ability.initialise !== 'function' || ability.isInitialised?.() === true) continue;
-      try { await ability.initialise(); } catch (error) { throw retype(error); }
+      try { await uncounted(() => ability.initialise()); } catch (error) { throw retype(error); }
     }
   }
 
@@ -182,17 +213,17 @@ export const Ensure = {
   that: (questionOrValue, expectation) => ({
     async performAs(actor) {
       const actual = await actor.answer(questionOrValue);
-      if (expectation.test(actual)) return;
       const what = questionOrValue?.description ?? json(questionOrValue);
-      throw new Ko(`${what}: expected ${expectation.description}, got ${json(actual)}`);
+      judge(expectation.test(actual), `${what}: ${expectation.description}`,
+        `${what}: expected ${expectation.description}, got ${json(actual)}`);
     },
   }),
 };
 
 // Runs set-up work for a scenario. A Ko or an untyped throw there is the
-// environment's failure, not the product's, so it becomes Blocked.
+// environment's failure, not the product's, so it becomes Blocked. Its asserts are not counted.
 export async function arrange(fn) {
-  try { return await fn(); } catch (error) { throw retype(error); }
+  try { return await uncounted(fn); } catch (error) { throw retype(error); }
 }
 
 // One Stage per attempt: it builds each actor the first time a script asks for

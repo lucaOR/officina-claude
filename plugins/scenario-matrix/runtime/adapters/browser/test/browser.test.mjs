@@ -9,7 +9,7 @@ import { join, dirname } from 'node:path';
 import { openBrowser, screenshot, snap, SNAP_SETTLE_CAP_MS, recordDiagnostics } from '../browser.mjs';
 import { LAUNCH_OPTIONS, CONTEXT_OPTIONS } from '../flow.mjs';
 import { BrowseTheWeb, Navigate, Click, Enter, TakeSnapshot } from '../adapter-browser.mjs';
-import { Actor, Cast, Stage } from '../screenplay.mjs';
+import { Actor, Cast, Stage, newLedger, withLedger } from '../screenplay.mjs';
 import { REPO } from '../paths.mjs';
 import { tempDir } from './support/tmp.mjs';
 import { takeTimings } from '../timing.mjs';
@@ -395,4 +395,18 @@ test('TakeSnapshot.called takes a numbered step shot once the page is open', asy
   } finally {
     if (shots[0]) rmSync(join(dirname(shots[0]), '..', '..', '..'), { recursive: true, force: true });
   }
+});
+
+test('TakeSnapshot.called takes no shot in a control run', async (t) => {
+  const fake = fakePlaywright();
+  const shots = [];
+  fake.page.evaluate = async () => {};
+  fake.page.screenshot = async ({ path }) => { shots.push(path); };
+  t.after(() => {
+    if (shots[0]) rmSync(join(dirname(shots[0]), '..', '..', '..'), { recursive: true, force: true });
+  });
+  const { actor, ability } = browsing(fake, { reg: { ...REG, epic: 'snap-control-epic' } });
+  await ability.page();
+  await withLedger(newLedger({ control: true }), () => actor.attemptsTo(TakeSnapshot.called('Confirm popup')));
+  assert.deepEqual(shots, []);
 });

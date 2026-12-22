@@ -13,7 +13,7 @@ import { isAbsolute, join } from 'node:path';
 import { driver } from './ext.mjs';
 import { REPO } from './paths.mjs';
 import { Ko, Blocked } from './errors.mjs';
-import { Ability, Interaction, Question } from './screenplay.mjs';
+import { Ability, Interaction, Question, judge } from './screenplay.mjs';
 
 // A stdout-style log source cannot be truncated between rows, so its slice is
 // time-based: scenario() records the start of each attempt through
@@ -47,11 +47,16 @@ export async function logs(reg, service, opts = {}) {
   return lines.filter(l => re.test(l));
 }
 
-export async function noLog(reg, service, pattern, opts = {}) {
+// Why the source fails the negative assert, or null when no line matches.
+async function whyLogged(reg, service, pattern, opts = {}) {
   const hits = await logs(reg, service, { ...opts, grep: pattern });
-  if (hits.length > 0) {
-    throw new Ko(`expected no log line matching ${pattern}, got ${hits.length}: ${hits[0].slice(0, 200)}`);
-  }
+  if (hits.length === 0) return null;
+  return `expected no log line matching ${pattern}, got ${hits.length}: ${hits[0].slice(0, 200)}`;
+}
+
+export async function noLog(reg, service, pattern, opts) {
+  const why = await whyLogged(reg, service, pattern, opts);
+  if (why) throw new Ko(why);
 }
 
 // The ability to read log sources. It carries the registry, so a script names
@@ -70,8 +75,13 @@ export const LogLines = {
 };
 
 export const NoLogLine = {
-  in: (source, pattern, opts) => Interaction.where(`check ${source} holds no log line matching ${pattern}`,
-    actor => noLog(ReadLogs.as(actor).reg, source, pattern, opts)),
+  in: (source, pattern, opts) => {
+    const description = `check ${source} holds no log line matching ${pattern}`;
+    return Interaction.where(description, async (actor) => {
+      const why = await whyLogged(ReadLogs.as(actor).reg, source, pattern, opts);
+      judge(why === null, description, why);
+    });
+  },
 };
 
 // Every registered log source's slice, written to <dir>/logs/<service>.log on

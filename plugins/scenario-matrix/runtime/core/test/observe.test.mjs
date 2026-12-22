@@ -4,7 +4,7 @@ import { existsSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { logs, noLog, captureLogs, markLogSlice, ReadLogs, LogLines, NoLogLine } from '../observe.mjs';
-import { Actor } from '../screenplay.mjs';
+import { Actor, newLedger, withLedger } from '../screenplay.mjs';
 import { __setForTest } from '../ext.mjs';
 import { Ko, Blocked } from '../errors.mjs';
 
@@ -92,6 +92,17 @@ test('NoLogLine.in throws what noLog() throws', async (t) => {
   const actor = new Actor('admin').whoCan(ReadLogs.using(fakeReg({ api: { kind: 'fake' } })));
   await actor.attemptsTo(NoLogLine.in('api', 'absent'));
   await assert.rejects(() => actor.attemptsTo(NoLogLine.in('api', /ERROR/)), err => err instanceof Ko && /got 1: ERROR boom/.test(err.message));
+});
+
+test('NoLogLine.in is counted as an assert', async (t) => {
+  withFake(t, { read: async () => 'ok line\nERROR boom\n' });
+  const actor = new Actor('admin').whoCan(ReadLogs.using(fakeReg({ api: { kind: 'fake' } })));
+  const ledger = newLedger({ control: true });
+  await withLedger(ledger, () => actor.attemptsTo(NoLogLine.in('api', 'absent'), NoLogLine.in('api', /ERROR/)));
+  assert.equal(ledger.asserts, 2);
+  assert.deepEqual(ledger.held, ['check api holds no log line matching absent']);
+  assert.equal(ledger.failed.length, 1);
+  assert.match(ledger.failed[0], /got 1: ERROR boom/);
 });
 
 test('captureLogs writes one file per log source and survives a failing driver', async (t) => {
