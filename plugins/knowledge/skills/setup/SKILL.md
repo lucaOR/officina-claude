@@ -61,7 +61,7 @@ option first, labelled "(Recommended)":
    the project's `.claude/settings.json`.
 3. **Install the git gate in this clone**, no (default) or yes. Drop it when the project is not
    a git repository.
-4. **Install the `ccscribe` shortcut**, no (default) or yes.
+4. **Install the `ccscribe` shortcut**, no (default) or yes. It works on Linux, macOS and Windows.
 
 ## 3. Apply the settings answers
 
@@ -71,7 +71,7 @@ message to relay to the user instead of retrying.
 - Commit setting: `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/seed/config_write.py --root <repo-root> --commit commit` (or `stage`). It exits 1 and changes nothing when the config writes `scribe:` inline (flow style); relay its message.
 - Registration: `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/seed/register.py --root <repo-root>`. When its output says no known marketplace was found, tell the user that only the plugin was enabled and the marketplace entry must be added by hand.
 - Git gate: `sh "${CLAUDE_PLUGIN_ROOT}/githooks/install-git-hooks.sh" <repo-root>`. It exits 1 and changes nothing when a foreign `pre-commit` or `post-commit` hook exists, or when `core.hooksPath` points inside the work tree, so report its message and move on.
-- Shortcut: `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/seed/shortcut.py`. It exits 1 when `~/.local/bin/ccscribe` already exists and never overwrites it. Tell the user that `~/.local/bin` must be on their `PATH` for `ccscribe` to run.
+- Shortcut: `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/seed/shortcut.py`. On Windows it also installs `ccscribe.cmd`, so the shortcut runs from cmd and PowerShell as well as Git Bash. It never overwrites an existing file: it names the file, exits 1, and still installs the other one if that is missing. Tell the user that `~/.local/bin` (`%USERPROFILE%\.local\bin` on Windows) must be on their `PATH` for `ccscribe` to run.
 
 ## 4. Seed the rules
 

@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -13,6 +15,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 
 import lib  # noqa: E402
+import shortcut  # noqa: E402
 import sources  # noqa: E402
 import testkit  # noqa: E402
 
@@ -282,6 +285,45 @@ class TestShortcut(_Base):
         self.assertEqual(target.read_bytes(), (K / "templates/ccscribe").read_bytes())
         if sys.platform != "win32":  # Windows has no POSIX mode bits
             self.assertEqual(target.stat().st_mode & 0o777, 0o755)
+
+    def install_as(self, platform):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "platform", platform), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = shortcut.main()
+        return code, out.getvalue(), err.getvalue()
+
+    def installed(self):
+        return sorted(p.name for p in (self.home / ".local/bin").iterdir())
+
+    def test_shortcut_windows_adds_cmd_launcher(self):
+        code, out, _ = self.install_as("win32")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.installed(), ["ccscribe", "ccscribe.cmd"])
+        self.assertEqual(len(json.loads(out)["installed"]), 2)
+
+    def test_shortcut_posix_has_no_cmd_launcher(self):
+        self.assertEqual(self.install_as("linux")[0], 0)
+        self.assertEqual(self.installed(), ["ccscribe"])
+
+    def test_shortcut_windows_adds_cmd_next_to_existing_sh(self):
+        self.write(self.home, ".local/bin/ccscribe", "mine\n")
+        code, _, err = self.install_as("win32")
+        self.assertEqual(code, 1)
+        self.assertIn("already exists", err)
+        self.assertEqual(self.installed(), ["ccscribe", "ccscribe.cmd"])
+        self.assertEqual((self.home / ".local/bin/ccscribe").read_text(encoding="utf-8"), "mine\n")
+
+    @unittest.skipUnless(sys.platform == "win32", "runs cmd.exe")
+    def test_shortcut_cmd_launcher_runs_claude(self):
+        self.assertEqual(self.run_cli("shortcut.py").returncode, 0)
+        bindir = self.home / ".local/bin"
+        self.write(bindir, "claude.cmd", "@echo off\necho ARGS %*\nexit /b 7\n")
+        env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}"}
+        proc = subprocess.run(["cmd.exe", "/d", "/c", "ccscribe", "--model", "opus"],
+                              capture_output=True, text=True, env=env, cwd=self.base)
+        self.assertEqual(proc.stdout.strip(), "ARGS --agent knowledge:scribe -n kb-scribe --model opus")
+        self.assertEqual(proc.returncode, 7)
 
 
 class TestConfigWrite(_Base):
