@@ -14,6 +14,18 @@ function parseFlag(text: string, sessionId: string): Flag | null {
   return null
 }
 
+// arm_autoclear.py writes the flag under Python's Path.home(): $HOME on Linux and
+// macOS, %USERPROFILE% on Windows, where HOME is usually unset or, under Git Bash,
+// may name another folder. So both are tried, and the one that holds the flag wins.
+async function findFlagPath($: any, sessionId: string): Promise<string | null> {
+  for (const home of [await $.env.get('HOME'), await $.env.get('USERPROFILE')]) {
+    if (!home) continue
+    const path = `${home}/.claude/handoff/${sessionId}.autoclear`
+    if (await $.fs.exists(path)) return path
+  }
+  return null
+}
+
 // Runs detached: /clear is queued until the session is idle, and it resolves
 // once the new session is in place, so the pointer goes in right after it.
 // A classic.SessionStart hook is no use here: an organization's managed hook can
@@ -27,10 +39,8 @@ export const register: Register = (on, options) => {
   const minGapMinutes = Number(options.minGapMinutes ?? 10)
   on('turn.complete', async ($, e, next) => {
     const sessionId = await $.session.id()
-    const home = await $.env.get('HOME')
-    if (!home) return next(e)
-    const path = `${home}/.claude/handoff/${sessionId}.autoclear`
-    if (!(await $.fs.exists(path))) return next(e)
+    const path = await findFlagPath($, sessionId)
+    if (!path) return next(e)
 
     const flag = parseFlag(await $.fs.read(path), sessionId)
     const cwd = await $.session.cwd()
