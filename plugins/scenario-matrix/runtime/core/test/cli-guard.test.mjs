@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isMain } from '../paths.mjs';
 
 const LIB = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CLIS = ['check.mjs', 'hash.mjs', 'lint.mjs', 'query.mjs', 'run.mjs', 'selftest.mjs'];
+const CLIS = ['check.mjs', 'hash.mjs', 'lint.mjs', 'prove.mjs', 'query.mjs', 'run.mjs', 'selftest.mjs'];
 
 const scratch = t => {
   const dir = mkdtempSync(join(tmpdir(), 'scn-cli-guard-'));

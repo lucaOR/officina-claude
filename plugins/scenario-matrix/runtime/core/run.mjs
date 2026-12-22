@@ -43,7 +43,7 @@ const keepWarm = () => process.env[config().lifecycle.keepWarmEnv] === '1';
 const LOCK = join(SCENARIOS, '_lib/.lock');
 const SCRIPTS_ROOT = SCRIPTS;
 
-const PER_ROW_TIMEOUT_MS = 15 * 60 * 1000;
+export const PER_ROW_TIMEOUT_MS = 15 * 60 * 1000;
 
 // Stopping a run (Ctrl-C, or a killed background task) would take node's
 // default signal action: the process dies on the spot, the finally in main()

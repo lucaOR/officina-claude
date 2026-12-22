@@ -1,5 +1,5 @@
 {
-  "files": ["errors.mjs", "hash.mjs", "matrix.mjs", "paths.mjs", "result.mjs", "config.mjs", "ext.mjs", "registry.mjs", "observe.mjs", "fault.mjs", "scenario.mjs", "reset.mjs", "run.mjs", "lint.mjs", "selftest.mjs", "check.mjs", "query.mjs", "timing.mjs", "screenplay.mjs"],
+  "files": ["errors.mjs", "hash.mjs", "matrix.mjs", "paths.mjs", "result.mjs", "config.mjs", "ext.mjs", "registry.mjs", "observe.mjs", "fault.mjs", "scenario.mjs", "reset.mjs", "run.mjs", "prove.mjs", "lint.mjs", "selftest.mjs", "check.mjs", "query.mjs", "timing.mjs", "screenplay.mjs"],
   "exports": {
     "hash.mjs": ["compiledFrom"],
     "registry.mjs": ["loadRegistry"],
@@ -9,6 +9,6 @@
     "reset.mjs": ["reset"],
     "screenplay.mjs": ["Actor", "Ability", "leverContext", "drainCleanups", "Interaction", "Task", "Question", "Cast", "TakeNotes", "notes", "Ensure", "equals", "includes", "matches", "isTrue"]
   },
-  "tests": ["matrix.test.mjs", "result.test.mjs", "config.test.mjs", "ext.test.mjs", "registry.test.mjs", "registry-loader.test.mjs", "hash.test.mjs", "observe.test.mjs", "fault.test.mjs", "classification.test.mjs", "scenario.test.mjs", "reset.test.mjs", "run.test.mjs", "lint.test.mjs", "selftest.test.mjs", "check.test.mjs", "query.test.mjs", "cli-guard.test.mjs", "timing.test.mjs", "screenplay.test.mjs", "screenplay-overhead.test.mjs"],
+  "tests": ["matrix.test.mjs", "result.test.mjs", "config.test.mjs", "ext.test.mjs", "registry.test.mjs", "registry-loader.test.mjs", "hash.test.mjs", "observe.test.mjs", "fault.test.mjs", "classification.test.mjs", "scenario.test.mjs", "reset.test.mjs", "run.test.mjs", "prove.test.mjs", "lint.test.mjs", "selftest.test.mjs", "check.test.mjs", "query.test.mjs", "cli-guard.test.mjs", "timing.test.mjs", "screenplay.test.mjs", "screenplay-overhead.test.mjs"],
   "npm": { "yaml": "2.9.1" }
 }
