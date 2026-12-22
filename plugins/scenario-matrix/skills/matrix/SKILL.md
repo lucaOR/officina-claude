@@ -18,8 +18,9 @@ Living, behaviour-driven test matrix per epic, stored versioned at
 Claude builds, compiles, and mutates it. Phase 1 of a two-phase method —
 phase 2 is `/scenario-matrix:run`, which executes the compiled scripts
 across a full run and reports results. This skill's own execution stays
-scoped to `compile`'s rehearsals: the setup rehearsal, and the one-time
-rehearsal of the script it just wrote for a row. The only fields it ever
+scoped to `compile`'s rehearsals: the setup rehearsal, and the proof
+of the script it just wrote for a row, which is one rehearsal and one control
+run with the row's claim made false. The only fields it ever
 writes back are the starting `status: open` that `build`/`add` produce and,
 from `compile`, `script`/`compiled_from`/`compiled` (see Field rules in
 `${CLAUDE_SKILL_DIR}/reference/schema.md`). Ongoing `status`/`last_run`/`bug_ref`
@@ -96,7 +97,7 @@ database adapter's block under `adapters` in `_lib/scenarios.config.json`: read 
 | `/scenario-matrix:matrix <epic> add "<behaviour>"` | Draft one scenario (id, reach, priority, setup/steps, expected), show the draft, confirm with the user, then append |
 | `/scenario-matrix:matrix <epic> update <id> <text>` | Update fields per instruction; show a diff of the scenario before writing |
 | `/scenario-matrix:matrix <epic> remove <id>` | Hard-delete the entry; confirm first |
-| `/scenario-matrix:matrix <epic> compile [selection]` | Write/refresh the executable script for each selected scenario (default: all), rehearse it live, stamp `script`/`compiled_from`/`compiled` (see `${CLAUDE_SKILL_DIR}/reference/compile.md`) |
+| `/scenario-matrix:matrix <epic> compile [selection]` | Write/refresh the executable script for each selected scenario (default: all), rehearse it live, run it once more with its claim made false, stamp `script`/`compiled_from`/`compiled` (see `${CLAUDE_SKILL_DIR}/reference/compile.md`) |
 
 Natural-language forms map to the same operations ("add a scenario to
 billing for the duplicate-invoice case", "what scenarios are open on

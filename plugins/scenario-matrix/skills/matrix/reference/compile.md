@@ -1,8 +1,9 @@
 # Compile procedure (`<epic> compile [selection]`)
 
 Turns a built row into an executable script under `<scn>/_scripts/<epic>/<id>.mjs` and
-rehearses it once, live, before the row is trusted. A compiled script shares the whole-file exit
-contract: `0` OK, `1` KO, `2` INCONCLUSIVE, `3` STALE, `4` BLOCKED. STALE means the script's own
+proves it live before the row is trusted. The proof is two runs: a rehearsal, which must pass, and a
+control run, which makes the row's claim false and must fail. A compiled script shares the
+whole-file exit contract: `0` OK, `1` KO, `2` INCONCLUSIVE, `3` STALE, `4` BLOCKED. STALE means the script's own
 runtime gate found the `compiledFrom` it was given no longer matches the row's current hash.
 `run.mjs --plan` reports the same underlying condition statically, from the header line, before any
 script runs (see step 4 of the Procedure for how the two relate). BLOCKED means a precondition
@@ -34,18 +35,37 @@ calls `actorCalled` with that name.
 // scenario: X-01 compiled_from: 1a2b3c4d5e6f
 import { scenario, Ensure, equals, Send, GetRequest, LastResponse, SignIn } from '../../_lib/index.mjs';
 
-scenario('X-01', async ({ actorCalled, arrange }) => {
+scenario('X-01', async ({ actorCalled, arrange, control }) => {
+  const order = control ? 41 : 42; // 41 exists
   const admin = actorCalled('admin');
   await arrange(() => admin.attemptsTo(SignIn.withTheirOwnCredentials()));
   await admin.attemptsTo(
-    Send.a(GetRequest.to('api', '/orders/42')),
+    Send.a(GetRequest.to('api', `/orders/${order}`)),
     Ensure.that(LastResponse.status(), equals(404)),
   );
-}, { metaUrl: import.meta.url, compiledFrom: '1a2b3c4d5e6f' });
+}, { metaUrl: import.meta.url, compiledFrom: '1a2b3c4d5e6f', control: 'the order exists' });
 ```
 
 `SignIn` is a task of the project, invented for the example. Your names come
 from `_lib/harness-api.md` and `_lib/project-api.md`.
+
+`control` is false in a normal run. In the control run it is true, and the body then changes an
+input, a precondition or the action so that `expected` no longer holds. The `control` key describes
+that change.
+
+### Choosing a control
+
+- The control changes an input, a precondition or the action. It never changes an `Ensure` or its expected value, because the opposite of a passing assert always fails and proves nothing.
+- It obeys the dedicated-database rules, and it undoes or re-seeds whatever it adds, because the next run starts after it.
+- For a row that claims "nothing happens", skipping the action still passes. The control must make the thing happen.
+- Change something the asserts read through the product. If the control makes a task throw before any `Ensure`, that is a crash and not a proof.
+- Never put an `Ensure` in a retry loop. A control run records its first failure as the proof, even if a later try would hold.
+- Read the asserts that held. Each one is a clause that this control did not falsify.
+
+Section 7 of `<scn>/AUTHORING.md` carries the same rules. A project set up before 0.5.0 keeps its own
+copy of that file without them, so follow this list there.
+
+### How a failure is typed
 
 The typing follows the phase. Inside `arrange`, a `Ko` or an untyped throw
 becomes BLOCKED, because a failed precondition says nothing about the product,
@@ -150,22 +170,36 @@ The route is one of two:
    own runtime gate to self-report `STALE`. So the compile step must write BOTH the header line AND
    pass `{ metaUrl: import.meta.url, compiledFrom }` as the `scenario()` call's third argument,
    using the same hash for the header and for `compiledFrom`. Never write one without the other.
-5. Rehearse:
+   Every script also declares a control: the body reads `control` from its context, and the third
+   argument describes the change in its `control` key. "Choosing a control" above says how to choose
+   one.
+5. Prove the script:
    ```bash
    cd <repo-root>/<scn>
-   node _scripts/<epic>/<id>.mjs
+   node _lib/prove.mjs <epic> <id>
    ```
-6. Exit `0` (OK) -> stamp `script` (the path just written), `compiled_from`
-   (the hash `_lib/hash.mjs`'s `compiledFrom()` computed for this row), and
-   `compiled: "verified <date>"`.
-7. Exit `1` (KO) -> decide script-wrong (a bad selector/endpoint/assert in
-   the script itself — fix the script and re-run) versus product-wrong (the
-   code under test doesn't do what `expected` says). Product-wrong: leave
-   `compiled: "pending <bug ref>"` and report the bug — never bend the
-   script's assert to match what was observed.
-8. Exit `2` (INCONCLUSIVE) -> the assert is subjective-UX and the script
-   correctly called `inconclusive()` rather than guessing; keep that call and
-   record `compiled: "pending inconclusive"`.
+   It rehearses the script and, when the rehearsal is OK and ran at least one assert, runs it again
+   with `--control`. Its last lines give the verdict, the asserts that failed and the asserts that
+   still held.
+6. Act on the exit code:
+
+   | Exit | Meaning | What to do |
+   |---|---|---|
+   | 0 | proved | Read the held asserts, then stamp the row as below. |
+   | 1 | the rehearsal is KO | Decide script-wrong or product-wrong, as below. |
+   | 2 | the rehearsal is INCONCLUSIVE | The assert is subjective-UX and the script correctly called `inconclusive()` rather than guessing. Keep that call and record `compiled: "pending inconclusive"`. |
+   | 3, 4, 5 | the rehearsal is STALE, BLOCKED or SKIPPED | Fix the cause and rerun. Stamp nothing. |
+   | 6 | no red proof | No assert ran, the script passes with its claim made false, or the control run failed no assert. Fix the assert or the control and rerun. If no control can exist, record `compiled: "pending no-control: <reason>"`. |
+
+   - **The stamp** is `script` (the path just written), `compiled_from` (the hash `_lib/hash.mjs`'s
+     `compiledFrom()` computed for this row), and `compiled: "verified <date>"`. Only exit `0` earns it.
+   - **Held asserts** do not block the stamp, because one control rarely falsifies every clause. Each
+     one is a clause this control did not test, so check that it still reads the product.
+   - **Script-wrong** is a bad selector, endpoint or assert in the script itself: fix the script and
+     rerun.
+   - **Product-wrong** means the code under test does not do what `expected` says: leave
+     `compiled: "pending <bug ref>"` and report the bug. Never bend the script's assert to match what
+     was observed.
 
 After compiling, run the compile-time checks in Self-check
 (`${CLAUDE_SKILL_DIR}/SKILL.md`) to confirm the epic's overall compile state.

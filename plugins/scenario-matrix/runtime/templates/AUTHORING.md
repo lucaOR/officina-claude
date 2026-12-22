@@ -86,6 +86,13 @@ The commonest genuine non-compilable is a row whose `expected` is a placeholder 
 - Cardinality as well as identity. An assert that only checks "item X has outcome Y" cannot see a spurious extra item, so every bucket for which `expected` gives a count gets an explicit count assert.
 - Asserts come from `expected`, never from what the first rehearsal printed.
 - A clause with no observation point is raised, never guessed at.
+- **Every script has a control.** `node _lib/prove.mjs <epic> <id>` runs the script as it is, and then with `control` true in its context. The second run must fail an `Ensure`, or the row is not verified. The body makes the row's claim false when `control` is true, and the `control` key of `scenario()`'s third argument describes the change. These rules say how to choose one:
+  - The control changes an input, a precondition or the action. It never changes an `Ensure` or its expected value, because the opposite of a passing assert always fails and proves nothing.
+  - It obeys the dedicated-database rules, and it undoes or re-seeds whatever it adds, because the next run starts after it.
+  - For a row that claims "nothing happens", skipping the action still passes. The control must make the thing happen.
+  - Change something the asserts read through the product. If the control makes a task throw before any `Ensure`, that is a crash and not a proof.
+  - Never put an `Ensure` in a retry loop. A control run records its first failure as the proof, even if a later try would hold.
+  - Read the asserts that held. Each one is a clause that this control did not falsify.
 - Retries are opt-in per row: `retries: N`, and optionally `retry_delay_ms: N`, which backs off linearly. They make `scenario()` rerun the whole attempt, reset and setup included, up to N extra times on KO or BLOCKED. INCONCLUSIVE never retries, because it means the row asked for something no attempt count can fix. Evidence on disk reflects the last failing attempt, and the NDJSON line carries `attempts` whenever more than one attempt ran, so a retried pass stays visible in triage. Reserve retries for a row whose root cause is genuinely unknown. When the cause is known, fix the design, because retrying a known coin flip only rerolls it.
 
 ## 8. Classification rules

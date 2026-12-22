@@ -140,8 +140,12 @@ means `run.mjs --plan` lists the scenario as `uncompiled`.
   authoritative HOW: `steps` stays the human-readable draft `compile` reads
   from, and re-editing it after compiling is a documentation touch-up, not a
   behaviour change, until the next `compile` re-derives the script from it.
-  `compiled: "verified <date>"` requires a green rehearsal (the script exits
-  `0`) at compile time; a KO rehearsal never earns `verified` — it leaves
+  `compiled: "verified <date>"` requires exit `0` from `_lib/prove.mjs` at
+  compile time: the script passed as it is, and failed an assert with its
+  claim made false. A row for which no control can exist is left at
+  `compiled: "pending no-control: <reason>"`. A stamp written before 0.5.0
+  stays valid until the row is recompiled.
+  A KO rehearsal never earns `verified` — it leaves
   `compiled: "pending <bug ref>"` and the discrepancy is reported as a bug
   against the code under test, never fixed by loosening the script's assert
   to match what was observed.
