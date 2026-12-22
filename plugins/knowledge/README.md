@@ -95,7 +95,7 @@ Both are optional, and setup installs them only when you say yes.
 
 The git gate is a `pre-commit` hook that runs the executable checks on the staged diff and blocks the commit on a `[blocking]` violation. Judgment rules cannot be enforced by a shell hook, so they are left to `knowledge:knowledge-check`. An engine error never blocks a commit, because the gate fails open. A `post-commit` hook appends a ledger marker for each committed `.php`, `.yaml`, `.yml`, `.py` or `.sh` file, the suffixes the edit-time check covers. The gate is installed per clone, so each teammate decides for themselves. You can install it by hand with `plugins/knowledge/githooks/install-git-hooks.sh <repo>`. It records the plugin's install path, and it falls back to a lookup when a plugin update moves that path. It exits 1 without changing anything when a hook of another origin already exists or when `core.hooksPath` points into the work tree (a tracked hooks directory would carry this machine's path into a commit). In both cases it prints the command to call from your own hook instead.
 
-The `ccscribe` shortcut is a short script in `~/.local/bin` that runs the scribe launch command, so `~/.local/bin` must be on your `PATH` for `ccscribe` to run. Setup never overwrites an existing `ccscribe`.
+The `ccscribe` shortcut is a short script in `~/.local/bin` that runs the scribe launch command, so `~/.local/bin` must be on your `PATH` for `ccscribe` to run. On Windows setup also installs `ccscribe.cmd`, because cmd and PowerShell cannot run the shell script that Git Bash uses; the directory there is `%USERPROFILE%\.local\bin`. Setup never overwrites an existing file.
 
 ## Configuration
 
