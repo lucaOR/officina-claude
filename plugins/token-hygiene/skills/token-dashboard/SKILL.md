@@ -11,7 +11,7 @@ Renders `docs/token-dashboard-v4.html` from the personal metrics CSVs and
 writes the trend commentary the HTML cannot write for itself.
 
 The chart layer is **not** your job. `scripts/build-dashboard.mjs`
-is a pure function of `~/.claude/metrics/*<suffix>.csv` — it does the parsing,
+is a pure function of `~/.claude/metrics/*<suffix>.csv` (`$METRICS_DIR` when set) — it does the parsing,
 the aggregation and the rendering with zero model tokens. You run it, read its
 printed summary, and interpret. Never re-parse the CSVs yourself, never
 hand-build a chart, never paste CSV rows into context.

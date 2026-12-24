@@ -47,7 +47,7 @@
 //   node build-turns.mjs                  # print 20 turns of the most recent transcript, write nothing
 //   node build-turns.mjs --print 40       # print 40
 //   node build-turns.mjs --session <id>   # a specific session id (or a path to a .jsonl)
-//   node build-turns.mjs --all --write    # every transcript -> ~/.claude/metrics/turns<V>.csv
+//   node build-turns.mjs --all --write    # every transcript -> $METRICS_DIR/turns<V>.csv (default ~/.claude/metrics)
 //
 // KNOWN ISSUES (deferred, not fixed in this pass):
 //
@@ -80,7 +80,8 @@ const PROJ_ROOT = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const SLUG = PROJ_ROOT.replace(/[^A-Za-z0-9]/g, '-');
 const PROJECT_DIR = path.join(HOME, '.claude/projects', SLUG);
 const V = process.env.METRICS_SUFFIX !== undefined ? process.env.METRICS_SUFFIX : '.v4';
-const OUT = path.join(HOME, '.claude/metrics', `turns${V}.csv`);
+const METRICS_DIR = process.env.METRICS_DIR || path.join(HOME, '.claude', 'metrics');
+const OUT = path.join(METRICS_DIR, `turns${V}.csv`);
 const SYNTHETIC_MODEL = '<synthetic>';
 // How far the harness's durationMs may sit from the observed anchor-to-stop span before it is
 // rejected as a prompt-to-idle figure. 2s absorbs the sub-second bookkeeping between the last

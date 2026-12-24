@@ -30,7 +30,8 @@ const HOME = os.homedir();
 // every character that is not a letter or a digit replaced by '-' (Claude Code's encoding, which
 // also turns C:\Users\me into C--Users-me on Windows). Derived from CLAUDE_PROJECT_DIR (set by the
 // harness for hooks) or cwd, so this hook is portable across clones/users -- NOT hardcoded to one home.
-// The CSVs stay under ~/.claude/metrics (per-user personal usage data; never committed to the repo).
+// The CSVs stay under $METRICS_DIR, default ~/.claude/metrics (per-user personal usage data; never
+// committed to the repo). build-turns.mjs and build-dashboard.mjs resolve the same directory.
 const PROJ_ROOT = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const SLUG = PROJ_ROOT.replace(/[^A-Za-z0-9]/g, '-');
 const PROJECT_DIR = path.join(HOME, '.claude/projects', SLUG);
@@ -62,7 +63,8 @@ const V = process.env.METRICS_SUFFIX !== undefined ? process.env.METRICS_SUFFIX 
 // and CANNOT resurrect or drop a session whose transcript has rotated away (the scan loop only
 // visits files that still exist -- rows for absent transcripts are carried through untouched).
 const RESCAN = process.env.METRICS_RESCAN === '1';
-const MET = p => path.join(HOME, '.claude/metrics', p);
+const METRICS_DIR = process.env.METRICS_DIR || path.join(HOME, '.claude', 'metrics');
+const MET = p => path.join(METRICS_DIR, p);
 const OUT     = MET(`sessions${V}.csv`);           // per-session ledger (one row per session_id)
 const SEG     = MET(`segments${V}.csv`);           // per-compaction-segment ledger (one row per (session,seg))
 const ACT     = MET(`activity${V}.csv`);           // per-(session,seg,class) token-attribution ledger

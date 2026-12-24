@@ -160,9 +160,11 @@ class HookCase(unittest.TestCase):
         (tdir / f"{session_id}.jsonl").write_text(
             "\n".join(json.dumps(r) for r in records) + "\n"
         )
-        # METRICS_DISABLE is stripped because a user-scope settings env reaches this shell too.
+        # METRICS_DISABLE and METRICS_DIR are stripped because a user-scope settings env reaches
+        # this shell too.
         env = dict(
-            {k: v for k, v in os.environ.items() if k not in ("METRICS_DISABLE", "KNOWLEDGE_EXTRACT")},
+            {k: v for k, v in os.environ.items()
+             if k not in ("METRICS_DISABLE", "METRICS_DIR", "KNOWLEDGE_EXTRACT")},
             HOME=str(self.tmp / "home"),
             USERPROFILE=str(self.tmp / "home"),
             CLAUDE_PROJECT_DIR=str(proj_root),
@@ -198,6 +200,32 @@ class TestSwitch(HookCase):
         self.run_hook("33333333-0000-0000-0000-000000000000", self.SESSION,
                       {"METRICS_DISABLE": "0"})
         self.assertEqual(len(self.rows("sessions")), 1)
+
+
+class TestMetricsDir(HookCase):
+    """METRICS_DIR moves the ledgers for every writer, not only for the dashboard that reads them."""
+
+    SID = "44444444-0000-0000-0000-000000000000"
+    TURNS = HOOK.parents[1] / "skills" / "token-dashboard" / "scripts" / "build-turns.mjs"
+
+    def record(self):
+        self.moved = self.tmp / "moved" / "metrics"
+        self.run_hook(self.SID, TestSwitch.SESSION, {"METRICS_DIR": str(self.moved)})
+
+    def test_hook_writes_the_ledgers_to_metrics_dir(self):
+        self.record()
+        self.assertTrue((self.moved / f"sessions{GEN}.csv").is_file())
+        self.assertFalse(self.metrics.exists())
+
+    def test_build_turns_writes_to_metrics_dir(self):
+        self.record()
+        env = dict(os.environ, HOME=str(self.tmp / "home"), USERPROFILE=str(self.tmp / "home"),
+                   CLAUDE_PROJECT_DIR=str(self.tmp / "proj"), METRICS_DIR=str(self.moved))
+        proc = subprocess.run(["node", str(self.TURNS), "--all", "--write"], env=env,
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue((self.moved / f"turns{GEN}.csv").is_file())
+        self.assertFalse(self.metrics.exists())
 
 
 class TestInitContext(HookCase):
