@@ -23,8 +23,9 @@ _OUTCOME_KEY = {"fail": "fails", "pass": "passes",
 def default_roots(root=None) -> list:
     root = paths.project_root(root)
     roots = [root]
+    rel = paths.kb_rel(root)
     for child in sorted(root.iterdir()):
-        if (child / ".claude" / "knowledge").is_dir():
+        if (child / rel).is_dir():
             roots.append(child)
     return roots
 

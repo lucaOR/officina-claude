@@ -13,6 +13,8 @@ except ImportError:  # no system PyYAML: fall back to the copy shipped in script
     sys.path.append(str(Path(__file__).resolve().parent / "vendor"))
     import yaml
 
+import paths
+
 
 @dataclass
 class Rule:
@@ -75,10 +77,16 @@ def load_registry(path: Path) -> list:
     return out
 
 
-def load_all(roots: list) -> list:
+def load_all(roots: list, kb_dir: str | Path | None = None) -> list:
+    """Every rule of the given scope roots. `kb_dir` is the project's knowledge directory
+    (config["kb_dir"]). Without it the first root is taken for the project, so a caller that
+    passes a service alone must give it."""
     rules = []
+    if not roots:
+        return rules
+    rel = Path(kb_dir) if kb_dir is not None else paths.kb_rel(roots[0])
     for root in roots:
-        kdir = Path(root) / ".claude" / "knowledge"
+        kdir = Path(root) / rel
         if not kdir.is_dir():
             continue
         for path in sorted(kdir.rglob("*.yaml")):
@@ -86,9 +94,13 @@ def load_all(roots: list) -> list:
     return rules
 
 
-DEFAULT_TRAILER = "Full rule bodies live in .claude/knowledge/*.yaml; look a rule up there by its id.\n"
+DEFAULT_KB = paths.KB_REL.as_posix()
+DEFAULT_TRAILER = f"Full rule bodies live in {DEFAULT_KB}/*.yaml; look a rule up there by its id.\n"
 
+# `kb_dir` is not a config.yaml key, since that file sits inside the directory it would name:
+# load_config fills it from the pointer file (paths.kb_rel).
 CONFIG_DEFAULTS = {
+    "kb_dir": DEFAULT_KB,
     "root_scope": "project",
     "extra_scopes": [],
     "registry_fallbacks": [],
@@ -97,12 +109,19 @@ CONFIG_DEFAULTS = {
     "gate_marker": "knowledge pre-commit gate",
     "digest_trailer": DEFAULT_TRAILER,
     "digest_guard": None,
-    "scribe": {"commit": "commit", "pathspecs": [".claude/knowledge"],
+    "scribe": {"commit": "commit", "pathspecs": [DEFAULT_KB],
                "path_translations": [], "audit_every_days": 7, "lease_minutes": 60,
                "capture": "off"},
 }
 
-CONFIG_REL = Path(".claude") / "knowledge" / "config.yaml"
+
+def config_path(project) -> Path:
+    return Path(project) / paths.kb_rel(project) / "config.yaml"
+
+
+def in_kb_dir(text: str, kb_dir: str) -> str:
+    """`text` with the default knowledge directory replaced by the project's."""
+    return text.replace(DEFAULT_KB, kb_dir)
 
 
 def _is_str_list(v) -> bool:
@@ -154,17 +173,22 @@ def _warn_config(root: Path, problems: list) -> None:
     if _config_warned or not problems:
         return
     _config_warned = True
-    print(f"knowledge: {root / CONFIG_REL}: {'; '.join(problems)}; using defaults for those",
+    print(f"knowledge: {config_path(root)}: {'; '.join(problems)}; using defaults for those",
           file=sys.stderr)
 
 
 def load_config(root: Path) -> dict:
-    """`.claude/knowledge/config.yaml` deep-merged over CONFIG_DEFAULTS. An absent or empty
+    """The knowledge directory's `config.yaml` deep-merged over CONFIG_DEFAULTS, whose paths
+    follow a moved directory. An absent or empty
     file gives the defaults silently. A file that does not parse, an unknown key, or a value
     of the wrong type falls back to the default for that key and costs one stderr line per
     process."""
     config = copy.deepcopy(CONFIG_DEFAULTS)
-    path = Path(root) / CONFIG_REL
+    path = config_path(root)
+    kb_dir = path.relative_to(root).parent.as_posix()
+    config["kb_dir"] = kb_dir
+    config["digest_trailer"] = in_kb_dir(DEFAULT_TRAILER, kb_dir)
+    config["scribe"]["pathspecs"] = [kb_dir]
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
@@ -204,12 +228,12 @@ def load_config(root: Path) -> dict:
     return config
 
 
-def _has_kb(path: Path) -> bool:
-    return (path / ".claude" / "knowledge").is_dir()
+def _has_kb(path: Path, config: dict) -> bool:
+    return (path / config["kb_dir"]).is_dir()
 
 
 def scope_roots(root, config: dict | None = None) -> list:
-    """Every scope root that carries a .claude/knowledge directory, root scope first.
+    """Every scope root that carries a knowledge directory, root scope first.
 
     Top-level directories with their own registry are always scopes. `extra_scopes` globs
     (relative to the root) add the ones that live deeper, such as a registry kept under a
@@ -218,11 +242,11 @@ def scope_roots(root, config: dict | None = None) -> list:
     config = config if config is not None else load_config(root)
     roots = [root]
     for child in sorted(root.iterdir()):
-        if _has_kb(child):
+        if _has_kb(child, config):
             roots.append(child)
     for pattern in config["extra_scopes"]:
         for match in sorted(root.glob(pattern)):
-            if match.is_dir() and _has_kb(match) and match not in roots:
+            if match.is_dir() and _has_kb(match, config) and match not in roots:
                 roots.append(match)
     return roots
 
@@ -249,11 +273,11 @@ def registry_root(root, service: str, config: dict | None = None) -> Path | None
     root = Path(root)
     config = config if config is not None else load_config(root)
     direct = root / service
-    if _has_kb(direct):
+    if _has_kb(direct, config):
         return direct
     for template in config["registry_fallbacks"]:
         candidate = root / template.replace("{service}", service)
-        if _has_kb(candidate):
+        if _has_kb(candidate, config):
             return candidate
     return None
 

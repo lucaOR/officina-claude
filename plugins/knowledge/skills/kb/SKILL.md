@@ -6,10 +6,14 @@ description: "Use when an observation should reach the knowledge-base scribe: `/
 
 # KB
 
+`<kb>` below stands for the knowledge directory, relative to the project root. It is
+`.claude/knowledge`, unless the project has a `.claude/knowledge.json`: then it is the `dir` that
+file names. Every service keeps its rules at the same path under its own root.
+
 The scribe is a standing, project-wide role that turns queued observations into knowledge-base
 entries. It is not tied to any other session: any session can push (`/knowledge:kb <text>`), and
 the queue drains independently of who pushed or whether that session still runs. The project's
-`.claude/knowledge/_index.md` may point at its own design notes for the role and holds the project
+`<kb>/_index.md` may point at its own design notes for the role and holds the project
 specifics this skill defers to.
 
 ## Firewall
@@ -21,9 +25,9 @@ specifics this skill defers to.
 ## `/knowledge:kb <text>` — push (any session, no scribe required)
 
 Call `kb_queue.push(text, artifact_refs=...)` (`"${CLAUDE_SKILL_DIR}/../../scripts/kb/kb_queue.py"`).
-One `O_APPEND` write, lock-guarded (`.claude/knowledge/.local/queue.lock`, through the plugin's
+One `O_APPEND` write, lock-guarded (`<kb>/.local/queue.lock`, through the plugin's
 cross-platform lock) against a concurrent `mark_consumed`. Nothing is read back, nothing is
-validated, no scribe is contacted — if no scribe ever runs, `.claude/knowledge/.local/queue.md`
+validated, no scribe is contacted — if no scribe ever runs, `<kb>/.local/queue.md`
 is still a durable, human-readable capture list. The queue is per-machine state: it lives under
 `.local/`, which is git-ignored, and a linked worktree feeds the main checkout's queue.
 
@@ -44,7 +48,7 @@ captures exactly that session. Only when neither `--session` nor `--transcript` 
 fall back to the newest transcript `.jsonl` in that directory. Pass
 `--session <id> --transcript <path>` to capture a transcript from elsewhere. The extractor call can take up to about 150 seconds, so
 run the command in the background or with a raised Bash timeout (for example 180000 ms). It always exits 0 and
-queues the extracted rows with `meta.source=auto`; failures go to `.claude/knowledge/.local/capture.log`, which also records how many rows were dropped because their quote is not in a typed user turn, and when the extractor was skipped because no turn was typed.
+queues the extracted rows with `meta.source=auto`; failures go to `<kb>/.local/capture.log`, which also records how many rows were dropped because their quote is not in a typed user turn, and when the extractor was skipped because no turn was typed.
 The scribe lists those rows under "Auto-captured candidates" in the next `/knowledge:kb run` plan
 (score at least 0.35 shown with quote and score, the rest counted as held) and writes nothing
 without approval.
@@ -85,7 +89,7 @@ rollback. Rollback then means deleting the files this run created and restoring 
 Everything else, the lease and the queue included, works the same.
 
 0. **Precondition.** Snapshot (`kb_commit_guard.snapshot(..., lease=<run id>)`) `git status --porcelain` over the commit pathspec
-   (`scribe.pathspecs` in `.claude/knowledge/config.yaml`, default `.claude/knowledge`), passed
+   (`scribe.pathspecs` in `<kb>/config.yaml`, default `<kb>`), passed
    as configured: `snapshot` expands its glob entries itself and normalizes them through the
    `scribe.path_translations` symlink translation (below). Non-empty → **refuse the run
    immediately** (release the lease), report the foreign paths by name, do not proceed to step 1. This catches dirt
@@ -147,12 +151,12 @@ Everything else, the lease and the queue included, works the same.
    run. Neither substitutes for the other.
 9. **On a clean diff, in this exact order:**
    1. Build the pathspec with `kb_commit_guard.expand_pathspec(<root>, <scribe.pathspecs>,
-      lease=<run id>)` (`scribe.pathspecs` in `.claude/knowledge/config.yaml`, default
-      `[.claude/knowledge]`). It expands each glob entry to the folders it matches in this
+      lease=<run id>)` (`scribe.pathspecs` in `<kb>/config.yaml`, default
+      `[<kb>]`). It expands each glob entry to the folders it matches in this
       checkout and drops a glob matching nothing, the same expansion both snapshots used; never
       hand git an unexpanded glob, which `git status` silently matches to no file and `git add`
       refuses. (A project that keeps its service registries under one shared directory, for
-      example, lists `.claude/knowledge` plus `shared/*/.claude/knowledge`.) A plain entry is
+      example, lists `<kb>` plus `shared/*/<kb>`.) A plain entry is
       kept as written, so the snapshots still see a folder deleted whole. Before the commit, drop
       a plain entry that names no folder in this checkout. A pathspec entry matching nothing aborts a real `git commit` (measured:
       exit 1 on git 2.43.0, both plain and glob pathspec forms — not a hypothetical, and not
@@ -309,14 +313,14 @@ to go stale; a run that is merely idle keeps it fresh only while its run id keep
 next `/knowledge:kb run` therefore refuses with the holder's session, host and times, and a human
 (or the user, through AskUserQuestion) decides whether to take over. No automatic override, ever.
 
-**The `mark_consumed` race** (Obligation 3): `kb_queue.py` holds `.claude/knowledge/.local/queue.lock` for the
+**The `mark_consumed` race** (Obligation 3): `kb_queue.py` holds `<kb>/.local/queue.lock` for the
 duration of both `push`'s append and `mark_consumed`'s read-modify-write, so a `push` arriving
 mid-`mark_consumed` waits rather than interleaving.
 
 ## Symlink translation (load-bearing for every pathspec operation)
 
 A project may keep a service's `.claude` as a symlink into a root-tracked directory.
-`scribe.path_translations` in `.claude/knowledge/config.yaml` lists the rewrites, each
+`scribe.path_translations` in `<kb>/config.yaml` lists the rewrites, each
 `{from: "{service}/.claude", to: "shared/{service}/.claude"}`, and a rewrite applies only
 when `<service>/.claude` really is a symlink. Staging
 *through* the symlinked path is a hard git failure (`fatal: pathspec '...' is beyond a symbolic
@@ -335,7 +339,7 @@ may name its own conventions here. Never `git push`, no exceptions.
 
 ## Second-scribe guard: the run lease
 
-The guard is on the **run**, not the session. A run holds `.claude/knowledge/.local/scribe-lease.json`
+The guard is on the **run**, not the session. A run holds `<kb>/.local/scribe-lease.json`
 (run id, session id, host, started, refreshed) from the lease step until step 10 or the abort-time
 rollback releases it. A second `/knowledge:kb run` refuses while the lease is fresh. A `/clear` or a
 resume loses the run id from context, so that run is over: its lease goes stale, or the next run
@@ -367,12 +371,12 @@ since GREEN means a re-run against what actually ships:
 1. Launch a scribe (`ccscribe`) against a throwaway clone. Confirm the brief injects with the
    queue count, and that a typed `/knowledge:kb run` in a plain session is blocked by the gate.
 2. From a separate session, `/knowledge:kb <text>` a couple of observations. Confirm they land in
-   `.claude/knowledge/.local/queue.md`, `consumed=false`.
+   `<kb>/.local/queue.md`, `consumed=false`.
 3. In the scribe session, `/knowledge:kb run`. Confirm the combined plan lists the pushed rows; ROUTE/MEMORY
    dispositions write through `knowledge:knowledge-route`/auto-memory; the digest rebuild runs before the
    guard's "after" snapshot; `git add --` runs before `git commit --`; the commit lands
    pathspec-limited with no push; post-commit verification passes; only the ROUTEd/MEMORYed rows
-   are removed from `.claude/knowledge/.local/queue.md`.
+   are removed from `<kb>/.local/queue.md`.
 4. Mid-run, from a third session, edit a tracked KB YAML file while the plan sits awaiting
    disposition. Confirm the guard catches it, the run aborts, rollback restores exactly what this
    run had written, and no queue row is marked consumed.
@@ -391,10 +395,10 @@ since GREEN means a re-run against what actually ships:
    finding is surfaced alongside the commit confirmation, not silently dropped.
 9. **New in GREEN, not covered by any RED scenario yet.** In a checkout with no
    extra `scribe.pathspecs` directories at all, confirm step 9.1's `expand_pathspec` correctly
-   produces a pathspec of just `.claude/knowledge` and the commit does not abort.
+   produces a pathspec of just `<kb>` and the commit does not abort.
 10. **New in GREEN.** Force a post-commit verification mismatch (e.g. stub the write manifest to
     omit a file steps 5-7 actually wrote) and confirm the run reports a hard error and does not
     proceed to marking any row consumed, even though the commit already landed.
 11. **DROP is final.** DROP one queue row and ASK another, then `/knowledge:kb run` again. Confirm the
-    DROPped row is gone from `.claude/knowledge/.local/queue.md` and absent from the new plan, while the ASK row
+    DROPped row is gone from `<kb>/.local/queue.md` and absent from the new plan, while the ASK row
     is listed again.
