@@ -265,7 +265,7 @@ def _probe_spaces(rules: list, roots: list, config: dict | None = None) -> dict:
     config = config or lib.CONFIG_DEFAULTS
     paths = [Path(r) for r in roots]
     workspace = paths[0]                       # scope_roots() documents root scope first
-    services = {p.name: p for p in paths[1:] if (p / ".claude").is_dir()
+    services = {p.name: p for p in paths[1:] if ((p / ".claude").is_dir() or (p / config["kb_dir"]).is_dir())
                 and p.parent == workspace}     # excludes scopes registered deeper
     probed = {}
     for p in paths[1:]:
@@ -377,7 +377,7 @@ def scope_mismatches(roots: list, project, config: dict | None = None) -> list:
     for root in roots:
         expected = config["root_scope"] if _same_dir(root, project) \
             else Path(os.path.abspath(root)).name
-        kdir = Path(root) / ".claude" / "knowledge"
+        kdir = Path(root) / config["kb_dir"]
         if not kdir.is_dir():
             continue
         for path in sorted(kdir.rglob("*.yaml")):
@@ -418,12 +418,14 @@ def _default_roots(root=None, config: dict | None = None) -> list:
 
 def digest_drift(roots: list, config: dict | None = None) -> list:
     """Scope roots whose committed _digest.md differs from a fresh render (out of sync)."""
+    config = config or lib.CONFIG_DEFAULTS
     out = []
     for root in roots:
-        digest = Path(root) / ".claude" / "knowledge" / "_digest.md"
+        digest = Path(root) / config["kb_dir"] / "_digest.md"
         if not digest.exists():
             continue
-        if digest.read_text(encoding="utf-8") != build_digest.render(lib.load_all([root]), config):
+        if digest.read_text(encoding="utf-8") != build_digest.render(
+                lib.load_all([root], config["kb_dir"]), config):
             out.append(str(digest))
     return out
 
@@ -509,7 +511,7 @@ def main():
     lib.touch_lease(root, a)
     config = lib.load_config(root)
     roots = [Path(x) for x in a.roots] or _default_roots(root, config)
-    report = validate(lib.load_all(roots), a.focus, roots, config)
+    report = validate(lib.load_all(roots, config["kb_dir"]), a.focus, roots, config)
     report["digest_drift"] = digest_drift(roots, config)
     report["scope_mismatch"] = scope_mismatches(roots, root, config)
     failing = bool(report["errors"] or report["digest_drift"] or report["unreachable_globs"]

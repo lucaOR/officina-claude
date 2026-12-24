@@ -10,8 +10,12 @@ description: Use before a commit, or before declaring a branch or a whole task-s
 session's primary working directory, or the worktree's root when working in one.
 Substitute it before running a command; never hardcode a machine-specific path.
 
+`<kb>` below stands for the knowledge directory, relative to the project root. It is
+`.claude/knowledge`, unless the project has a `.claude/knowledge.json`: then it is the `dir` that
+file names. Every service keeps its rules at the same path under its own root.
+
 Verify the current change set against the project knowledge base before any
-completion claim. Read the project's `.claude/knowledge/_index.md` first: it
+completion claim. Read the project's `<kb>/_index.md` first: it
 names the project-specific checks this skill defers to (step 2).
 
 ## Iron law
@@ -46,7 +50,7 @@ NO "DONE" WITHOUT A FRESH knowledge:knowledge-check RUN ON THE ACTUAL DIFF.
    This engine runs the knowledge base's own checks and nothing else. A project can
    leave some checks to other tools, such as a static analyzer it runs by hand, and
    nothing runs those for you mid-session, so a clean `check.py` is not by itself
-   evidence that they pass. Its `.claude/knowledge/_index.md` lists them under
+   evidence that they pass. Its `<kb>/_index.md` lists them under
    project-specific checks: run each one it names yourself before claiming done.
 
    A project may also gate such tools at commit time with a git hook of its own. That
@@ -62,7 +66,7 @@ NO "DONE" WITHOUT A FRESH knowledge:knowledge-check RUN ON THE ACTUAL DIFF.
    - `VIOLATIONS` — executable checks that failed. For each, create a TodoWrite
      item and fix before claiming done. A `[blocking]` violation must be cleared.
    - `REVIEW` — judgment rules with no executable check; read each rule body in
-     the cited `.claude/knowledge/*.yaml` and confirm the diff complies. Create a
+     the cited `<kb>/*.yaml` and confirm the diff complies. Create a
      TodoWrite item per reminder you cannot immediately confirm.
 
 4. For deeper review (semantic conflicts, parity rules spanning files), delegate

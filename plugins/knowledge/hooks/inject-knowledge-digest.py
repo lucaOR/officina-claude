@@ -54,8 +54,6 @@ import ledger  # noqa: E402
 import lib  # noqa: E402
 import paths  # noqa: E402
 
-DIGEST_REL = Path(".claude") / "knowledge" / "_digest.md"
-
 DISPATCH = (
     "Project knowledge base is active. Two skills maintain it, each at ONE boundary — never "
     "per turn, never after each ledger task or todo item. (1) `knowledge:knowledge-check`: run once "
@@ -104,13 +102,13 @@ def read_source(stdin_text):
     return source if isinstance(source, str) else "startup"
 
 
-def build_context(source, digest):
+def build_context(source, digest, kb_dir=lib.DEFAULT_KB):
     if source == "compact":
-        body = DISPATCH + INDEX_ON_DEMAND
+        body = DISPATCH + lib.in_kb_dir(INDEX_ON_DEMAND, kb_dir)
     elif source == "resume":
-        body = DISPATCH + INDEX_ON_DEMAND_RESUME
+        body = DISPATCH + lib.in_kb_dir(INDEX_ON_DEMAND_RESUME, kb_dir)
     else:
-        body = DISPATCH + INDEX_FOLLOWS + "\n\n" + digest
+        body = DISPATCH + lib.in_kb_dir(INDEX_FOLLOWS, kb_dir) + "\n\n" + digest
     return "<EXTREMELY_IMPORTANT>\n" + body + "\n</EXTREMELY_IMPORTANT>"
 
 
@@ -187,7 +185,7 @@ def repair_digests(root, config):
             stored = {}
         current = dict(stored)
         for scope in lib.scope_roots(root, config):
-            kdir = scope / ".claude" / "knowledge"
+            kdir = scope / config["kb_dir"]
             digest = kdir / "_digest.md"
             if not digest.is_file():
                 continue
@@ -196,7 +194,8 @@ def repair_digests(root, config):
                 now = source_hash(kdir)
                 if stored.get(key) == now:
                     continue
-                text = build_digest.render(lib.load_all([scope]), config).encode("utf-8")
+                text = build_digest.render(
+                    lib.load_all([scope], config["kb_dir"]), config).encode("utf-8")
                 if digest.read_bytes() != text:
                     write_atomic(digest, text)
             except Exception:
@@ -222,11 +221,12 @@ def main():
     with contextlib.redirect_stderr(io.StringIO()):
         config = lib.load_config(root)
     repair_digests(root, config)
-    digest_path = root / DIGEST_REL
+    digest_path = root / config["kb_dir"] / "_digest.md"
     if not digest_path.is_file():
         return
     source = read_source(stdin_text)
-    context = build_context(source, digest_path.read_text(encoding="utf-8"))
+    context = build_context(source, digest_path.read_text(encoding="utf-8"),
+                            config["kb_dir"])
     record_rent(root, source, context)
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "SessionStart",

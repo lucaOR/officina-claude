@@ -9,10 +9,14 @@ disable-model-invocation: true
 
 This skill builds the first draft of a project's knowledge base from material that already
 exists, and records a few per-project choices. Seeding only writes YAML rules and the digest
-under `.claude/knowledge/`, and it never commits: the user reviews the diff and commits.
+under the knowledge directory, and it never commits: the user reviews the diff and commits.
 
 `<repo-root>` below is the absolute path of the project checkout, which is the session's
 primary working directory. Substitute it before running a command.
+
+`<kb>` below stands for the knowledge directory, relative to the project root. It is
+`.claude/knowledge`, unless the project has a `.claude/knowledge.json`: then it is the `dir` that
+file names. Every service keeps its rules at the same path under its own root.
 
 ## 1. Discover the sources
 
@@ -32,7 +36,7 @@ has `memory_dir_ignored`, tell the user in one sentence that setup did not use t
 directory because a committed file chose it, and that they can set `autoMemoryDirectory` in
 `.claude/settings.local.json` if they trust it.
 
-`kb_exists` is true when `.claude/knowledge/` already holds rule files. A `config.yaml` or a
+`kb_exists` is true when `<kb>/` already holds rule files. A `config.yaml` or a
 `.local/` directory alone does not count, so a run whose seeding failed can seed again. If
 `kb_exists` is true, skip seeding unless the user explicitly asks for it, and ask only call B
 below. A repeat run must not duplicate rules or settings.
@@ -43,7 +47,8 @@ below. A repeat run must not duplicate rules or settings.
 always adds a free-text "Other" option. So the questions go out in two calls.
 
 First print the discovered sources as plain text: the instruction files, the memory files, and
-the other markdown grouped by directory.
+the other markdown grouped by directory. When `kb_exists` is false, add one sentence: the rules
+will go under `<kb>`, and the user can name another directory in the project through "Other".
 
 **Call A, sources.** Ask this one question alone, as multiSelect, with at most 4 options:
 "Instruction files (N)" labelled "(Recommended)", "Memory files (N)" labelled "(Recommended)",
@@ -68,6 +73,13 @@ option first, labelled "(Recommended)":
 Run only the helpers the answers call for. Each prints JSON, and a non-zero exit carries a
 message to relay to the user instead of retrying.
 
+- Location, only when the user named another directory, and before every other helper, because
+  the commit setting already writes into `<kb>`:
+  `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/seed/location.py --root <repo-root> --dir <dir>`.
+  It writes `.claude/knowledge.json`, which belongs in the repository so that every clone finds
+  the rules, and from then on `<kb>` is that directory. It exits 1 and changes nothing when the
+  directory is outside the project or a knowledge base already exists elsewhere; relay its
+  message, and do not move the files yourself.
 - Commit setting: `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/seed/config_write.py --root <repo-root> --commit commit` (or `stage`). It exits 1 and changes nothing when the config writes `scribe:` inline (flow style); relay its message.
 - Registration: `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/seed/register.py --root <repo-root>`. When its output says no known marketplace was found, tell the user that only the plugin was enabled and the marketplace entry must be added by hand.
 - Git gate: `sh "${CLAUDE_PLUGIN_ROOT}/githooks/install-git-hooks.sh" <repo-root>`. It exits 1 and changes nothing when a foreign `pre-commit` or `post-commit` hook exists, or when `core.hooksPath` points inside the work tree, so report its message and move on.
@@ -93,7 +105,7 @@ Skip this section when the user ticked no sources or `kb_exists` is true.
    the end and replaces the route skill's write-and-regenerate tail.
 4. When the memory directory has more than about 30 files, split them into batches and hand
    each batch to a subagent that follows steps 1 to 3, so one context does not carry them all.
-5. Copy `${CLAUDE_SKILL_DIR}/../../templates/_index.md` to `.claude/knowledge/_index.md` when
+5. Copy `${CLAUDE_SKILL_DIR}/../../templates/_index.md` to `<kb>/_index.md` when
    that file is missing, and never overwrite an existing one.
 6. Build the digest with `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/build_digest.py --root <repo-root>`,
    then run `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/validate.py --root <repo-root>` and fix
@@ -103,7 +115,7 @@ Skip this section when the user ticked no sources or `kb_exists` is true.
 
 Print the rules written per topic, the ASK items still waiting for an answer, and which
 original passages and memory files were copied into rules. Tell the user to review
-`git diff -- .claude/knowledge`, and do not commit.
+`git diff -- <kb>` (and `.claude/knowledge.json`, when setup wrote it), and do not commit.
 
 Then ask once whether to retire the copied originals, with the options yes, no or pick:
 

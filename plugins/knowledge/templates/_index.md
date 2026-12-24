@@ -16,7 +16,7 @@ decisions that every session should follow.
 ## Scope heuristics
 
 The knowledge skills read this section when they decide a rule's scope. Name the services
-(top-level directories with their own `.claude/knowledge/`) that share a stack, so a rule found
+(top-level directories with their own knowledge directory) that share a stack, so a rule found
 in one of them is scoped to all of them, and any service that is an exception.
 
 - (none yet: this project has a single scope)
@@ -36,4 +36,4 @@ files are checked with `--eval-root <dir>`), with the command to run.
 - The scribe (launched with `ccscribe`, or `claude --agent knowledge:scribe`) drains the
   queue with `/knowledge:kb run`, routes each item into the right YAML file and rebuilds
   the digest.
-- Review the result with `git diff -- .claude/knowledge` before it is shared.
+- Review the result with `git diff` on this directory before it is shared.

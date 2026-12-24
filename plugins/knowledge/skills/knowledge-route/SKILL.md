@@ -9,8 +9,12 @@ description: Use when a scribe session's `/knowledge:kb run`, or `/knowledge:set
 session's primary working directory, or the worktree's root when working in one.
 Substitute it before running a command; never hardcode a machine-specific path.
 
+`<kb>` below stands for the knowledge directory, relative to the project root. It is
+`.claude/knowledge`, unless the project has a `.claude/knowledge.json`: then it is the `dir` that
+file names. Every service keeps its rules at the same path under its own root.
+
 Single chokepoint for adding or editing a rule/epic in the project knowledge base
-(`.claude/knowledge/`). Makes the conflict lint enforceable at write time.
+(`<kb>/`). Makes the conflict lint enforceable at write time.
 
 ## When NOT to use
 - Personal preference / explanation style / workflow habit -> auto-memory
@@ -25,7 +29,7 @@ This skill owns ONLY durable, team-relevant project rules + epic facts. Everythi
 else a session learns (personal, personal-environment, in-flight work) stays in
 auto-memory; the project's instruction file may spell out those buckets.
 
-Read the project's `.claude/knowledge/_index.md` before step 1: it holds the routing
+Read the project's `<kb>/_index.md` before step 1: it holds the routing
 taxonomy and the project specifics this skill defers to (its scope heuristic, its
 topics, and any extra scope whose digest is rebuilt from a nested directory).
 
@@ -33,8 +37,8 @@ topics, and any extra scope whose digest is rebuilt from a nested directory).
 
 1. **Classify scope x kind** — every candidate has exactly one home:
    - Scope: cross-service -> the root scope (`root_scope` in the config, default
-            `project`; root `.claude/knowledge/`).
-            one named service -> that service (`<service>/.claude/knowledge/`, or the
+            `project`; root `<kb>/`).
+            one named service -> that service (`<service>/<kb>/`, or the
             directory a `registry_fallbacks` template gives it). The file's `scope:`
             header must be the scope of the directory it sits in (see the schema), or
             `validate.py` reports `scope_mismatch` and the rule never injects.
@@ -101,7 +105,7 @@ topics, and any extra scope whose digest is rebuilt from a nested directory).
    Re-run `validate.py` (no `--focus`): the graph is healthy when there are no `ERROR`
    lines and it exits 0 — `WARN` lines are advisory and expected, not a sign anything is
    wrong.
-   After regenerating, if `.claude/knowledge/config.yaml` sets `digest_guard`, RUN the
+   After regenerating, if `<kb>/config.yaml` sets `digest_guard`, RUN the
    digest guard — do not eyeball it:
    `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/test_build_digest.py --root <repo-root>`
    (plain unittest, no pytest needed). It must print `OK`. Without a `digest_guard` key
@@ -114,7 +118,7 @@ topics, and any extra scope whose digest is rebuilt from a nested directory).
      full line into every session's always-on prefix. Decide whether it belongs there
      (residency is for a rule that prescribes an action which helps BEFORE an edit, so
      a post-edit reminder is the wrong delivery). If it does, bump `digest_guard.resident`
-     in `.claude/knowledge/config.yaml` in the same commit (the file is inside the commit
+     in `<kb>/config.yaml` in the same commit (the file is inside the commit
      pathspec, so list it among the paths you wrote) and justify it in the commit message.
    - `test_real_root_digest_stays_under_the_backstop` is a loose ceiling
      (`digest_guard.max_bytes`), not a budget.
@@ -129,7 +133,7 @@ topics, and any extra scope whose digest is rebuilt from a nested directory).
 
 6. **Report** the FQID, target file, and the digest delta. Commit the changed registry
    YAML together with the rebuilt `_digest.md` in the same commit — the knowledge base
-   IS versioned (`.claude/knowledge/` is tracked), and `validate.py` treats digest drift
+   IS versioned (`<kb>/` is tracked), and `validate.py` treats digest drift
    as an `ERROR` that exits 1, so a rebuilt-but-uncommitted digest breaks the lint for
    the next person.
 

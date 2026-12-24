@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set `scribe.commit` in `.claude/knowledge/config.yaml` by editing the text, so comments and
+"""Set `scribe.commit` in the knowledge directory's `config.yaml` by editing the text, so comments and
 other keys survive. Replaces an existing `commit:` value in place; else inserts it as the first
 child of an existing `scribe:` block; else appends a `scribe:` block; creates the file when
 absent. The result is read back through `lib.load_config`. A `scribe:` line with an inline
@@ -71,7 +71,7 @@ def main() -> int:
         print("config_write: --commit must be commit or stage", file=sys.stderr)
         return 2
     root = paths.project_root(args.root)
-    path = root / lib.CONFIG_REL
+    path = lib.config_path(root)
     old = path.read_text(encoding="utf-8") if path.is_file() else None
     try:
         new = set_commit(old or "", args.commit)
@@ -100,4 +100,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(paths.cli(main))

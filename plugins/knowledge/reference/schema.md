@@ -70,6 +70,20 @@ Epic entries reuse id/title/applies_to/source/see_also and swap the body for
 
 ## Project config
 
+The knowledge directory is `.claude/knowledge`, unless the project commits a
+`.claude/knowledge.json` that names another one:
+
+```json
+{"dir": "docs/kb"}
+```
+
+`dir` is relative to the project root and stays inside the project. The root registry then lives
+in `docs/kb/`, every service's in `<service>/docs/kb/`, and the config, the digest and `.local/`
+move with it; a pointer inside a service is not read. A pointer that does not parse, or names an
+unusable directory, is an error in every script rather than a fallback to the default, and the
+hooks do nothing until it is fixed. `paths.py kb-dir --root <repo-root>` prints the directory in
+use. Below, `.claude/knowledge` stands for that directory, in the defaults too.
+
 `.claude/knowledge/config.yaml` holds the project layout specifics. The file is optional: an
 absent or empty file gives every default below. A file that does not parse, an unknown key or a
 value of the wrong type falls back to the default for that key and costs one stderr line per

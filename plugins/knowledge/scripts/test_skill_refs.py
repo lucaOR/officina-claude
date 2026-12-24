@@ -123,12 +123,20 @@ class TestSkillRefs(unittest.TestCase):
     def test_skills_defer_project_specifics_to_the_index(self):
         for name in ("knowledge-check", "knowledge-capture", "knowledge-route", "kb"):
             with self.subTest(skill=name):
-                self.assertIn(".claude/knowledge/_index.md",
+                self.assertIn("<kb>/_index.md",
                               (SKILLS / name / "SKILL.md").read_text(encoding="utf-8"))
         template = (K / "templates" / "_index.md").read_text(encoding="utf-8")
         for heading in ("## Scope heuristics", "## Project-specific checks"):
             with self.subTest(heading=heading):
                 self.assertIn(heading, template)
+
+    def test_skills_name_the_knowledge_directory_by_its_placeholder(self):
+        for path in sorted(SKILLS.glob("*/SKILL.md")):
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(skill=path.parent.name):
+                self.assertEqual(text.count("`<kb>` below stands for the knowledge directory"), 1)
+                # The definition itself names the default once; anywhere else it is hardcoded.
+                self.assertEqual(len(re.findall(r"\.claude/knowledge(?!\.json)", text)), 1)
 
     def test_scribe_role_is_knowledge_role(self):
         for name in ("knowledge-capture", "knowledge-route"):
@@ -156,12 +164,12 @@ class TestSkillRefs(unittest.TestCase):
         self.assertNotIn("KNOWLEDGE_REAL_PROJECT", text)
         self.assertIn('`sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/test_build_digest.py '
                       '--root <repo-root>`', text)
-        self.assertIn("if `.claude/knowledge/config.yaml` sets `digest_guard`", text)
+        self.assertIn("if `<kb>/config.yaml` sets `digest_guard`", text)
 
     def test_queue_path_is_local(self):
         text = (SKILLS / "kb" / "SKILL.md").read_text()
         self.assertNotIn("docs/kb-queue.md", text)
-        self.assertIn(".claude/knowledge/.local/queue.md", text)
+        self.assertIn("<kb>/.local/queue.md", text)
 
     def test_kb_learn_calls_run_capture(self):
         text = (SKILLS / "kb" / "SKILL.md").read_text()

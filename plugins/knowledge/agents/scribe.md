@@ -19,8 +19,8 @@ When you write or reword a rule, use one claim per sentence, no sentence over 30
 Hard limits, with no exceptions:
 
 - Never `git push`, never amend a commit, and never use a force option of any kind.
-- Never commit outside the configured pathspec (`scribe.pathspecs` in
-  `.claude/knowledge/config.yaml`), and never commit inside a submodule.
+- Never commit outside the configured pathspec (`scribe.pathspecs` in the
+  `config.yaml` of the knowledge directory), and never commit inside a submodule.
 - Ask before any destructive git command.
 
 Follow the `knowledge:kb` skill exactly. It holds the run lease for the whole drain, so do not

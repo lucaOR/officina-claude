@@ -5,6 +5,10 @@ description: Use at a closing boundary — finishing a session, closing a branch
 
 # Knowledge Capture
 
+`<kb>` below stands for the knowledge directory, relative to the project root. It is
+`.claude/knowledge`, unless the project has a `.claude/knowledge.json`: then it is the `dir` that
+file names. Every service keeps its rules at the same path under its own root.
+
 The write-side mirror of the always-loaded digest: a deliberate sweep that turns
 "I just learned something" into the right persisted entry. Capture recognition is
 a cognitive event with no hook to fire on it, so this is a scheduled checkpoint —
@@ -77,7 +81,7 @@ candidate. One-off -> DROP (surfaced, per the iron law).
 `trigger`/`rule`/`rationale` per the scope heuristic below). When the failure is
 *mechanically detectable*, ALSO draft an executable `check:` (`grep`/`awk` with numeric
 stdout + `flag_when`, in the style of the checks the project's registries already carry; its
-`.claude/knowledge/_index.md` may name one to copy). That way the guardrail AUTO-ENFORCES
+`<kb>/_index.md` may name one to copy). That way the guardrail AUTO-ENFORCES
 via the edit-time hook and pre-commit — a failure that becomes a rule+check cannot recur.
 When it is not text-checkable, say so explicitly (e.g. "needs ast-grep") and leave it
 judgment-only; never invent a fragile check.
@@ -92,7 +96,7 @@ exactly like sweep candidates.
 - whether it is a **new rule** vs an **update to an existing one** — or *which*
   existing one;
 - of the **scope** — does a rule found while working in ONE service apply only there,
-  or to its same-stack siblings, or all? The project's `.claude/knowledge/_index.md`
+  or to its same-stack siblings, or all? The project's `<kb>/_index.md`
   holds its scope heuristic: which services share a stack, and which are exceptions.
   A rule about a stack that several services share almost always applies to all of
   them (the root scope, `root_scope`, with `applies_to.services` naming each). Do NOT

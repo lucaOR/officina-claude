@@ -279,9 +279,10 @@ Ran `run.mjs checkout` -> provisioned -> ran suite -> torn down
 
 ### `knowledge`
 
-`knowledge` keeps a project's knowledge base as atomic YAML rules in `.claude/knowledge/`, and it
-puts the right rule in front of Claude at the right moment. A digest of every rule is injected at
-session start. Before Claude edits a file, the bodies of the rules that match it are injected,
+`knowledge` keeps a project's knowledge base as atomic YAML rules in `.claude/knowledge/`, or in
+the directory that `.claude/knowledge.json` names, and it puts the right rule in front of Claude
+at the right moment. A digest of every rule is injected at session start. Before Claude
+edits a file, the bodies of the rules that match it are injected,
 and after the edit the rules' `check:` commands run on the file. Any session pushes what it
 learns into a queue with `/knowledge:kb`, and a separate scribe session turns the queue into a
 plan of rules that you accept or reject one by one. `/knowledge:setup` seeds the base from

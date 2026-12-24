@@ -16,7 +16,7 @@ character outside [A-Za-z0-9] replaced by `-`. The config dir is $CLAUDE_CONFIG_
 
 `discover(root)` returns `{"kb_exists", "memory", "instructions", "other_markdown"}`, plus
 `memory_dir_ignored` (the committed value, as written) when setup skipped one.
-`kb_exists` means `.claude/knowledge/` already holds rules: a registry YAML other than
+`kb_exists` means the knowledge directory (paths.kb_rel) already holds rules: a registry YAML other than
 `config.yaml`, outside `.local/`. Setup writes `config.yaml` before it seeds and a push creates
 `.local/`, so neither counts. `memory` lists `{"name", "path"}` for each `*.md` directly in the
 memory dir except MEMORY.md (empty when the dir is absent). Paths elsewhere are relative to the
@@ -37,6 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import lib  # noqa: E402
 import paths  # noqa: E402
 
 EXCLUDED_DIRS = {"node_modules", "vendor", "dist", "build"}
@@ -84,7 +85,10 @@ def memory_dir(root: Path) -> Path | None:
 
 
 def has_rules(root: Path) -> bool:
-    kdir = Path(root) / paths.KB_REL
+    return scope_has_rules(Path(root) / paths.kb_rel(root))
+
+
+def scope_has_rules(kdir: Path) -> bool:
     if not kdir.is_dir():
         return False
     for p in kdir.rglob("*.yaml"):
@@ -117,9 +121,9 @@ def _walk_files(root: Path):
     return sorted(out)
 
 
-def _excluded(rel: str) -> bool:
+def _excluded(rel: str, kb_prefixes: tuple) -> bool:
     parts = rel.split("/")
-    return bool(EXCLUDED_DIRS & set(parts[:-1])) or rel.startswith(".claude/knowledge/")
+    return bool(EXCLUDED_DIRS & set(parts[:-1])) or rel.startswith(kb_prefixes)
 
 
 def _is_instruction(rel: str) -> bool:
@@ -137,7 +141,10 @@ def discover(root: Path) -> dict:
         files = _git_files(root)
     if files is None:
         files = _walk_files(root)
-    files = [f for f in files if not _excluded(f)]
+    config = lib.load_config(root)
+    kb_prefixes = tuple((scope / config["kb_dir"]).relative_to(root).as_posix() + "/"
+                        for scope in lib.scope_roots(root, config))
+    files = [f for f in files if not _excluded(f, kb_prefixes)]
     instructions = [f for f in files if _is_instruction(f)]
     other: dict[str, list] = {}
     for f in files:
@@ -173,4 +180,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(paths.cli(main))

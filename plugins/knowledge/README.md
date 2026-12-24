@@ -101,6 +101,20 @@ The `ccscribe` shortcut is a short script in `~/.local/bin` that runs the scribe
 
 `.claude/knowledge/config.yaml` is optional. Without it every key takes its default, so a plain project needs no file. The keys are `root_scope`, `extra_scopes`, `registry_fallbacks`, `unprobed_scopes`, `probe_roots`, `gate_marker`, `digest_trailer`, `digest_guard` and the `scribe` block (`commit`, `pathspecs`, `path_translations`, `audit_every_days`, `lease_minutes`, `capture`). A key with the wrong type, or an unknown key, falls back to its default and prints one line on stderr. The meaning and default of each key are in [reference/schema.md](reference/schema.md#project-config).
 
+### Keeping the rules in another directory
+
+The knowledge base lives in `.claude/knowledge/` by default, and this README uses that path. To keep it elsewhere in the project, name the directory to `/knowledge:setup` on its first run. Setup then writes `.claude/knowledge.json`, for example `{"dir": "docs/kb"}`, which you commit with the rules so that every clone and the git gate find them. It is a separate file because `config.yaml` moves with the directory.
+
+The pointer covers the whole project, so a service keeps its rules in `<service>/docs/kb/`. To move a base that already exists:
+
+1. Move the directory with `git mv .claude/knowledge docs/kb`, and do the same inside every service that has one. The rules of a service that you skip stop loading.
+2. Write the pointer file by hand.
+3. In `config.yaml`, update any `scribe.pathspecs` or `digest_trailer` that names the old path. Their defaults follow the pointer.
+4. Run `build_digest.py` for each scope, because the digest header names the directory, and then `validate.py`.
+5. In every other clone, after pulling, move `.claude/knowledge/.local/` to `docs/kb/.local/`. It is ignored by git and holds that machine's queue.
+
+A pointer file that cannot be used, because it is not valid JSON or names a directory outside the project, stops the scripts with a one-line error. The hooks stay silent until it is fixed.
+
 ## Rule schema
 
 Rules live in `.claude/knowledge/<topic>.yaml` files, with a header of `scope:` and `topic:` (the filename stem) followed by a `rules:` list. Each rule has an `id`, a `title`, an `applies_to`, a `severity`, optional `check`, and edges such as `overrides` and `see_also`. A rule is addressed by its FQID, `<scope>/<topic>#<id>`. The complete field list is in [reference/schema.md](reference/schema.md).

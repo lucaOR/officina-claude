@@ -35,7 +35,7 @@ BRIEF = """KB SCRIBE SESSION — you are the **scribe** for this project's knowl
 
 You are the only role that writes KB YAML. You never edit code and you never write a verdict.
 
-Queue: `.claude/knowledge/.local/queue.md`.
+Queue: `{kb_dir}/.local/queue.md`.
 
 This session started as the scribe, but that only proves the guard held at that moment.
 Before running `/knowledge:kb run`, independently re-check `KNOWLEDGE_ROLE` or `CLAUDE_ROLE`
@@ -55,8 +55,9 @@ def brief_lines(root: Path, now: datetime | None = None) -> list[str]:
     import kb_audit
     import kb_lease
     import kb_queue
+    import paths
     now = now or datetime.now(timezone.utc)
-    lines = BRIEF.split("\n")
+    lines = BRIEF.replace("{kb_dir}", paths.kb_rel(root).as_posix()).split("\n")
     try:
         rows, skipped = kb_queue.scan(root)
     except Exception:
