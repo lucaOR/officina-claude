@@ -144,7 +144,8 @@ transcript: /home/you/.claude/projects/-demo-bookshop/8c41f0d2-7a3e-4b19-9e65-1f
 ### `token-hygiene`
 
 A `SessionEnd` hook records each session's token use, subagents included, in CSV files under
-`~/.claude/metrics/`. `/token-hygiene:token-dashboard` turns those files into a local HTML
+`~/.claude/metrics/`, or under `$METRICS_DIR` when it is set.
+`/token-hygiene:token-dashboard` turns those files into a local HTML
 dashboard with billed tokens per day, the burn rate, cache behaviour and the split by activity
 class. Claude then writes a short reading of the trend, which names what drives the burn and
 the lever that would cut it.
