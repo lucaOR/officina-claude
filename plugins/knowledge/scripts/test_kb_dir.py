@@ -96,7 +96,7 @@ class TestPointer(_Base):
         point(self.base, {"dir": "../out"})
         proc = self.run_py(HERE / "validate.py", "--root", self.base)
         self.assertNotEqual(proc.returncode, 0)
-        self.assertIn(".claude/knowledge.json", proc.stderr)
+        self.assertIn(str(paths.POINTER_REL), proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
 
     def test_kb_dir_command_prints_the_directory(self):
