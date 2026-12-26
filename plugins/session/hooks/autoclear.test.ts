@@ -8,7 +8,7 @@ const base: Input = {
   draft: '',
   lastClearSec: undefined,
   clearsLastHour: 0,
-  minGapMinutes: 10,
+  minGapMinutes: 2,
 }
 
 test('clears when every check passes', () => expect(decide(base)).toEqual({ action: 'clear' }))
@@ -17,8 +17,8 @@ test('flag older than 1800 s is dropped', () => expect(decide({ ...base, nowSec:
 test('flag exactly 1800 s old still fires', () => expect(decide({ ...base, nowSec: 2800 })).toEqual({ action: 'clear' }))
 test('aborted turn drops the flag', () => expect(decide({ ...base, reason: 'aborted' })).toEqual({ action: 'skip', reason: 'interrupted', dropFlag: true, notify: true }))
 test('a draft drops the flag', () => expect(decide({ ...base, draft: 'abc' })).toEqual({ action: 'skip', reason: 'draft', dropFlag: true, notify: true }))
-test('599 s since last clear refuses', () => expect(decide({ ...base, lastClearSec: 501 })).toEqual({ action: 'skip', reason: 'min-gap', dropFlag: true, notify: true }))
-test('600 s since last clear passes', () => expect(decide({ ...base, lastClearSec: 500 })).toEqual({ action: 'clear' }))
+test('119 s since last clear refuses', () => expect(decide({ ...base, lastClearSec: 981 })).toEqual({ action: 'skip', reason: 'min-gap', dropFlag: true, notify: true }))
+test('120 s since last clear passes', () => expect(decide({ ...base, lastClearSec: 980 })).toEqual({ action: 'clear' }))
 test('12 clears in the hour refuses', () => expect(decide({ ...base, clearsLastHour: 12 })).toEqual({ action: 'skip', reason: 'backstop', dropFlag: true, notify: true }))
 test('minGapMinutes 0 disables the gap but not the backstop', () => {
   expect(decide({ ...base, lastClearSec: 1099, minGapMinutes: 0 })).toEqual({ action: 'clear' })

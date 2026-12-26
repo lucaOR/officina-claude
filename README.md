@@ -101,10 +101,10 @@ note left out: it searches an archive of earlier sessions, the session's own han
   mode, which is a result summary for a finished task and a working-state snapshot for an
   unfinished one.
 - Auto-clear: the handoff leaves a flag at `~/.claude/handoff/<session-id>.autoclear`, and the
-  mod acts on it once the turn ends. It skips, with a toast that says why, when the turn was
-  interrupted or failed, when you have typed a draft in the input box, or when the flag is older
-  than 30 minutes. It also skips when the last auto-clear in the same project was less than
-  `minGapMinutes` ago (a plugin option, 10 by default, 0 turns it off), and after 12 auto-clears
+  mod acts on it once the turn ends. It skips, with a toast and a transcript line that say
+  why, when the turn was interrupted or failed, when you have typed a draft in the input box, or
+  when the flag is older than 30 minutes. It also skips when the last auto-clear in the same project was less than
+  `minGapMinutes` ago (a plugin option, 2 by default, 0 turns it off), and after 12 auto-clears
   in an hour. The printed pointer is always the manual fallback.
 - `/session:refine`: interview a vague idea into an intent draft at
   `~/.claude/refine/<slug>/draft.md`. `/session:refine resume <slug>` picks one up again.
