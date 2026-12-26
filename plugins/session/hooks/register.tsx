@@ -36,7 +36,7 @@ async function clearThenResume($: any, text: string) {
 }
 
 export const register: Register = (on, options) => {
-  const minGapMinutes = Number(options.minGapMinutes ?? 10)
+  const minGapMinutes = Number(options.minGapMinutes ?? 2)
   on('turn.complete', async ($, e, next) => {
     const sessionId = await $.session.id()
     const path = await findFlagPath($, sessionId)
@@ -61,7 +61,12 @@ export const register: Register = (on, options) => {
 
     if (v.action === 'skip') {
       if (v.dropFlag) await $.fs.write(path, CONSUMED)
-      if (v.notify) $.ui.toast(`auto-clear skipped: ${v.reason}`)
+      if (v.notify) {
+        const why = `auto-clear skipped: ${v.reason}`
+        $.ui.toast(why)
+        // The toast disappears, and the reply above has just said that the session clears itself.
+        $.ui.log(`${why}. To continue by hand, copy the pointer line above, run /clear and paste it.`)
+      }
       return next(e)
     }
 

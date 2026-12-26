@@ -16,6 +16,7 @@ function seed(on: any, opts: { flagAge?: number; draft?: string; store?: Record<
   const ran: string[] = []
   const submitted: string[] = []
   const toasts: string[] = []
+  const logs: string[] = []
   on('turn.complete', () => ({ text: '' }))
   on('session.id', () => ({ value: SID }))
   on('session.cwd', () => ({ value: '/proj' }))
@@ -30,7 +31,8 @@ function seed(on: any, opts: { flagAge?: number; draft?: string; store?: Record<
   on('command.run', (_: any, e: any) => { ran.push(e.command); return { text: '' } })
   on('prompt.submit', (_: any, e: any) => { submitted.push(e.text); return { text: e.text } })
   on('ui.toast', (_: any, e: any) => { toasts.push(e.text); return { value: undefined } })
-  return { files, ran, submitted, toasts }
+  on('ui.log', (_: any, e: any) => { logs.push(e.text); return { value: undefined } })
+  return { files, ran, submitted, toasts, logs }
 }
 
 test('fresh flag clears once and submits the pointer once', async ($, on) => {
@@ -57,11 +59,24 @@ test('draft skips, toasts the reason and consumes the flag', async ($, on) => {
   expect(s.files[`/home/u/.claude/handoff/${SID}.autoclear`]).toBe('')
 })
 
-test('second clear inside the gap is refused', async ($, on) => {
-  const s = seed(on, { store: { 'clears:/proj': [1_000_000 - 300] } })
+const SKIPPED_MIN_GAP = 'auto-clear skipped: min-gap. To continue by hand, copy the pointer line above, run /clear and paste it.'
+
+test('second clear inside the default 2-minute gap is refused, with a lasting line that says why', async ($, on) => {
+  const s = seed(on, { store: { 'clears:/proj': [1_000_000 - 119] } })
   await $.turn.complete({ answer: 'ok', durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' })
   expect(s.ran).toEqual([])
   expect(s.toasts).toEqual(['auto-clear skipped: min-gap'])
+  expect(s.logs).toEqual([SKIPPED_MIN_GAP])
+})
+
+test('second clear 2 minutes after the first one runs by default', async ($, on) => {
+  const s = seed(on, { store: { 'clears:/proj': [1_000_000 - 120] } })
+  await $.turn.complete({ answer: 'ok', durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' })
+  expect(s.ran).toEqual(['clear'])
+  for (let i = 0; i < 20; i++) await Promise.resolve()
+  expect(s.submitted).toEqual([PTR])
+  expect(s.toasts).toEqual([])
+  expect(s.logs).toEqual([])
 })
 
 // The homes are POSIX paths because off Windows the engine takes a drive path as relative.
