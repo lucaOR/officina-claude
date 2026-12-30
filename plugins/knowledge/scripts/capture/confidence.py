@@ -9,34 +9,48 @@ def _meta(row):
     return meta if isinstance(meta, dict) else {}
 
 
-def score(row, rows, ledger_hits):
-    """0.2 base (quote verified) + ruling bonus + cross-session recurrence + ledger hits."""
+def _entries(row):
+    """The row's own meta, then one per repeat folded into it. All carry session, theme, kind."""
     meta = _meta(row)
+    folded = meta.get("folded")
+    return [meta, *(e for e in (folded if isinstance(folded, list) else []) if isinstance(e, dict))]
+
+
+def score(row, rows, ledger_hits):
+    """0.2 base (quote verified) + ruling bonus + cross-session recurrence + ledger hits.
+    A folded repeat counts as if it still had a row of its own, so folding never lowers a score."""
+    own = _entries(row)
     total = 0.2
-    if meta.get("kind") == "user-ruling":
+    if any(e.get("kind") == "user-ruling" for e in own):
         total += 0.3
-    theme = meta.get("theme")
-    if theme:
-        others = {_meta(r).get("session") for r in rows
-                  if _meta(r).get("theme") == theme}
-        others.discard(meta.get("session"))
-        others.discard(None)
-        total += 0.3 * min(len(others), 2) / 2
+    themes = {e.get("theme") for e in own} - {None, ""}
+    others = {e.get("session") for r in rows for e in _entries(r) if e.get("theme") in themes}
+    others |= {e.get("session") for e in own}
+    others -= {own[0].get("session"), None}
+    total += 0.3 * min(len(others), 2) / 2
     total += 0.2 * min(max(int(ledger_hits or 0), 0), 2) / 2
     return total
 
 
 def theme_vocab(rows, limit=30):
     """Themes by descending count, ties alphabetical; rows without a theme are skipped."""
-    counts = Counter(t for t in (_meta(r).get("theme") for r in rows)
+    counts = Counter(t for t in (e.get("theme") for r in rows for e in _entries(r))
                      if isinstance(t, str) and t)
     return sorted(counts, key=lambda t: (-counts[t], t))[:limit]
 
 
+def _linked(row):
+    link = _meta(row).get("contradicts")
+    return link.get("id") if isinstance(link, dict) else None
+
+
 def main(argv=None):
     """Print one JSON line per unconsumed `source=auto` queue row: id, text, theme, kind,
-    quote, score and listed. Recurrence is counted over the whole unconsumed queue and ledger
-    hits are fixed at 0, so the scribe never has to compute a score by hand."""
+    quote, score and listed, plus `folded` (the repeats folded into the row) and `contradicts`
+    (the id and text of the row it contradicts) when the row has them. Recurrence is counted over
+    the whole unconsumed queue and ledger hits are fixed at 0, so the scribe never has to compute
+    a score by hand. A row is listed when it scores at least LISTED_MIN, or when it contradicts
+    or is contradicted by a row the plan shows, because the user has to see both sides."""
     import argparse
     import json
     import sys
@@ -49,15 +63,21 @@ def main(argv=None):
     ap.add_argument("--root", required=True)
     args = ap.parse_args(argv)
     rows, _skipped = kb_queue.scan(args.root)
-    for row in rows:
+    scores = [score(row, rows, 0) for row in rows]
+    # A row a person pushed is always in the plan, whatever it would score.
+    shown = {row.get("id") for row, value in zip(rows, scores)
+             if value >= LISTED_MIN or _meta(row).get("source") != "auto"}
+    other_side = {_linked(row) for row in rows if row.get("id") in shown}
+    for row, value in zip(rows, scores):
         meta = _meta(row)
         if meta.get("source") != "auto":
             continue
-        value = score(row, rows, 0)
+        listed = row.get("id") in shown or row.get("id") in other_side or _linked(row) in shown
         print(json.dumps({
             "id": row.get("id"), "text": row.get("text"), "theme": meta.get("theme"),
             "kind": meta.get("kind"), "quote": meta.get("quote"),
-            "score": round(value, 2), "listed": value >= LISTED_MIN}))
+            "score": round(value, 2), "listed": listed,
+            **{k: meta[k] for k in ("folded", "contradicts") if meta.get(k)}}))
     return 0
 
 

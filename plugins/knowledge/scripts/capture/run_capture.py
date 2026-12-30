@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Detached capture runner: transcript -> extractor -> queue. Always exits 0.
+"""Detached capture runner: transcript -> extractor -> duplicate check -> queue. Always exits 0.
 
 Spawned by hooks/capture-session-end.py. Any failure is appended to
 <local dir>/capture.log and never surfaces to a session.
@@ -15,6 +15,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(SCRIPTS / "kb"))
 
+from capture import dedupe  # noqa: E402
 from capture.confidence import theme_vocab  # noqa: E402
 from capture.enqueue import enqueue  # noqa: E402
 from capture.extract import extract  # noqa: E402
@@ -81,7 +82,7 @@ def main(argv):
             return 0
         if not re.fullmatch(r"[A-Za-z0-9_-]+", args.session):
             return 0
-        from kb import kb_queue
+        from kb import kb_lease, kb_queue
         handoff = Path.home() / ".claude" / "handoff" / f"{args.session}.md"
         _, text, user_text = prepare_input(
             args.transcript, handoff if handoff.is_file() else None, args.mode)
@@ -93,7 +94,15 @@ def main(argv):
         queued, _skipped = kb_queue.scan(root)
         rows = extract(text, theme_vocab(queued), user_text=user_text,
                        log=lambda m: _log(root, m))
-        enqueue(rows, args.session, root)
+        lease = kb_lease.status(Path(root))
+        if lease and lease["fresh"]:
+            # A /kb run consumes a row by id after the user approved it, so a repeat folded into
+            # that row now would disappear unseen. The rows queue as new instead.
+            verdicts = None
+        else:
+            queued, _skipped = kb_queue.scan(root)  # the extractor call took a while
+            verdicts = dedupe.check(rows, queued, log=lambda m: _log(root, m))
+        enqueue(rows, args.session, root, verdicts=verdicts)
     except BaseException:
         _log(root, traceback.format_exc().strip().replace("\n", " | "))
     return 0

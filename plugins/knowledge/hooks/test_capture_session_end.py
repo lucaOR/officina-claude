@@ -180,6 +180,52 @@ class RunCaptureTest(CaptureSessionEndTest):
         self.assertEqual(enq.call_args.args[0], rows)
         self.assertEqual(enq.call_args.args[1], "s")
 
+    def capture(self, rows, runner):
+        """Run the pipeline on fixed extractor rows, with Haiku replaced by `runner`."""
+        from capture import haiku
+        with mock.patch.object(run_capture, "prepare_input", return_value=({}, "text", "text")), \
+                mock.patch.object(run_capture, "extract", return_value=rows), \
+                mock.patch.object(haiku.subprocess, "run", side_effect=runner):
+            self.assertEqual(run_capture.main(["--session", "s2", "--transcript", "/nope",
+                                               "--root", str(self.root)]), 0)
+
+    ROW = {"statement": "An icon in a row never shrinks", "quote": "q" * 12, "kind": "pitfall",
+           "scope_guess": "root", "theme": "icon"}
+
+    @staticmethod
+    def says_repeat(cmd, **kw):
+        if "-p" not in cmd:  # git, asked for HEAD or the project root
+            return subprocess.CompletedProcess(cmd, 1, "", "")
+        return subprocess.CompletedProcess(
+            cmd, 0, json.dumps([{"row": "N1", "label": "repeat", "match": "Q1"}]), "")
+
+    def test_a_repeat_is_folded_into_the_queued_row(self):
+        from kb import kb_queue
+        kb_queue.push("Icons keep their size in a row", root=self.root)
+        self.capture([dict(self.ROW)], self.says_repeat)
+        rows, _ = kb_queue.scan(self.root)
+        self.assertEqual([r["text"] for r in rows], ["Icons keep their size in a row"])
+        self.assertEqual(rows[0]["meta"]["folded"][0]["session"], "s2")
+
+    def test_nothing_is_folded_while_a_kb_run_is_in_progress(self):
+        # The run consumes a row by id after the user approved it, so a repeat folded into it
+        # after the plan was shown would disappear unseen.
+        from kb import kb_lease, kb_queue
+        kb_queue.push("Icons keep their size in a row", root=self.root)
+        kb_lease.acquire(self.root, "scribe")
+        self.capture([dict(self.ROW)], self.says_repeat)
+        rows, _ = kb_queue.scan(self.root)
+        self.assertEqual(len(rows), 2)
+
+    def test_a_failed_check_queues_the_row_and_is_logged(self):
+        from kb import kb_queue
+        kb_queue.push("Icons keep their size in a row", root=self.root)
+        self.capture([dict(self.ROW)],
+                     lambda cmd, **kw: subprocess.CompletedProcess(cmd, 7, "", "auth expired"))
+        rows, _ = kb_queue.scan(self.root)
+        self.assertEqual(len(rows), 2)
+        self.assertIn("auth expired", (self.base / "local" / "capture.log").read_text())
+
     def test_user_text_is_forwarded_to_extract(self):
         with mock.patch.object(run_capture, "prepare_input",
                                return_value=({}, "text", "typed words")), \

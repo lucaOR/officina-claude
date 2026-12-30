@@ -243,6 +243,56 @@ class MarkConsumedTest(unittest.TestCase):
             kq.mark_consumed("not-a-real-id", root=root)
 
 
+class FoldTest(unittest.TestCase):
+    ENTRY = {"text": "same rule again", "session": "s2", "quote": "do it again please"}
+
+    def setUp(self):
+        self.root = make_repo()
+        self.first = kq.push("first", root=self.root, meta={"session": "s1", "theme": "t"})
+        self.second = kq.push("second", root=self.root)
+
+    def lines(self):
+        return kq.queue_file_path(self.root).read_bytes().splitlines(keepends=True)
+
+    def test_entry_is_added_to_the_row_and_nothing_else_changes(self):
+        before = self.lines()
+        kq.fold(self.first, self.ENTRY, root=self.root)
+        after = self.lines()
+        self.assertEqual(after[1], before[1])
+        want = json.loads(before[0])
+        want["meta"]["folded"] = [self.ENTRY]
+        self.assertEqual(json.loads(after[0]), want)
+        self.assertTrue(after[0].endswith(b"\n"))
+
+    def test_second_fold_is_appended(self):
+        kq.fold(self.first, self.ENTRY, root=self.root)
+        kq.fold(self.first, {"text": "third time"}, root=self.root)
+        self.assertEqual(kq.read_unconsumed(self.root)[0]["meta"]["folded"],
+                         [self.ENTRY, {"text": "third time"}])
+
+    def test_row_without_meta_can_take_a_fold(self):
+        kq.fold(self.second, self.ENTRY, root=self.root)
+        self.assertEqual(kq.read_unconsumed(self.root)[1]["meta"], {"folded": [self.ENTRY]})
+
+    def test_drained_row_raises_and_leaves_the_file_alone(self):
+        kq.mark_consumed(self.first, root=self.root)
+        before = self.lines()
+        with self.assertRaises(kq.UnknownQueueIdError):
+            kq.fold(self.first, self.ENTRY, root=self.root)
+        self.assertEqual(self.lines(), before)
+
+    def test_row_flagged_consumed_raises(self):
+        path = kq.queue_file_path(self.root)
+        path.write_text(json.dumps({"id": "old", "text": "x", "consumed": True}) + "\n",
+                        encoding="utf-8")
+        with self.assertRaises(kq.UnknownQueueIdError):
+            kq.fold("old", self.ENTRY, root=self.root)
+
+    def test_missing_queue_file_raises(self):
+        with self.assertRaises(kq.UnknownQueueIdError):
+            kq.fold("nope", self.ENTRY, root=make_repo())
+
+
 class LockOrderingTest(unittest.TestCase):
     def test_push_blocks_until_a_concurrently_held_lock_is_released(self):
         root = make_repo()

@@ -13,7 +13,8 @@ per the design doc. Fields:
     text          str   the observation text
     artifact_refs list  free text: path:line / SHA / test-output path, etc.
     consumed      bool  false until mark_consumed() flips it
-    meta          dict  optional; present only when push() was given `meta`
+    meta          dict  optional; present when push() was given `meta`, or after a fold().
+                        `meta.folded` lists the repeats folded into the row
 JSON-per-line is used (not pipe-delimited) because json.dumps escapes embedded newlines inside
 `text`/`artifact_refs`, so one JSON object is always exactly one physical line — no risk of a
 free-text field silently splitting a queue row across two lines. A line that does not parse as a
@@ -190,18 +191,11 @@ def read_unconsumed(root: Path | str | None = None, *, lease: str | None = None)
     return rows
 
 
-def mark_consumed(id: str, root: Path | str | None = None, *, lease: str | None = None) -> None:
-    """Read-modify-write under the queue lock; drops the row matching `id` from the file.
-
-    A consumed row carries no further information once routed/memoried — nothing reads it
-    back (see grep in SKILL.md history) — so mark_consumed removes it outright instead of
-    flipping a `consumed` flag and leaving it to accumulate forever. Every other row, and
-    every unparseable line, is left byte-for-byte unchanged. Raises UnknownQueueIdError if
-    `id` is not present — never a silent no-op. `lease` is the /kb run id: given, the call
-    refreshes that run's lease.
-    """
-    root_dir = _resolve_root(root)
-    lib.refresh_lease(root_dir, lease)
+def _rewrite(id: str, root_dir: Path, change) -> None:
+    """Read-modify-write under the queue lock: replace the line of the row matching `id` with the
+    bytes `change(record)` returns (b"" drops it). Every other row, and every unparseable line, is
+    left byte-for-byte unchanged. Raises UnknownQueueIdError if `id` is not present, or when
+    `change` raises it; the file is not written then."""
     queue_file = queue_file_path(root_dir)
     lock_file = lock_file_path(root_dir)
 
@@ -225,7 +219,7 @@ def mark_consumed(id: str, root: Path | str | None = None, *, lease: str | None 
                 skipped += 1
             elif record.get("id") == id:
                 found = True
-                continue  # drop the row instead of keeping a consumed=true tombstone
+                raw = change(record)
             new_lines.append(raw)  # byte-for-byte unchanged, an unparseable line included
 
         if not found:
@@ -240,3 +234,31 @@ def mark_consumed(id: str, root: Path | str | None = None, *, lease: str | None 
             f.writelines(new_lines)
         os.replace(tmp_path, queue_file)
     _report_skipped(skipped, queue_file)
+
+
+def mark_consumed(id: str, root: Path | str | None = None, *, lease: str | None = None) -> None:
+    """Drop the row matching `id` from the queue file.
+
+    A consumed row carries no further information once routed/memoried — nothing reads it
+    back (see grep in SKILL.md history) — so mark_consumed removes it outright instead of
+    flipping a `consumed` flag and leaving it to accumulate forever. Raises UnknownQueueIdError
+    if `id` is not present — never a silent no-op. `lease` is the /kb run id: given, the call
+    refreshes that run's lease.
+    """
+    root_dir = _resolve_root(root)
+    lib.refresh_lease(root_dir, lease)
+    _rewrite(id, root_dir, lambda record: b"")
+
+
+def fold(id: str, entry: dict, root: Path | str | None = None) -> None:
+    """Append `entry` to `meta.folded` of the unconsumed row matching `id`: an observation that
+    repeats the row, kept there instead of in a row of its own. Raises UnknownQueueIdError when
+    the row is not in the queue any more, so the caller can push the observation instead."""
+    def add(record: dict) -> bytes:
+        if record.get("consumed", False):
+            raise UnknownQueueIdError(id)
+        meta = record["meta"] if isinstance(record.get("meta"), dict) else {}
+        record["meta"] = {**meta, "folded": [*meta.get("folded", []), entry]}
+        return (json.dumps(record, sort_keys=True) + "\n").encode("utf-8")
+
+    _rewrite(id, _resolve_root(root), add)
