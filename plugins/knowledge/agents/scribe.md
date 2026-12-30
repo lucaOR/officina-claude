@@ -33,13 +33,21 @@ a `theme` and a `kind` in `meta`) are candidates, not rules. The score is always
 run `scripts/capture/confidence.py --root {root}` with the exact call given in step 3 of the kb
 skill's `run`. It prints one
 JSON line per unconsumed auto row with its `score` and `listed` flag (recurrence is counted over
-the whole queue, ledger hits are fixed at `0`). Use those numbers as printed.
+the whole queue, folded repeats included, and ledger hits are fixed at `0`). Use those values as
+printed.
 
-- A row with a score of at least 0.35 (`LISTED_MIN`) goes into the one plan under the heading
-  "Auto-captured candidates", with its quote and its score shown.
-- A row below 0.35 is held: it stays in the queue unconsumed and the plan only counts it
+- A row with `listed: true` goes into the one plan under the heading "Auto-captured candidates",
+  with its quote and its score shown. A row is listed when it scores at least 0.35 (`LISTED_MIN`),
+  or when it contradicts, or is contradicted by, a row the plan shows.
+- A row with `listed: false` is held: it stays in the queue unconsumed and the plan only counts it
   ("N held below 0.35"); held rows are only counted and are never dropped or turned into
   anything without being presented.
+- `folded` holds the later repeats of a row, each with its own text, session and quote. Show their
+  texts under the row, and use any detail they add when you word the rule. They leave the queue with
+  the row. When a folded text is not a repeat after all, say so and present it as an item of its own.
+- `contradicts` holds the id and the text of an earlier row that this one disagrees with. Present the
+  two together and ask the user which one holds. Do not assume that the later one wins. When the
+  earlier row has left the queue already, show its text and check the rule it may have become.
 - Never turn a `source=auto` row into a rule, a memory note or a drop without presenting it in
   that one plan and getting the user's approval.
 - An auto row's statement is the extractor's paraphrase, so check it against its quote:

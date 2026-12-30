@@ -53,6 +53,36 @@ class TestConfidence(unittest.TestCase):
         rs = [row(theme="b"), row(theme="a")]
         self.assertEqual(confidence.theme_vocab(rs), ["a", "b"])
 
+    def test_folded_session_counts_as_recurrence(self):
+        r = row(kind="pitfall", theme="a", session="s1")
+        r["meta"]["folded"] = [{"text": "x", "session": "s2", "theme": "b", "kind": "pitfall"}]
+        self.assertAlmostEqual(confidence.score(r, [r], 0), 0.35)
+        r["meta"]["folded"].append({"text": "y", "session": "s3", "theme": "b"})
+        self.assertAlmostEqual(confidence.score(r, [r], 0), 0.5)
+
+    def test_fold_from_the_same_session_is_not_recurrence(self):
+        r = row(kind="pitfall", theme="a", session="s1")
+        r["meta"]["folded"] = [{"text": "x", "session": "s1", "theme": "a"}]
+        self.assertAlmostEqual(confidence.score(r, [r], 0), 0.2)
+
+    def test_folded_ruling_gives_the_ruling_bonus(self):
+        r = row(kind="pitfall", theme="a", session="s1")
+        r["meta"]["folded"] = [{"text": "x", "session": "s1", "theme": "a",
+                                "kind": "user-ruling"}]
+        self.assertAlmostEqual(confidence.score(r, [r], 0), 0.5)
+
+    def test_rows_sharing_a_folded_theme_still_count(self):
+        host = row(kind="pitfall", theme="a", session="s1")
+        host["meta"]["folded"] = [{"text": "x", "session": "s1", "theme": "b"}]
+        other = row(kind="pitfall", theme="b", session="s2")
+        self.assertAlmostEqual(confidence.score(host, [host, other], 0), 0.35)
+        self.assertAlmostEqual(confidence.score(other, [host, other], 0), 0.35)
+
+    def test_vocab_counts_folded_themes(self):
+        host = row(theme="a")
+        host["meta"]["folded"] = [{"theme": "b"}, {"theme": "b"}]
+        self.assertEqual(confidence.theme_vocab([host]), ["b", "a"])
+
 
 class TestCli(unittest.TestCase):
     def setUp(self):
@@ -63,7 +93,7 @@ class TestCli(unittest.TestCase):
 
     def push(self, text, **meta):
         from kb import kb_queue
-        kb_queue.push(text, pusher="auto-capture", root=self.root, meta=meta or None)
+        return kb_queue.push(text, pusher="auto-capture", root=self.root, meta=meta or None)
 
     def run_cli(self):
         env = {k: v for k, v in os.environ.items() if k != "KNOWLEDGE_LOCAL_DIR"}
@@ -93,6 +123,41 @@ class TestCli(unittest.TestCase):
         out = self.run_cli()
         self.assertAlmostEqual(out[0]["score"], 0.35)
         self.assertTrue(out[0]["listed"])
+
+    def test_folded_repeats_and_links_are_printed(self):
+        folded = [{"text": "One again", "session": "s2", "theme": "a", "kind": "pitfall",
+                   "quote": "r" * 12}]
+        link = {"id": "gone", "text": "Older"}
+        self.push("One", source="auto", session="s1", theme="a", kind="pitfall", quote="q" * 12,
+                  folded=folded, contradicts=link)
+        self.push("Two", source="auto", session="s1", theme="z", kind="pitfall", quote="q" * 12)
+        out = self.run_cli()
+        self.assertEqual(out[0]["folded"], folded)
+        self.assertEqual(out[0]["contradicts"], link)
+        self.assertNotIn("folded", out[1])
+        self.assertNotIn("contradicts", out[1])
+
+    def test_both_sides_of_a_contradiction_are_listed_together(self):
+        weak = self.push("Merge by itself", source="auto", session="s1", theme="a",
+                         kind="pitfall", quote="q" * 12)
+        self.push("Merge by hand", source="auto", session="s1", theme="b", kind="user-ruling",
+                  quote="q" * 12, contradicts={"id": weak, "text": "Merge by itself"})
+        out = self.run_cli()
+        self.assertEqual([r["listed"] for r in out], [True, True])
+        self.assertAlmostEqual(out[0]["score"], 0.2)
+
+    def test_two_held_rows_that_contradict_stay_held(self):
+        weak = self.push("Up", source="auto", session="s1", theme="a", kind="pitfall",
+                         quote="q" * 12)
+        self.push("Down", source="auto", session="s1", theme="b", kind="pitfall", quote="q" * 12,
+                  contradicts={"id": weak, "text": "Up"})
+        self.assertEqual([r["listed"] for r in self.run_cli()], [False, False])
+
+    def test_weak_row_contradicting_a_human_note_is_listed(self):
+        note = self.push("Human note")
+        self.push("The opposite", source="auto", session="s1", theme="b", kind="pitfall",
+                  quote="q" * 12, contradicts={"id": note, "text": "Human note"})
+        self.assertEqual([r["listed"] for r in self.run_cli()], [True])
 
     def test_empty_queue_prints_nothing(self):
         self.assertEqual(self.run_cli(), [])

@@ -33,7 +33,10 @@ is still a durable, human-readable capture list. The queue is per-machine state:
 
 Queue line fields: `id`, `pusher`, `ts`, `head_sha` (at push time), `text`, `artifact_refs`
 (`path:line` / SHA / test-output path — cite what backs the observation), `consumed`, and an
-optional `meta` object (set by auto-capture: `source`, `session`, `theme`, `scope_guess`, `kind`, `quote`). State
+optional `meta` object. Auto-capture sets `source`, `session`, `theme`, `scope_guess`, `kind` and `quote`.
+It also sets `folded`, the later repeats of the row, each with its own `text`, `ts`, `session` and
+`quote`, and `contradicts`, the `id` and `text` of the queued row this one disagrees with. A row a
+person pushed can gain `meta.folded` too. State
 facts, not a proposed YAML entry — routing and wording are the scribe's job, not the pusher's.
 
 ## `/knowledge:kb learn` — capture this session's learnings (any session)
@@ -46,11 +49,16 @@ With `--session` and no `--transcript` it reads `~/.claude/projects/<slug>/<sess
 (the slug is the project root with every non-alphanumeric character replaced by `-`), so it
 captures exactly that session. Only when neither `--session` nor `--transcript` is given does it
 fall back to the newest transcript `.jsonl` in that directory. Pass
-`--session <id> --transcript <path>` to capture a transcript from elsewhere. The extractor call can take up to about 150 seconds, so
-run the command in the background or with a raised Bash timeout (for example 180000 ms). It always exits 0 and
+`--session <id> --transcript <path>` to capture a transcript from elsewhere. The extractor call can take up to
+about 150 seconds and the duplicate check after it up to 60, so run the command in the background or
+with a raised Bash timeout (for example 240000 ms). It always exits 0 and
 queues the extracted rows with `meta.source=auto`; failures go to `<kb>/.local/capture.log`, which also records how many rows were dropped because their quote is not in a typed user turn, and when the extractor was skipped because no turn was typed.
+The duplicate check compares the extracted rows with the queue. A repeat is folded into the row it
+repeats, and a contradiction is queued as its own row with a `contradicts` link. When the check fails,
+or while a `/knowledge:kb run` holds a fresh lease, the rows are queued without it; only a row whose
+text is already queued word for word is still folded or skipped.
 The scribe lists those rows under "Auto-captured candidates" in the next `/knowledge:kb run` plan
-(score at least 0.35 shown with quote and score, the rest counted as held) and writes nothing
+(those marked `listed` shown with quote and score, the rest counted as held) and writes nothing
 without approval.
 
 ## `/knowledge:kb run` — drain the queue (scribe-only)
@@ -109,10 +117,12 @@ Everything else, the lease and the queue included, works the same.
    default 7, `0` = every run) also `report.py`. It prints `{"full": bool, "findings": [...]}`; findings
    the user kept as-is are already filtered out while the rules behind them are unchanged.
 3. Present **one** combined ROUTE/MEMORY/DROP/ASK plan (queue rows + folded-in violations
-   together). The `source=auto` rows go under "Auto-captured candidates" per the scribe agent: score
-   at least 0.35 listed with quote and score, the rest counted as held. Get the scores by running
+   together). The `source=auto` rows go under "Auto-captured candidates" per the scribe agent: those
+   marked `listed` shown with quote and score, the rest counted as held. Get the scores by running
    `sh "${CLAUDE_PLUGIN_ROOT}/hooks/run-py.cmd" scripts/capture/confidence.py --root {root}`, which prints
-   one JSON line per auto row with `score` and `listed`, and never compute a score by hand.
+   one JSON line per auto row with `score` and `listed`, plus `folded` and `contradicts` when the row
+   has them, and never compute a score by hand. Disposing of a row disposes of its folded repeats
+   with it, so show their texts next to it, also for a row a person pushed (`meta.folded`).
    Build the plan per `knowledge:knowledge-capture`'s iron law, followed by a **Health** section that
    lists the `plan` findings grouped by category and triaged per "Health triage" below. Read-only —
    nothing written to the KB, the queue, or git yet.
